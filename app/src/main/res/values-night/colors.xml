@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="calendar_saturday">#72b1ff</color>
+    <color name="calendar_sunday">#ff7882</color>
+    <color name="ledger_background">#202126</color>
+    <color name="ledger_blue">#439ee8</color>
+    <color name="ledger_coral">#f05a63</color>
+    <color name="ledger_info">#28333f</color>
+    <color name="ledger_info_text">#569de2</color>
+    <color name="ledger_ink">#eeeeef</color>
+    <color name="ledger_line">#45464e</color>
+    <color name="ledger_list_ink">#f3f3f5</color>
+    <color name="ledger_list_muted">#909196</color>
+    <color name="ledger_memo_text">#adb5c0</color>
+    <color name="ledger_muted">#b1b2b8</color>
+    <color name="ledger_nav_muted">#737377</color>
+    <color name="ledger_panel">#202126</color>
+    <color name="ledger_surface">#25262c</color>
+    <color name="ledger_tab_muted">#85858c</color>
+    <color name="ledger_total_label">#e6e6ea</color>
+    <color name="ledger_transfer">#a1a7b0</color>
+    <color name="ledger_weekday_badge">#999999</color>
+    <color name="statistics_track">#37383f</color>
+</resources>

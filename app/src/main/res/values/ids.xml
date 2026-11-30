@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="bulk_entry_id" type="id"/>
+    <item name="bulk_selection_count" type="id"/>
+    <item name="bulk_selection_dock" type="id"/>
+    <item name="bulk_selection_toolbar" type="id"/>
+    <item name="bulk_selection_total" type="id"/>
+    <item name="ledger_swipe_area" type="id"/>
+    <item name="notification_pending_badge" type="id"/>
+    <item name="notification_shortcut" type="id"/>
+    <item name="widget_amount" type="id"/>
+    <item name="widget_root" type="id"/>
+</resources>

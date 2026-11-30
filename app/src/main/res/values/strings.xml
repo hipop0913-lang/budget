@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bulk_selected_count">%1$d건이 선택되었습니다.</string>
+    <string name="bulk_selected_total">%1$s원</string>
+    <string name="original_source_metadata">%1$s · %2$s</string>
+    <string name="statistics_bar">막대형</string>
+    <string name="statistics_choose_bar">막대형 차트 선택</string>
+    <string name="statistics_choose_pie">원형 차트 선택</string>
+    <string name="statistics_percent">%1$.1f%%</string>
+    <string name="statistics_pie">원형</string>
+    <string name="statistics_share">분류별 비중</string>
+    <string name="widget_locked">앱을 열어 확인하세요</string>
+    <string name="widget_title">차곡 가계부</string>
+</resources>

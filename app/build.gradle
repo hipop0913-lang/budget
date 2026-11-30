@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'kr.co.pocketledger'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'kr.co.pocketledger'
+        minSdk 26
+        targetSdk 35
+        versionCode 84
+        versionName '2.30.45'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

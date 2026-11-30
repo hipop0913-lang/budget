@@ -83,10 +83,10 @@ final class MoreHome extends LedgerScreen {
             }
         });
         col.addView(col2, new LinearLayout.LayoutParams(-1, -2));
-        int i3 = 2;
+        int i3 = 3;
         int i4 = 3;
-        String[] strArr = {"설정관리", "문자·알림", "도움말", "백업/복원", "문의하기", "공지사항"};
-        int[] iArr = {R.drawable.ic_gear, R.drawable.ic_mail, R.drawable.ic_help, R.drawable.ic_backup, R.drawable.ic_mail, R.drawable.ic_notice};
+        String[] strArr = {"설정관리", "문자·알림", "메모", "도움말", "백업/복원", "문의하기", "공지사항"};
+        int[] iArr = {R.drawable.ic_gear, R.drawable.ic_mail, R.drawable.ic_memo, R.drawable.ic_help, R.drawable.ic_backup, R.drawable.ic_mail, R.drawable.ic_notice};
         Runnable[] runnableArr = {new Runnable() { // from class: kr.co.pocketledger.MoreHome$$ExternalSyntheticLambda12
             @Override // java.lang.Runnable
             public final void run() {
@@ -96,6 +96,14 @@ final class MoreHome extends LedgerScreen {
             @Override // java.lang.Runnable
             public final void run() {
                 MoreHome.this.sms();
+            }
+        }, new Runnable() {
+            @Override
+            public final void run() {
+                // 가계부 탭에서 빠진 '메모'는 더보기에서 연다
+                if (activity instanceof MainActivity) {
+                    ((MainActivity) activity).openMemo();
+                }
             }
         }, new Runnable() { // from class: kr.co.pocketledger.MoreHome$$ExternalSyntheticLambda14
             @Override // java.lang.Runnable
@@ -126,6 +134,11 @@ final class MoreHome extends LedgerScreen {
             int i6 = 0;
             while (i6 < i4) {
                 int i7 = (i5 * 3) + i6;
+                if (i7 >= strArr.length) {
+                    row3.addView(new View(activity), new LinearLayout.LayoutParams(0, -1, 1.0f));
+                    i6++;
+                    continue;
+                }
                 Button button2 = button(strArr[i7], runnableArr[i7]);
                 button2.setContentDescription("더보기 " + strArr[i7]);
                 button2.setTextSize(13.0f);
@@ -143,7 +156,7 @@ final class MoreHome extends LedgerScreen {
             col.addView(row3, layoutParams);
             i5++;
             i = 16;
-            i3 = 2;
+            i3 = 3;
             i2 = -1;
             i4 = 3;
         }

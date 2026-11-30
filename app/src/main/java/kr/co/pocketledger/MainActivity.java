@@ -76,7 +76,7 @@ import kr.co.pocketledger.NotificationInboxStore;
 import kr.co.pocketledger.TabSwipeLayout;
 
 /* loaded from: classes.dex */
-public class MainActivity extends Activity {
+public class MainActivity extends androidx.activity.ComponentActivity {
     private int ACCENT;
     private int BG;
     private int BLUE;
@@ -345,23 +345,40 @@ public class MainActivity extends Activity {
     }
 
     private void calendar(List<Entry> list) {
-        LinearLayout row = row();
         int i = 0;
-        row.setPadding(dp(16), 0, dp(16), 0);
-        weighted(row, chip("주간 달력", this.weeklyCalendar, new Runnable() { // from class: kr.co.pocketledger.MainActivity$$ExternalSyntheticLambda32
-            @Override // java.lang.Runnable
-            public final void run() {
-                MainActivity.this.lambda$calendar$26();
-            }
-        }));
-        weighted(row, chip("월간 달력", !this.weeklyCalendar, new Runnable() { // from class: kr.co.pocketledger.MainActivity$$ExternalSyntheticLambda34
-            @Override // java.lang.Runnable
-            public final void run() {
-                MainActivity.this.lambda$calendar$27();
-            }
-        }));
-        this.page.addView(row);
         LinearLayout sheet = sheet();
+        sheet.setPadding(dp(10), dp(10), dp(10), dp(8));
+        LinearLayout row = row();
+        row.setPadding(dp(6), 0, 0, dp(6));
+        weighted(row, text(this.weeklyCalendar ? "이번 주" : this.month.getMonthValue() + "월 달력", 13, this.colors.listMuted, true));
+        LinearLayout toggle = row();
+        toggle.setBackground(shape(this.colors.panel, 14));
+        toggle.setPadding(dp(3), dp(3), dp(3), dp(3));
+        String[] scope = {"월", "주"};
+        for (int t = 0; t < 2; t++) {
+            final boolean weekly = t == 1;
+            boolean on = weekly == this.weeklyCalendar;
+            Button b = button(scope[t], new Runnable() {
+                @Override
+                public void run() {
+                    if (weekly) {
+                        MainActivity.this.lambda$calendar$26();
+                    } else {
+                        MainActivity.this.lambda$calendar$27();
+                    }
+                }
+            });
+            b.setMinHeight(0);
+            b.setMinimumHeight(0);
+            b.setTextSize(12.0f);
+            b.setTypeface(null, on ? 1 : 0);
+            b.setTextColor(on ? (((getResources().getConfiguration().uiMode & 48) == 32) ? 0xFF0B0C0F : 0xFFFFFFFF) : this.colors.listMuted);
+            b.setBackground(on ? shape(this.ACCENT, 11) : null);
+            b.setContentDescription((weekly ? "주간" : "월간") + " 달력" + (on ? ", 선택됨" : ""));
+            toggle.addView(b, new LinearLayout.LayoutParams(dp(40), dp(28)));
+        }
+        row.addView(toggle);
+        sheet.addView(row);
         LinearLayout row2 = row();
         int i2 = 7;
         int i3 = 6;
@@ -402,35 +419,34 @@ public class MainActivity extends Activity {
                 column.setGravity(48);
                 int i11 = number;
                 int i12 = value;
-                column.setPadding(dp(2), dp(2), dp(2), dp(2));
-                GradientDrawable shape = shape(this.SURFACE, 0);
-                shape.setStroke(dp(1), this.LINE);
-                column.setBackground(shape);
-                row3.addView(column, new LinearLayout.LayoutParams(0, dp(this.weeklyCalendar ? 112 : Math.max(68, 420 / between)), 1.0f));
+                column.setPadding(dp(1), dp(5), dp(1), dp(2));
+                column.setGravity(1);
+                row3.addView(column, new LinearLayout.LayoutParams(0, dp(this.weeklyCalendar ? 96 : 60), 1.0f));
                 final LocalDate plusDays = this.weeklyCalendar ? weekStart(this.selected).plusDays(i8) : start.plusDays(i9);
                 int i13 = (i8 + i11) % 7;
-                TextView text2 = text(Integer.toString(plusDays.getDayOfMonth()), 14, i13 == 0 ? this.RED : i13 == i6 ? this.BLUE : this.INK, plusDays.equals(this.selected));
-                text2.setGravity(8388611);
+                TextView text2 = text(Integer.toString(plusDays.getDayOfMonth()), 13, i13 == 0 ? this.colors.sunday : i13 == i6 ? this.colors.saturday : this.INK, true);
+                text2.setGravity(17);
                 text2.setPadding(0, 0, 0, 0);
+                text2.setIncludeFontPadding(false);
                 if (plusDays.isBefore(start) || !plusDays.isBefore(start2)) {
-                    text2.setTextColor(this.MUTED);
+                    column.setAlpha(0.4f);
                 }
-                column.addView(text2);
-                column.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1.0f));
                 if (plusDays.equals(this.selected)) {
-                    GradientDrawable shape2 = shape(this.colors.panel, 0);
-                    shape2.setStroke(dp(1), this.ACCENT);
-                    column.setBackground(shape2);
+                    text2.setTextColor(((getResources().getConfiguration().uiMode & 48) == 32) ? 0xFF0B0C0F : 0xFFFFFFFF);
+                    text2.setBackground(shape(this.ACCENT, 11));
+                    column.setBackground(shape(this.colors.info, 10));
                 }
+                column.addView(text2, new LinearLayout.LayoutParams(dp(22), dp(22)));
+                column.addView(new View(this), new LinearLayout.LayoutParams(-1, dp(3)));
                 long[] jArr2 = (long[]) hashMap.get(plusDays);
                 if (jArr2 != null) {
                     long j = jArr2[0];
                     if (j > 0) {
-                        calendarAmount(column, j, this.BLUE);
+                        calendarAmount(column, j, this.BLUE, "+");
                     }
                     long j2 = jArr2[1];
                     if (j2 > 0) {
-                        calendarAmount(column, j2, this.RED);
+                        calendarAmount(column, j2, this.colors.listMuted, "-");
                     }
                 }
                 column.setContentDescription(plusDays + " 내역 보기");
@@ -447,17 +463,25 @@ public class MainActivity extends Activity {
                 value = i12;
                 i6 = 6;
             }
+            View weekLine = new View(this);
+            weekLine.setBackgroundColor(this.LINE);
+            sheet.addView(weekLine, new LinearLayout.LayoutParams(-1, dp(1)));
             sheet.addView(row3);
             i7++;
             i = 0;
             i6 = 6;
         }
-        sheet.addView(text("날짜를 눌러 내역 보기 · 큰 금액은 만·억 단위 표시", 11, this.MUTED, false));
-        card().addView(text(this.selected.format(DateTimeFormatter.ofPattern("M월 d일 EEEE", Locale.KOREAN)), 16, this.INK, true));
+        TextView hint = text("날짜를 누르면 아래에 그날 내역 · 큰 금액은 만·억 단위", 11, this.MUTED, false);
+        hint.setPadding(dp(6), dp(6), 0, 0);
+        sheet.addView(hint);
         daily(list, this.selected);
     }
 
     private void calendarAmount(LinearLayout linearLayout, long j, int i) {
+        calendarAmount(linearLayout, j, i, "");
+    }
+
+    private void calendarAmount(LinearLayout linearLayout, long j, int i, String sign) {
         String number;
         if (j >= 1000000) {
             long j2 = j < 100000000 ? 10000L : 100000000L;
@@ -465,12 +489,13 @@ public class MainActivity extends Activity {
         } else {
             number = number(j);
         }
-        TextView text = text(number, 10, i, false);
-        text.setGravity(8388613);
+        TextView text = text(sign + number, 10, i, sign.equals("+"));
+        text.setGravity(17);
         text.setPadding(0, 0, 0, 0);
         text.setSingleLine();
+        text.setIncludeFontPadding(false);
         text.setAutoSizeTextTypeUniformWithConfiguration(6, 10, 1, 2);
-        linearLayout.addView(text, new LinearLayout.LayoutParams(-1, dp(18)));
+        linearLayout.addView(text, new LinearLayout.LayoutParams(-1, dp(14)));
     }
 
     private LinearLayout card() {
@@ -544,16 +569,8 @@ public class MainActivity extends Activity {
         for (Map.Entry entry2 : (java.util.Set<Map.Entry>) treeMap.entrySet()) {
             LinearLayout sheet = sheet();
             LinearLayout row = row();
-            row.setPadding(dp(14), 0, dp(14), 0);
+            row.setPadding(dp(18), dp(8), dp(18), 0);
             LocalDate localDate2 = (LocalDate) entry2.getKey();
-            row.addView(text(String.format(Locale.KOREA, "%02d", Integer.valueOf(localDate2.getDayOfMonth())), 20, this.INK, true), new LinearLayout.LayoutParams(dp(25), -2));
-            TextView text = text(localDate2.format(DateTimeFormatter.ofPattern("EEEE", Locale.KOREAN)), 10, -1, false);
-            text.setPadding(dp(4), dp(3), dp(4), dp(3));
-            text.setBackground(shape(localDate2.getDayOfWeek() == DayOfWeek.SATURDAY ? this.colors.saturday : localDate2.getDayOfWeek() == DayOfWeek.SUNDAY ? this.colors.sunday : this.colors.weekday, 2));
-            LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(-2, -2);
-            layoutParams.setMarginStart(dp(5));
-            row.addView(text, layoutParams);
-            row.addView(new View(this), new LinearLayout.LayoutParams(0, dp(1), 1.0f));
             long j = 0;
             long j2 = 0;
             for (Entry entry3 : (List<Entry>) entry2.getValue()) {
@@ -563,14 +580,18 @@ public class MainActivity extends Activity {
                     j += entry3.amount;
                 }
             }
-            TextView text2 = text(won(j), 13, this.BLUE, false);
-            text2.setGravity(8388613);
-            row.addView(text2, new LinearLayout.LayoutParams(dp(90), -2));
-            TextView text3 = text(won(j2), 13, this.RED, false);
-            text3.setGravity(8388613);
-            row.addView(text3, new LinearLayout.LayoutParams(dp(104), -2));
+            DayOfWeek dow = localDate2.getDayOfWeek();
+            TextView dayText = text(localDate2.format(DateTimeFormatter.ofPattern("M.d")), 13, this.INK, true);
+            row.addView(dayText);
+            TextView dowText = text(" " + localDate2.format(DateTimeFormatter.ofPattern("E", Locale.KOREAN)), 13, dow == DayOfWeek.SUNDAY ? this.colors.sunday : dow == DayOfWeek.SATURDAY ? this.colors.saturday : this.colors.listMuted, false);
+            row.addView(dowText);
+            row.addView(new View(this), new LinearLayout.LayoutParams(0, dp(1), 1.0f));
+            long net = j - j2;
+            TextView netText = text((net > 0 ? "+" : net < 0 ? "-" : "") + won(Math.abs(net)), 13, this.colors.listMuted, false);
+            netText.setGravity(8388613);
+            netText.setContentDescription(localDate2.getDayOfMonth() + "일 수입 " + won(j) + ", 지출 " + won(j2));
+            row.addView(netText);
             sheet.addView(row, new LinearLayout.LayoutParams(-1, dp(32)));
-            divider(sheet);
             Iterator it = ((List) entry2.getValue()).iterator();
             while (it.hasNext()) {
                 transaction(sheet, (Entry) it.next());
@@ -593,7 +614,7 @@ public class MainActivity extends Activity {
     }
 
     private void editor(Entry entry, LocalDate localDate) {
-        Entry entry2;
+        Entry entry2 = entry;
         if (entry != null) {
             for (Entry entry3 : this.db.all()) {
                 if (entry3.id == entry.id) {
@@ -602,7 +623,6 @@ public class MainActivity extends Activity {
                 }
             }
         }
-        entry2 = entry;
         EntryEditorDialog entryEditorDialog = new EntryEditorDialog(this, this.db, entry2, localDate, new EntryEditorDialog.Host() { // from class: kr.co.pocketledger.MainActivity.3
             @Override // kr.co.pocketledger.EntryEditorDialog.Host
             public void photo() {
@@ -1336,7 +1356,7 @@ public class MainActivity extends Activity {
             LinearLayout column = column();
             this.page = column;
             column.setBackgroundColor(this.screen == 1 ? this.SURFACE : this.BG);
-            this.page.setPadding(0, 0, 0, this.screen == 1 ? 0 : dp(88));
+            this.page.setPadding(0, this.screen == 0 ? dp(10) : 0, 0, this.screen == 1 ? 0 : dp(88));
             scrollView.addView(this.page);
             LedgerDb ledgerDb = this.db;
             List<Entry> report = AppSettings.report(this, ledgerDb, ledgerDb.all());
@@ -1411,6 +1431,9 @@ public class MainActivity extends Activity {
 
     /* JADX INFO: Access modifiers changed from: private */
     public void refreshNotificationBadge() {
+        if (this.ledgerPending != null && this.db != null && !isDestroyed()) {
+            fillPending(this.ledgerPending);
+        }
         if (this.notificationBadge == null || this.db == null || isDestroyed()) {
             return;
         }
@@ -1435,6 +1458,7 @@ public class MainActivity extends Activity {
         YearMonth yearMonth = null;
         LocalDate weekStart;
         this.installmentRows = new InstallmentStore(this.db).all();
+        this.ledgerPending = null;
         this.savedFeedback.cancel();
         this.savedEntryRow = null;
         this.recordScroll = null;
@@ -1536,23 +1560,10 @@ public class MainActivity extends Activity {
             iconButton3.setContentDescription("설정");
             row.addView(iconButton3, new LinearLayout.LayoutParams(dp(40), dp(44)));
         }
-        column.addView(row);
-        if (this.screen == 0) {
-            LinearLayout row2 = row();
-            row2.setBackgroundColor(this.SURFACE);
-            String[] strArr = {"일일", "달력", "월별", "결산", "메모"};
-            for (int i4_ = 0; i4_ < 5; i4_++) {
-                final int i4 = i4_;
-                weighted(row2, tab(strArr[i4], this.mode == i4, new Runnable() { // from class: kr.co.pocketledger.MainActivity$$ExternalSyntheticLambda52
-                    @Override // java.lang.Runnable
-                    public final void run() {
-                        MainActivity.this.lambda$render$12(i4);
-                    }
-                }));
-            }
-            column.addView(row2);
-            divider(column);
+        if (this.screen != 0) {
+            column.addView(row);
         }
+
         LedgerDb ledgerDb = this.db;
         List<Entry> report = AppSettings.report(this, ledgerDb, ledgerDb.all());
         int i6 = this.screen;
@@ -1638,24 +1649,29 @@ public class MainActivity extends Activity {
             }
             long j2 = j;
             totalCell(row4, "합계", summary.balance() + j2, this.INK);
-            column.addView(row4, new LinearLayout.LayoutParams(-1, dp(44)));
-            divider(column);
             String value = AppSettings.value(this, "secondary_currency", "사용안함");
+            if (this.screen == 0) {
+                String note = null;
+                if (j2 != 0) {
+                    note = "이월 " + won(j2) + " 포함";
+                }
+                if (!value.equals("사용안함")) {
+                    String fx = value + " " + BigDecimal.valueOf(summary.balance() + j2).divide(new BigDecimal(AppSettings.value(this, "exchange_rate", "1400")), 2, RoundingMode.HALF_UP).toPlainString() + " · 설정 환율";
+                    note = note == null ? fx : note + " · " + fx;
+                }
+                column.addView(ledgerTop(report, summary, summary.balance() + j2, note), 0);
+                value = "사용안함";
+            } else {
+                column.addView(row4, new LinearLayout.LayoutParams(-1, dp(44)));
+                divider(column);
+            }
             if (!value.equals("사용안함")) {
                 TextView text2 = text(value + " " + BigDecimal.valueOf(summary.balance() + j2).divide(new BigDecimal(AppSettings.value(this, "exchange_rate", "1400")), 2, RoundingMode.HALF_UP).toPlainString() + " · 설정 환율 적용", 11, this.MUTED, false);
                 text2.setGravity(8388613);
                 column.addView(text2);
             }
         }
-        if (this.screen == 0) {
-            LinearLayout row5 = row();
-            row5.setBackgroundColor(this.colors.info);
-            row5.setPadding(dp(14), 0, dp(14), 0);
-            weighted(row5, text("기기 내 기록", 11, this.colors.infoText, false));
-            row5.addView(text(list.size() + "건", 11, this.colors.tabMuted, false));
-            column.addView(row5, new LinearLayout.LayoutParams(-1, dp(34)));
-            divider(column);
-        }
+
         FrameLayout frameLayout = new FrameLayout(this);
         column.addView(frameLayout, new LinearLayout.LayoutParams(-1, 0, 1.0f));
         FrameLayout frameLayout2 = AppSettings.value(this, "swipe", "date").equals("none") ? new FrameLayout(this) : new TabSwipeLayout(this, new TabSwipeLayout.Listener() { // from class: kr.co.pocketledger.MainActivity$$ExternalSyntheticLambda40
@@ -1697,7 +1713,20 @@ public class MainActivity extends Activity {
             button2.setBackground(new RippleDrawable(ColorStateList.valueOf(822083583), shape(this.ACCENT, 32), null));
             FrameLayout.LayoutParams layoutParams2 = new FrameLayout.LayoutParams(dp(56), dp(56), 8388693);
             layoutParams2.setMargins(dp(16), dp(16), dp(16), dp(16));
-            if (this.screen != 1) {
+            if (this.screen == 0) {
+                final Runnable addAction = new Runnable() {
+                    @Override
+                    public void run() {
+                        MainActivity.this.lambda$render$16();
+                    }
+                };
+                frameLayout.addView(kr.co.pocketledger.ui.LedgerShell.nav(this, 0, button2.getContentDescription().toString(), new java.util.function.IntConsumer() {
+                    @Override
+                    public void accept(int tab) {
+                        MainActivity.this.lambda$render$17(tab);
+                    }
+                }, addAction), new FrameLayout.LayoutParams(-1, -2, 80));
+            } else if (this.screen != 1) {
                 frameLayout.addView(button2, layoutParams2);
             }
             LinearLayout row6 = row();
@@ -1722,8 +1751,13 @@ public class MainActivity extends Activity {
                 button3.setCompoundDrawablePadding(dp(3));
                 weighted(row6, button3);
             }
-            divider(column);
-            column.addView(row6, new LinearLayout.LayoutParams(-1, dp(51)));
+            if (this.screen == 0) {
+                column.addView(new View(this), new LinearLayout.LayoutParams(-1, 0));
+                column.addView(row6, new LinearLayout.LayoutParams(-1, 0));
+            } else {
+                divider(column);
+                column.addView(row6, new LinearLayout.LayoutParams(-1, dp(51)));
+            }
             if (this.screen == 0 && this.mode < 2) {
                 this.bulk.mount(column, frameLayout, row6);
             }
@@ -1732,6 +1766,105 @@ public class MainActivity extends Activity {
             this.registerBulkRows = false;
             throw th;
         }
+    }
+
+
+    /** 새 디자인 상단(월 이동 · 전환 탭 · 요약 카드 · 알림 띠)의 알림 상태. */
+    private kr.co.pocketledger.ui.LedgerShell.Pending ledgerPending;
+    private long ledgerPendingId;
+    private String ledgerPendingKind = "";
+
+    private void fillPending(kr.co.pocketledger.ui.LedgerShell.Pending pending) {
+        NotificationInboxStore store = new NotificationInboxStore(this.db);
+        int count = store.count(false);
+        String title = "";
+        this.ledgerPendingId = 0L;
+        this.ledgerPendingKind = "";
+        if (count > 0) {
+            List<NotificationInboxStore.Event> events = store.all(false, 1);
+            if (!events.isEmpty()) {
+                NotificationInboxStore.Event e = events.get(0);
+                this.ledgerPendingId = e.id;
+                this.ledgerPendingKind = e.kind;
+                String who = !e.party.isEmpty() ? e.party : e.appName;
+                title = e.label() + (e.amount > 0 ? " " + won(e.amount) : "") + (who.isEmpty() ? "" : " · " + who);
+            }
+        }
+        pending.set(count, title);
+    }
+
+    private void savePendingNotification() {
+        if (this.ledgerPendingId == 0L) {
+            NotificationInboxScreen.show(this, this.db);
+            return;
+        }
+        String k = this.ledgerPendingKind;
+        int type = k.equals("income") ? 1 : k.equals("transfer") ? 2 : k.equals("expense") || k.equals("card_bill") ? 0 : -1;
+        if (type < 0) {
+            NotificationInboxScreen.show(this, this.db);
+        } else {
+            importNotification(this.ledgerPendingId, type);
+        }
+    }
+
+    private View ledgerTop(List<Entry> report, Summary summary, long balance, String note) {
+        boolean weekly = this.mode == 1 && this.weeklyCalendar;
+        boolean yearly = this.mode == 2;
+        String label = weekly ? weekStart(this.selected).format(DateTimeFormatter.ofPattern("M.d")) + " ~ " + weekStart(this.selected).plusDays(6L).format(DateTimeFormatter.ofPattern("M.d"))
+                : this.month.format(DateTimeFormatter.ofPattern(yearly ? "yyyy년" : "yyyy년 M월"));
+        String unit = weekly ? "주" : yearly ? "해" : "달";
+        long budgetTotal = 0L;
+        long budgetUsed = 0L;
+        Long whole = this.db.budgets(this.month.toString()).get("");
+        if (whole != null && whole.longValue() > 0 && !yearly && !weekly) {
+            budgetTotal = whole.longValue();
+            for (Entry e : monthly(report, false)) {
+                budgetUsed += e.expenseAmount();
+            }
+        }
+        this.ledgerPending = new kr.co.pocketledger.ui.LedgerShell.Pending();
+        fillPending(this.ledgerPending);
+        kr.co.pocketledger.ui.LedgerShell.Top top = new kr.co.pocketledger.ui.LedgerShell.Top(label, "이전 " + unit, "다음 " + unit, this.mode,
+                summary.expense, summary.income, balance, yearly ? "올해 잔액" : weekly ? "이번 주 잔액" : "잔액", note, budgetTotal, budgetUsed);
+        kr.co.pocketledger.ui.LedgerShell.TopActions actions = new kr.co.pocketledger.ui.LedgerShell.TopActions(
+                new Runnable() { @Override public void run() { MainActivity.this.navigatePeriod(-1); } },
+                new Runnable() { @Override public void run() { MainActivity.this.navigatePeriod(1); } },
+                new Runnable() { @Override public void run() { MainActivity.this.lambda$render$7(null); } },
+                new Runnable() { @Override public void run() { NotificationInboxScreen.show(MainActivity.this, MainActivity.this.db); } },
+                new Runnable() { @Override public void run() { MainActivity.this.recentEntries(); } },
+                new Runnable() { @Override public void run() { MainActivity.this.search(); } },
+                new java.util.function.IntConsumer() { @Override public void accept(int m) { MainActivity.this.lambda$render$12(m); } },
+                new Runnable() { @Override public void run() { MainActivity.this.savePendingNotification(); } });
+        return kr.co.pocketledger.ui.LedgerShell.top(this, top, this.ledgerPending, actions);
+    }
+
+
+    // 분류 파스텔 [배경, 글자] — 주황 · 노랑 · 파랑 · 보라 · 초록(수입) · 청록
+    private static final int[][] TONE_LIGHT = {{0xFFFFEBD6, 0xFF9A4A0C}, {0xFFFFF3CC, 0xFF7A5600}, {0xFFE3ECFF, 0xFF2541A3}, {0xFFEEE6FD, 0xFF5B2E9E}, {0xFFDDF4E8, 0xFF16613B}, {0xFFE0F3F5, 0xFF1F6370}};
+    private static final int[][] TONE_DARK = {{0xFF3D2A1F, 0xFFFFD49A}, {0xFF3A311A, 0xFFFFD27A}, {0xFF22304D, 0xFFCFE0FF}, {0xFF33264A, 0xFFD9C8FF}, {0xFF21392C, 0xFFA8EBC4}, {0xFF1E3438, 0xFFA6E6EC}};
+
+    /** 분류 이름별로 늘 같은 파스텔 색 [배경, 글자]. 이체는 회색. */
+    private int[] categoryTone(String root, boolean income) {
+        boolean night = (getResources().getConfiguration().uiMode & 48) == 32;
+        if (root.isEmpty()) {
+            return night ? new int[]{0xFF20232B, 0xFF9AA3B5} : new int[]{0xFFEEF1F6, 0xFF5C6577};
+        }
+        int[][] tones = night ? TONE_DARK : TONE_LIGHT;
+        if (income) {
+            return tones[4];
+        }
+        int idx = Math.floorMod(root.hashCode(), 6);
+        if (idx == 4) {
+            idx = 5;
+        }
+        return tones[idx];
+    }
+
+    /** 더보기 → 메모: 가계부 화면의 메모 보기(mode 4)로 이동. */
+    void openMemo() {
+        this.screen = 0;
+        this.mode = 4;
+        render();
     }
 
     private void revealSavedEntry() {
@@ -1770,9 +1903,11 @@ public class MainActivity extends Activity {
 
     private LinearLayout sheet() {
         LinearLayout column = column();
-        column.setBackgroundColor(this.SURFACE);
+        column.setBackground(shape(this.SURFACE, 22));
+        column.setClipToOutline(true);
+        column.setPadding(0, dp(4), 0, dp(6));
         LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(-1, -2);
-        layoutParams.setMargins(0, 0, 0, dp(7));
+        layoutParams.setMargins(dp(16), 0, dp(16), dp(10));
         this.page.addView(column, layoutParams);
         return column;
     }
@@ -2077,21 +2212,21 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams layoutParams;
         int r13;
         LinearLayout row = row();
-        row.setPadding(dp(14), 0, dp(14), 0);
+        row.setPadding(dp(16), 0, dp(16), 0);
         String[] split = entry.category.split(" › ", 2);
-        LinearLayout column = column();
-        column.setGravity(16);
-        TextView text = text(this.db.displayCategory(entry.income, split[0]), 12, this.colors.listMuted, false);
-        text.setSingleLine();
-        text.setEllipsize(TextUtils.TruncateAt.END);
-        column.addView(text);
-        if (split.length > 1) {
-            TextView text2 = text(this.db.categoryIcon(entry.income, entry.category) + split[1], 10, this.colors.listMuted, false);
-            text2.setPadding(0, dp(4), 0, 0);
-            text2.setSingleLine();
-            column.addView(text2);
-        }
-        row.addView(column, new LinearLayout.LayoutParams(dp(77), -1));
+        String rootName = split[0];
+        String rootIcon = entry.transfer ? "↔" : this.db.categoryIcon(entry.income, split[0]);
+        int[] tone = categoryTone(entry.transfer ? "" : split[0], entry.income);
+        String badgeText = !rootIcon.isEmpty() ? rootIcon : rootName.isEmpty() ? "·" : rootName.substring(0, rootName.offsetByCodePoints(0, 1));
+        TextView badge = text(badgeText, 15, tone[1], true);
+        badge.setGravity(17);
+        badge.setIncludeFontPadding(false);
+        badge.setBackground(shape(tone[0], 14));
+        badge.setImportantForAccessibility(2);
+        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(40), dp(40));
+        badgeParams.gravity = 16;
+        badgeParams.rightMargin = dp(12);
+        row.addView(badge, badgeParams);
         LinearLayout column2 = column();
         column2.setGravity(16);
         LinearLayout row2 = row();
@@ -2115,11 +2250,20 @@ public class MainActivity extends Activity {
         }
         row2.addView(text3, layoutParams);
         column2.addView(row2);
+        text3.setTypeface(Typeface.create("sans-serif-medium", 0));
+        text3.setTextSize(15.0f);
+        if (!entry.transfer) {
+            TextView meta = text(rootName + (split.length > 1 ? " › " + split[1] : "") + " · " + entry.account, 12, this.colors.listMuted, false);
+            meta.setSingleLine();
+            meta.setEllipsize(TextUtils.TruncateAt.END);
+            meta.setPadding(0, dp(2), 0, 0);
+            column2.addView(meta);
+        }
         if (entry.transfer) {
             TextView text4 = text(entry.account + " → " + entry.toAccount, 11, this.colors.listMuted, false);
             text4.setSingleLine();
             text4.setEllipsize(TextUtils.TruncateAt.END);
-            text4.setPadding(0, dp(7), 0, 0);
+            text4.setPadding(0, dp(2), 0, 0);
             column2.addView(text4);
         }
         int i = (!AppSettings.on(this, "show_memo", true) || entry.memo.isEmpty()) ? 0 : 1;
@@ -2159,7 +2303,7 @@ public class MainActivity extends Activity {
             iconButton.setContentDescription("내역 메모 수정 " + entry.id);
             row.addView(iconButton, new LinearLayout.LayoutParams(dp(30), dp(44)));
         }
-        TextView text6 = text((entry.transfer ? "↔ " : "") + won(entry.amount), 14, entry.transfer ? this.INK : entry.income ? this.BLUE : this.RED, false);
+        TextView text6 = text((entry.transfer ? "" : entry.income ? "+" : "-") + number(entry.amount), 15, entry.transfer ? this.colors.listMuted : entry.income ? this.BLUE : this.INK, true);
         text6.setGravity(8388629);
         text6.setSingleLine();
         text6.setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, 2);
@@ -2180,8 +2324,8 @@ public class MainActivity extends Activity {
                 this.savedEntryColor = TransactionColors.color(this, entry.transfer ? 2 : entry.income ? 1 : 0);
             }
         }
-        int i2 = (entry.transfer ? 1 : 0) + i + ((!entry.transfer || entry.fee <= 0) ? 0 : 1);
-        linearLayout.addView(row, new LinearLayout.LayoutParams(-1, dp(Math.max(i2 > 1 ? ((i2 - 2) * 16) + 62 : 47, Math.round((((i2 * 12) + 14) * (getResources().getDisplayMetrics().scaledDensity / getResources().getDisplayMetrics().density) * 1.25f) + 14.0f)))));
+        int i2 = 1 + i + ((!entry.transfer || entry.fee <= 0) ? 0 : 1);
+        linearLayout.addView(row, new LinearLayout.LayoutParams(-1, dp(Math.max(i2 > 1 ? ((i2 - 2) * 16) + 62 : 60, Math.round((((i2 * 12) + 14) * (getResources().getDisplayMetrics().scaledDensity / getResources().getDisplayMetrics().density) * 1.25f) + 14.0f)))));
     }
 
     private List<Entry> weekEntries(List<Entry> list, LocalDate localDate) {

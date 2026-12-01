@@ -321,7 +321,7 @@ final class EntryEditorDialog extends AlertDialog {
         }
         FrameLayout frameLayout42 = new FrameLayout(activity);
         this.root = frameLayout42;
-        frameLayout42.setBackgroundColor(i52);
+        frameLayout42.setBackgroundColor(uiPalette2.background);
         frameLayout42.setFocusableInTouchMode(true);
         frameLayout42.setOnApplyWindowInsetsListener(new BulkEntrySelection$$ExternalSyntheticLambda18());
         LinearLayout col42 = col();
@@ -329,14 +329,16 @@ final class EntryEditorDialog extends AlertDialog {
         LinearLayout row82 = row();
         this.toolbar = row82;
         row82.setPadding(dp(8), 0, dp(8), 0);
-        row82.addView(icon(R.drawable.ic_back, "입력 닫기", new Runnable() { // from class: kr.co.pocketledger.EntryEditorDialog$$ExternalSyntheticLambda12
+        row82.addView(icon(R.drawable.ic_key_close, "입력 닫기", new Runnable() { // from class: kr.co.pocketledger.EntryEditorDialog$$ExternalSyntheticLambda12
             @Override // java.lang.Runnable
             public final void run() {
                 EntryEditorDialog.this.dismiss();
             }
         }), new LinearLayout.LayoutParams(dp(40), dp(44)));
         String str222 = "";
-        TextView text72 = text(str222, 16, i62);
+        TextView text72 = text(str222, 17, i62);
+        text72.setTypeface(null, 1);
+        text72.setPadding(dp(4), 0, 0, 0);
         this.title = text72;
         weighted(row82, text72);
         row82.addView(icon(R.drawable.ic_favorite, "즐겨찾기 목록", new Runnable() { // from class: kr.co.pocketledger.EntryEditorDialog$$ExternalSyntheticLambda20
@@ -356,13 +358,14 @@ final class EntryEditorDialog extends AlertDialog {
         col42.addView(row82);
         LinearLayout row222 = row();
         this.types = row222;
-        row222.setPadding(dp(14), dp(12), dp(14), dp(12));
+        row222.setPadding(dp(4), dp(4), dp(4), dp(4));
+        row222.setBackground(cardBackground(i52, 18, 18));
         EditorScroll editorScroll22 = new EditorScroll();
         this.scroll = editorScroll22;
         editorScroll22.setFillViewport(false);
         LinearLayout col222 = col();
         this.form = col222;
-        col222.setPadding(dp(14), 0, dp(14), dp(16));
+        col222.setPadding(dp(16), 0, dp(16), dp(16));
         col222.setClipChildren(false);
         col222.setClipToPadding(false);
         editorScroll22.setClipChildren(true);
@@ -370,8 +373,8 @@ final class EntryEditorDialog extends AlertDialog {
         editorScroll22.setSmoothScrollingEnabled(false);
         editorScroll22.addView(col222);
         col42.addView(editorScroll22, new LinearLayout.LayoutParams(-1, 0, 1.0f));
-        LinearLayout.LayoutParams layoutParams112 = new LinearLayout.LayoutParams(-1, dp(56));
-        layoutParams112.setMargins(-dp(14), 0, -dp(14), 0);
+        LinearLayout.LayoutParams layoutParams112 = new LinearLayout.LayoutParams(-1, dp(46));
+        layoutParams112.setMargins(0, dp(4), 0, dp(10));
         col222.addView(row222, layoutParams112);
         Button button112 = button(str222, new Runnable() { // from class: kr.co.pocketledger.EntryEditorDialog$$ExternalSyntheticLambda23
             @Override // java.lang.Runnable
@@ -446,7 +449,12 @@ final class EntryEditorDialog extends AlertDialog {
         button422.setContentDescription("수수료 입력");
         compactPaymentButton(button422);
         row422.addView(button422, paymentButtonLayout(true));
-        field("금액", row422);
+        View amountField = field("금액", row422);
+        edit72.setTextSize(20.0f);
+        edit72.setTypeface(null, 1);
+        for (int k = 0; k < ((LinearLayout) amountField).getChildCount(); k++) {
+            ((LinearLayout) amountField).getChildAt(k).getLayoutParams().height = dp(58);
+        }
         TextView text222 = text(str222, 11, i72);
         this.installmentSummary = text222;
         text222.setGravity(8388629);
@@ -561,9 +569,9 @@ final class EntryEditorDialog extends AlertDialog {
         this.contentRow = field(text522, contentFields22);
         View view322 = new View(activity);
         this.separator = view322;
-        view322.setBackgroundColor(uiPalette2.background);
+        view322.setBackgroundColor(0);
         LinearLayout.LayoutParams layoutParams322 = new LinearLayout.LayoutParams(-1, dp(10));
-        layoutParams322.setMargins(-dp(14), dp(24), -dp(14), dp(28));
+        layoutParams322.setMargins(0, 0, 0, 0);
         col222.addView(view322, layoutParams322);
         EditText edit622 = edit("상세 메모", 2000, true);
         this.memo = edit622;
@@ -631,22 +639,23 @@ final class EntryEditorDialog extends AlertDialog {
         });
         this.continueButton = button922;
         button922.setTextSize(15.0f);
-        LinearLayout.LayoutParams layoutParams622 = new LinearLayout.LayoutParams(0, dp(44), 3.0f);
+        LinearLayout.LayoutParams layoutParams622 = new LinearLayout.LayoutParams(0, dp(52), 3.0f);
         layoutParams622.setMargins(0, 0, dp(8), 0);
+        button822.setTypeface(null, 1);
         row622.addView(button822, layoutParams622);
-        row622.addView(button922, new LinearLayout.LayoutParams(0, dp(44), 1.0f));
+        row622.addView(button922, new LinearLayout.LayoutParams(0, dp(52), 1.0f));
         ImageButton imageButton22 = new ImageButton(activity);
         this.favoriteButton = imageButton22;
         imageButton22.setStateListAnimator(null);
-        imageButton22.setBackgroundColor(0);
-        imageButton22.setPadding(dp(9), dp(9), dp(9), dp(9));
+        imageButton22.setBackground(cardBackground(i52, 16, 16));
+        imageButton22.setPadding(dp(13), dp(13), dp(13), dp(13));
         imageButton22.setOnClickListener(new View.OnClickListener() { // from class: kr.co.pocketledger.EntryEditorDialog$$ExternalSyntheticLambda14
             @Override // android.view.View.OnClickListener
             public final void onClick(View view422) {
                 EntryEditorDialog.this.lambda$new$10(view422);
             }
         });
-        LinearLayout.LayoutParams layoutParams722 = new LinearLayout.LayoutParams(dp(48), dp(44));
+        LinearLayout.LayoutParams layoutParams722 = new LinearLayout.LayoutParams(dp(52), dp(52));
         layoutParams722.leftMargin = dp(8);
         row622.addView(imageButton22, layoutParams722);
         this.favoriteItems = new FavoriteStore(ledgerDb).all();
@@ -1365,13 +1374,15 @@ final class EntryEditorDialog extends AlertDialog {
     private View field(TextView textView, View view) {
         LinearLayout row = row();
         textView.setGravity(16);
-        row.addView(textView, new LinearLayout.LayoutParams(dp(58), dp(40)));
+        textView.setTextSize(13.0f);
+        row.setPadding(dp(16), 0, dp(12), 0);
+        row.addView(textView, new LinearLayout.LayoutParams(dp(58), dp(48)));
         FrameLayout frameLayout = new FrameLayout(this.activity);
         frameLayout.addView(view, new FrameLayout.LayoutParams(-1, -1));
         View view2 = new View(this.activity);
         view2.setBackgroundColor(this.LINE);
         frameLayout.addView(view2, new FrameLayout.LayoutParams(-1, dp(1), 80));
-        row.addView(frameLayout, new LinearLayout.LayoutParams(0, dp(40), 1.0f));
+        row.addView(frameLayout, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
         this.form.addView(row);
         registerRule(view, view2);
         return row;
@@ -1927,6 +1938,7 @@ final class EntryEditorDialog extends AlertDialog {
         setActive(editText);
         int i = 0;
         LinearLayout panelBody = panelBody(editText == this.fee ? "수수료" : "금액", null, false);
+        panelBody.setPadding(dp(9), 0, dp(9), dp(10));
         String[][] strArr = {new String[]{"1", "2", "3", "⌫"}, new String[]{"4", "5", "6", "−"}, new String[]{"7", "8", "9", "계산기"}, new String[]{"", "0", "", "완료"}};
         int i2 = 0;
         for (int i3 = 4; i2 < i3; i3 = 4) {
@@ -1947,11 +1959,12 @@ final class EntryEditorDialog extends AlertDialog {
                 button.setMinHeight(i);
                 button.setMinimumHeight(i);
                 button.setContentDescription("숫자 키 " + str);
+                boolean op = str.equals("계산기") || str.equals("⌫") || str.equals("−");
                 GradientDrawable gradientDrawable = new GradientDrawable();
-                gradientDrawable.setColor(str.equals("완료") ? accent() : str.isEmpty() ? this.colors.panel : this.BG);
+                gradientDrawable.setColor(str.equals("완료") ? accent() : str.isEmpty() ? 0 : op ? this.colors.panel : this.BG);
+                gradientDrawable.setCornerRadius(dp(14));
                 int i6 = length;
-                gradientDrawable.setStroke(1, this.LINE);
-                button.setBackground(gradientDrawable);
+                button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf((this.INK & 16777215) | 335544320), gradientDrawable, null));
                 if (str.isEmpty()) {
                     button.setEnabled(false);
                     button.setImportantForAccessibility(2);
@@ -1966,7 +1979,9 @@ final class EntryEditorDialog extends AlertDialog {
                 if (str.equals("⌫")) {
                     repeatBackspace(button, editText, true);
                 }
-                row.addView(button, new LinearLayout.LayoutParams(0, -1, 1.0f));
+                LinearLayout.LayoutParams keyParams = new LinearLayout.LayoutParams(0, -1, 1.0f);
+                keyParams.setMargins(dp(3), dp(3), dp(3), dp(3));
+                row.addView(button, keyParams);
                 i4 = i5 + 1;
                 i = 0;
                 length = i6;
@@ -2020,14 +2035,16 @@ final class EntryEditorDialog extends AlertDialog {
         this.panel.categoryMode = z;
         this.panel.removeAllViews();
         this.panel.setVisibility(0);
-        this.panel.setBackgroundColor(this.BG);
+        this.panel.setBackground(cardBackground(this.BG, 24, 0));
+        this.panel.setElevation(dp(8));
         LinearLayout row = row();
-        row.setPadding(dp(14), 0, dp(6), 0);
-        row.setBackgroundColor(-16777216);
-        weighted(row, text(str, 15, -1));
+        row.setPadding(dp(18), dp(4), dp(8), 0);
+        TextView panelTitle = text(str, 15, this.INK);
+        panelTitle.setTypeface(null, 1);
+        weighted(row, panelTitle);
         if (runnable != null) {
             Button icon = icon(R.drawable.ic_edit, str.equals("자산") ? "자산 설정" : "분류 편집", runnable);
-            icon.getCompoundDrawables()[0].setTint(-1);
+            icon.getCompoundDrawables()[0].setTint(this.INK);
             row.addView(icon, new LinearLayout.LayoutParams(dp(44), dp(40)));
         }
         Button button = button("×", new Runnable() { // from class: kr.co.pocketledger.EntryEditorDialog$$ExternalSyntheticLambda43
@@ -2036,11 +2053,11 @@ final class EntryEditorDialog extends AlertDialog {
                 EntryEditorDialog.this.closePanel();
             }
         });
-        button.setTextColor(-1);
+        button.setTextColor(this.MUTED);
         button.setContentDescription("패널 닫기");
-        keyIcon(button, R.drawable.ic_key_close, -1);
-        row.addView(button, new LinearLayout.LayoutParams(dp(40), dp(40)));
-        this.panel.addView(row, new LinearLayout.LayoutParams(-1, dp(40)));
+        keyIcon(button, R.drawable.ic_key_close, this.MUTED);
+        row.addView(button, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        this.panel.addView(row, new LinearLayout.LayoutParams(-1, dp(48)));
         LinearLayout col = col();
         this.panel.addView(col, new LinearLayout.LayoutParams(-1, 0, 1.0f));
         this.panel.requestLayout();
@@ -2110,8 +2127,8 @@ final class EntryEditorDialog extends AlertDialog {
         this.favoriteItems = new FavoriteStore(this.db).all();
         this.types.removeAllViews();
         String str = "수입";
-        String[] strArr = {"수입", "지출", "이체"};
-        int[] iArr = {1, 0, 2};
+        String[] strArr = {"지출", "수입", "이체"};
+        int[] iArr = {0, 1, 2};
         int i = 0;
         for (int i2 = 3; i < i2; i2 = 3) {
             final int i3 = iArr[i];
@@ -2121,14 +2138,15 @@ final class EntryEditorDialog extends AlertDialog {
                     EntryEditorDialog.this.lambda$refresh$26(i3);
                 }
             });
+            boolean on = this.type == i3;
             GradientDrawable gradientDrawable = new GradientDrawable();
-            gradientDrawable.setColor(this.type == i3 ? this.BG : (this.viewing && isNight()) ? -15132132 : this.colors.panel);
-            gradientDrawable.setCornerRadius(dp(this.viewing ? 6 : i2));
-            gradientDrawable.setStroke(dp(1), this.type == i3 ? accent() : this.LINE);
+            gradientDrawable.setColor(on ? tint(TransactionColors.color(this.activity, i3)) : 0);
+            gradientDrawable.setCornerRadius(dp(14));
             button.setBackground(gradientDrawable);
-            button.setTextColor(this.type == i3 ? accent() : this.MUTED);
-            LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(0, dp(32), 1.0f);
-            layoutParams.setMargins(i == 0 ? 0 : dp(4), 0, i == 2 ? 0 : dp(4), 0);
+            button.setTextColor(on ? TransactionColors.color(this.activity, i3) : this.MUTED);
+            button.setTypeface(null, on ? 1 : 0);
+            button.setContentDescription(strArr[i] + (on ? ", 선택됨" : ""));
+            LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(0, -1, 1.0f);
             this.types.addView(button, layoutParams);
             i++;
         }
@@ -2183,18 +2201,71 @@ final class EntryEditorDialog extends AlertDialog {
         editText.setHint(str3);
         Button button2 = this.saveButton;
         if (button2 != null) {
-            button2.setBackground(outline(accent(), accent()));
-            this.continueButton.setBackground(outline(this.BG, this.MUTED));
+            button2.setBackground(cardBackground(accent(), 16, 16));
+            this.continueButton.setBackground(cardBackground(this.BG, 16, 16));
+            this.continueButton.setTextColor(this.INK);
         }
+        this.title.setText(this.entryId > 0 ? "내역 수정" : "내역 추가");
+        styleFormCards();
         updateFavoriteStar();
         updatePresentation();
         refreshInstallment();
         refreshOriginal();
     }
 
+
+    /** 둥근 카드 배경. top/bottom = 위·아래 모서리 반지름(dp). */
+    private GradientDrawable cardBackground(int color, int top, int bottom) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        float t = dp(top);
+        float b = dp(bottom);
+        d.setCornerRadii(new float[]{t, t, t, t, b, b, b, b});
+        return d;
+    }
+
+    /** 고른 색을 바탕색에 옅게 섞은 색 (선택된 칸 배경). */
+    private int tint(int accent) {
+        float f = (this.activity.getResources().getConfiguration().uiMode & 48) == 32 ? 0.2f : 0.12f;
+        float f2 = 1.0f - f;
+        return Color.rgb(Math.round((Color.red(this.BG) * f2) + (Color.red(accent) * f)), Math.round((Color.green(this.BG) * f2) + (Color.green(accent) * f)), Math.round((Color.blue(this.BG) * f2) + (Color.blue(accent) * f)));
+    }
+
+    /**
+     * 항목 줄(일시~지출처)을 하나의 흰 카드처럼, 메모 줄은 따로 카드로 보이게 한다.
+     * 이체로 바뀌면 보이는 줄이 달라지므로 그릴 때마다 다시 계산한다.
+     */
+    private void styleFormCards() {
+        if (this.form == null || this.separator == null) {
+            return;
+        }
+        int start = this.form.indexOfChild(this.types) + 1;
+        int end = this.form.indexOfChild(this.separator);
+        java.util.List<View> visible = new java.util.ArrayList<>();
+        for (int k = start; k < end; k++) {
+            View v = this.form.getChildAt(k);
+            if (v.getVisibility() == View.VISIBLE) {
+                visible.add(v);
+            }
+        }
+        for (int k = 0; k < visible.size(); k++) {
+            View v = visible.get(k);
+            v.setBackground(cardBackground(this.BG, k == 0 ? 22 : 0, k == visible.size() - 1 ? 22 : 0));
+            if (v == this.installmentSummaryRow) {
+                v.setPadding(dp(74), 0, dp(16), 0);
+            }
+        }
+        if (this.memoRow != null) {
+            this.memoRow.setBackground(cardBackground(this.BG, 18, 18));
+        }
+        if (this.entryActions != null) {
+            ((LinearLayout.LayoutParams) this.entryActions.getLayoutParams()).topMargin = dp(16);
+        }
+    }
+
     private void refreshDate() {
         this.dateButton.setGravity(8388627);
-        this.dateButton.setText(this.date.format(DateTimeFormatter.ofPattern("yy. M. d. (EEE)", Locale.KOREAN)));
+        this.dateButton.setText(this.date.format(DateTimeFormatter.ofPattern(this.date.getYear() == LocalDate.now().getYear() ? "M월 d일 (EEE)" : "yyyy년 M월 d일 (EEE)", Locale.KOREAN)));
         this.dateButton.setContentDescription("날짜 선택 " + this.date);
     }
 
@@ -2276,7 +2347,8 @@ final class EntryEditorDialog extends AlertDialog {
     private void refreshTime() {
         this.timeButton.setText(this.entryTime.isEmpty() ? "시간" : this.entryTime);
         this.timeButton.setTextColor(this.entryTime.isEmpty() ? this.MUTED : this.INK);
-        this.timeButton.setVisibility((this.entryTime.isEmpty() && AppSettings.value(this.activity, "time", "off").equals("off")) ? 8 : 0);
+        // 시간은 화면에서 뺌 (저장된 값은 그대로 유지)
+        this.timeButton.setVisibility(8);
     }
 
     private void registerRule(View view, View view2) {

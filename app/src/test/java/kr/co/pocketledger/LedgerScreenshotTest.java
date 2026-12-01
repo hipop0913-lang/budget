@@ -80,9 +80,7 @@ public class LedgerScreenshotTest {
         }
     }
 
-    @Test
-    @Config(qualifiers = "w390dp-h844dp-notnight-xxhdpi")
-    public void editor() throws Exception {
+    private static void editorShots(String prefix) throws Exception {
         seed();
         MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
         idle();
@@ -91,7 +89,18 @@ public class LedgerScreenshotTest {
         m.invoke(a, (Entry) null);
         idle();
         android.app.Dialog d = org.robolectric.shadows.ShadowDialog.getLatestDialog();
-        View root = d.getWindow().getDecorView();
+        captureView(d.getWindow().getDecorView(), prefix + "-expense");
+        java.lang.reflect.Field type = EntryEditorDialog.class.getDeclaredField("type");
+        type.setAccessible(true);
+        type.setInt(d, 2);
+        java.lang.reflect.Method refresh = EntryEditorDialog.class.getDeclaredMethod("refresh");
+        refresh.setAccessible(true);
+        refresh.invoke(d);
+        idle();
+        captureView(d.getWindow().getDecorView(), prefix + "-transfer");
+    }
+
+    private static void captureView(View root, String name) throws Exception {
         int w = root.getResources().getDisplayMetrics().widthPixels;
         int h = root.getResources().getDisplayMetrics().heightPixels;
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
@@ -100,9 +109,21 @@ public class LedgerScreenshotTest {
         root.draw(new Canvas(bmp));
         File dir = new File(System.getProperty("shot.dir", "build/shots"));
         dir.mkdirs();
-        try (FileOutputStream out = new FileOutputStream(new File(dir, "editor-current.png"))) {
+        try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".png"))) {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-notnight-xxhdpi")
+    public void editor() throws Exception {
+        editorShots("editor-light");
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-night-xxhdpi")
+    public void editorDark() throws Exception {
+        editorShots("editor-dark");
     }
 
     @Test

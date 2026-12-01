@@ -372,7 +372,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             b.setMinimumHeight(0);
             b.setTextSize(12.0f);
             b.setTypeface(null, on ? 1 : 0);
-            b.setTextColor(on ? (((getResources().getConfiguration().uiMode & 48) == 32) ? 0xFF0B0C0F : 0xFFFFFFFF) : this.colors.listMuted);
+            b.setTextColor(on ? 0xFFFFFFFF : this.colors.listMuted);
             b.setBackground(on ? shape(this.ACCENT, 11) : null);
             b.setContentDescription((weekly ? "주간" : "월간") + " 달력" + (on ? ", 선택됨" : ""));
             toggle.addView(b, new LinearLayout.LayoutParams(dp(40), dp(28)));
@@ -432,7 +432,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     column.setAlpha(0.4f);
                 }
                 if (plusDays.equals(this.selected)) {
-                    text2.setTextColor(((getResources().getConfiguration().uiMode & 48) == 32) ? 0xFF0B0C0F : 0xFFFFFFFF);
+                    text2.setTextColor(0xFFFFFFFF);
                     text2.setBackground(shape(this.ACCENT, 11));
                     column.setBackground(shape(this.colors.info, 10));
                 }
@@ -1841,13 +1841,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     // 분류 파스텔 [배경, 글자] — 주황 · 노랑 · 파랑 · 보라 · 초록(수입) · 청록
     private static final int[][] TONE_LIGHT = {{0xFFFFEBD6, 0xFF9A4A0C}, {0xFFFFF3CC, 0xFF7A5600}, {0xFFE3ECFF, 0xFF2541A3}, {0xFFEEE6FD, 0xFF5B2E9E}, {0xFFDDF4E8, 0xFF16613B}, {0xFFE0F3F5, 0xFF1F6370}};
-    private static final int[][] TONE_DARK = {{0xFF3D2A1F, 0xFFFFD49A}, {0xFF3A311A, 0xFFFFD27A}, {0xFF22304D, 0xFFCFE0FF}, {0xFF33264A, 0xFFD9C8FF}, {0xFF21392C, 0xFFA8EBC4}, {0xFF1E3438, 0xFFA6E6EC}};
+    private static final int[][] TONE_DARK = {{0xFF4A3325, 0xFFFFC79A}, {0xFF463C22, 0xFFFFDB85}, {0xFF2C3A57, 0xFFC8D8FF}, {0xFF3D3254, 0xFFDCCBFF}, {0xFF2A4536, 0xFFB0EBC9}, {0xFF28414A, 0xFFABE5EC}};
 
     /** 분류 이름별로 늘 같은 파스텔 색 [배경, 글자]. 이체는 회색. */
     private int[] categoryTone(String root, boolean income) {
         boolean night = (getResources().getConfiguration().uiMode & 48) == 32;
         if (root.isEmpty()) {
-            return night ? new int[]{0xFF20232B, 0xFF9AA3B5} : new int[]{0xFFEEF1F6, 0xFF5C6577};
+            return night ? new int[]{0xFF30343C, 0xFFADB3BE} : new int[]{0xFFF1F2F6, 0xFF666C76};
         }
         int[][] tones = night ? TONE_DARK : TONE_LIGHT;
         if (income) {

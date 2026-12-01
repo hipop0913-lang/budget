@@ -68,10 +68,11 @@ data class LedgerColors(
     val line: Color,
     val pri: Color,
     val onPri: Color,
-    val priSoft: Color,
-    val priInk: Color,
     val expSoft: Color,
     val expInk: Color,
+    val incSoft: Color,
+    val incInk: Color,
+    val over: Color,
     val bandBg: Color,
     val bandInk: Color,
     val bandBorder: Color,
@@ -79,30 +80,36 @@ data class LedgerColors(
     val navInactive: Color,
     val navActiveBg: Color,
     val navActiveInk: Color,
+    val badgeBg: Color,
+    val badgeInk: Color,
 )
 
+/** 다크(휴대폰 다크 모드): 소프트 다크 + 코랄 — 시안 C-3 */
 val DarkLedgerColors = LedgerColors(
     dark = true,
-    bg = Color(0xFF0B0C0F), card = Color(0xFF17191F), card2 = Color(0xFF20232B),
-    ink = Color(0xFFE8ECF8), sub = Color(0xFF9AA3B5), line = Color(0xFF2A2C33),
-    pri = Color(0xFF7FA6F5), onPri = Color(0xFF0B0C0F),
-    priSoft = Color(0x297FA6F5), priInk = Color(0xFFCFE0FF),
-    expSoft = Color(0x24F08A8A), expInk = Color(0xFFFFC4C4),
-    bandBg = Color(0xFF1F2633), bandInk = Color(0xFFE8ECF8), bandBorder = Color(0x597FA6F5),
-    navBg = Color(0xFF1F222A), navInactive = Color(0xFF9AA3B5),
-    navActiveBg = Color(0xFFE8ECF8), navActiveInk = Color(0xFF15171C),
+    bg = Color(0xFF1C1E23), card = Color(0xFF272A31), card2 = Color(0xFF30343C),
+    ink = Color(0xFFF1F2F5), sub = Color(0xFFADB3BE), line = Color(0xFF353941),
+    pri = Color(0xFFFF6B5F), onPri = Color(0xFFFFFFFF),
+    expSoft = Color(0x29FF6B5F), expInk = Color(0xFFFFB3AC),
+    incSoft = Color(0x2E78A6FF), incInk = Color(0xFFBFD4FF), over = Color(0xFFFF8A80),
+    bandBg = Color(0xFF30343C), bandInk = Color(0xFFF1F2F5), bandBorder = Color(0xFFFF6B5F),
+    navBg = Color(0xFF30343C), navInactive = Color(0xFFADB3BE),
+    navActiveBg = Color(0xFFFF6B5F), navActiveInk = Color(0xFFFFFFFF),
+    badgeBg = Color(0xFFFF6B5F), badgeInk = Color(0xFFFFFFFF),
 )
 
+/** 라이트: 코랄 라이트 — 시안 C-1 (기존 가계부 코랄 #F25B50) */
 val LightLedgerColors = LedgerColors(
     dark = false,
-    bg = Color(0xFFF3F5F9), card = Color(0xFFFFFFFF), card2 = Color(0xFFEEF1F6),
-    ink = Color(0xFF15171C), sub = Color(0xFF5C6577), line = Color(0xFFE4E8EF),
-    pri = Color(0xFF3D6FE0), onPri = Color(0xFFFFFFFF),
-    priSoft = Color(0xFFE6EEFF), priInk = Color(0xFF2448A8),
-    expSoft = Color(0xFFFDECEC), expInk = Color(0xFFA23A36),
-    bandBg = Color(0xFF15171C), bandInk = Color(0xFFFFFFFF), bandBorder = Color(0x00000000),
-    navBg = Color(0xFF15171C), navInactive = Color(0xFFA9B0BD),
-    navActiveBg = Color(0xFFFFFFFF), navActiveInk = Color(0xFF15171C),
+    bg = Color(0xFFF6F6F9), card = Color(0xFFFFFFFF), card2 = Color(0xFFF1F2F6),
+    ink = Color(0xFF222428), sub = Color(0xFF666C76), line = Color(0xFFECEDF1),
+    pri = Color(0xFFF25B50), onPri = Color(0xFFFFFFFF),
+    expSoft = Color(0xFFFFECEA), expInk = Color(0xFFC2382D),
+    incSoft = Color(0xFFE8F0FF), incInk = Color(0xFF2457C5), over = Color(0xFFD93A2F),
+    bandBg = Color(0xFFFFFFFF), bandInk = Color(0xFF222428), bandBorder = Color(0xFFF25B50),
+    navBg = Color(0xFFFFFFFF), navInactive = Color(0xFF9AA0AA),
+    navActiveBg = Color(0xFFFFECEA), navActiveInk = Color(0xFFD94136),
+    badgeBg = Color(0xFFF25B50), badgeInk = Color(0xFFFFFFFF),
 )
 
 val LocalLedgerColors = staticCompositionLocalOf { LightLedgerColors }
@@ -174,10 +181,10 @@ private fun CircleIconButton(v: ImageVector, label: String, onClick: () -> Unit,
         if (badge > 0) {
             Box(
                 Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp)
-                    .widthIn(min = 19.dp).height(19.dp).clip(CircleShape).background(Color(0xFFF08A8A))
+                    .widthIn(min = 19.dp).height(19.dp).clip(CircleShape).background(c.badgeBg)
                     .border(2.dp, c.bg, CircleShape).padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(if (badge > 99) "99+" else badge.toString(), color = Color(0xFF0B0C0F), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold) }
+            ) { Text(if (badge > 99) "99+" else badge.toString(), color = c.badgeInk, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold) }
         }
     }
 }
@@ -252,7 +259,7 @@ fun SummaryCard(expense: Long, income: Long, balance: Long, balanceLabel: String
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tile("지출", won(expense), c.expSoft, c.expInk, Modifier.weight(1f))
-            Tile("수입", won(income), c.priSoft, c.priInk, Modifier.weight(1f))
+            Tile("수입", won(income), c.incSoft, c.incInk, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, start = 2.dp, end = 2.dp), verticalAlignment = Alignment.Bottom) {
             Text(balanceLabel, color = c.sub, fontSize = 13.sp)
@@ -270,12 +277,12 @@ fun SummaryCard(expense: Long, income: Long, balance: Long, balanceLabel: String
                 Text("예산 $pct%", color = c.sub, fontSize = 12.sp)
                 Spacer(Modifier.weight(1f))
                 Text(if (left >= 0) "${won(left)}원 남음" else "${won(-left)}원 초과",
-                    color = if (left >= 0) c.sub else Color(0xFFF08A8A), fontSize = 12.sp,
+                    color = if (left >= 0) c.sub else c.over, fontSize = 12.sp,
                     fontWeight = if (left >= 0) FontWeight.Normal else FontWeight.Bold)
             }
             Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.line)) {
                 Box(Modifier.fillMaxWidth((pct.coerceAtMost(100)) / 100f).height(8.dp).clip(RoundedCornerShape(4.dp))
-                    .background(if (left >= 0) c.pri else Color(0xFFF08A8A)))
+                    .background(if (left >= 0) c.pri else c.over))
             }
         }
     }
@@ -297,7 +304,7 @@ fun PendingBand(count: Int, title: String, onOpen: () -> Unit, onSave: () -> Uni
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)
             .clip(RoundedCornerShape(18.dp)).background(c.bandBg)
-            .border(1.dp, c.bandBorder, RoundedCornerShape(18.dp))
+            .border(1.5.dp, c.bandBorder, RoundedCornerShape(18.dp))
             .clickable(onClick = onOpen).semantics { contentDescription = "확인 대기 알림 ${count}건, $title" }
             .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -306,7 +313,7 @@ fun PendingBand(count: Int, title: String, onOpen: () -> Unit, onSave: () -> Uni
             Text(if (count > 99) "99+" else count.toString(), color = c.onPri, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text("확인 대기 알림", color = c.bandInk.copy(alpha = 0.75f), fontSize = 12.sp)
+            Text("확인 대기 알림", color = c.sub, fontSize = 12.sp)
             Text(title, color = c.bandInk, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
         }
@@ -325,7 +332,7 @@ fun FloatingNav(active: Int, addLabel: String, onSelect: (Int) -> Unit, onAdd: (
     val items = listOf(IcBook to "가계부", IcChart to "통계", IcWallet to "자산", IcMore to "더보기")
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-            .shadow(16.dp, RoundedCornerShape(32.dp), ambientColor = Color.Black, spotColor = Color.Black)
+            .shadow(if (c.dark) 16.dp else 10.dp, RoundedCornerShape(32.dp), ambientColor = Color.Black, spotColor = Color.Black)
             .clip(RoundedCornerShape(32.dp)).background(c.navBg).height(64.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,

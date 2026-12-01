@@ -1,0 +1,320 @@
+package kr.co.chagok.ui.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kr.co.chagok.data.CategoryEntity
+import kr.co.chagok.data.EntryEntity
+import kr.co.chagok.data.Kind
+import kr.co.chagok.ui.LedgerViewModel
+import kr.co.chagok.ui.Summary
+import kr.co.chagok.ui.common.CategoryBadge
+import kr.co.chagok.ui.common.EmptyNote
+import kr.co.chagok.ui.common.Icon
+import kr.co.chagok.ui.common.Icons
+import kr.co.chagok.ui.common.Segmented
+import kr.co.chagok.ui.common.card
+import kr.co.chagok.ui.common.num
+import kr.co.chagok.ui.common.signed
+import kr.co.chagok.ui.common.tone
+import kr.co.chagok.ui.common.won
+import kr.co.chagok.ui.theme.LocalAppColors
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+@Composable
+fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onEdit: (EntryEntity) -> Unit) {
+    val c = LocalAppColors.current
+    val data by vm.data.collectAsStateWithLifecycle()
+    val view by vm.view.collectAsStateWithLifecycle()
+    val month = view.month
+    val yearly = view.tab == 2
+    val periodEntries = remember(data.entries, month, yearly, vm.periods) {
+        if (yearly) data.entries.filter { vm.periods.period(LocalDate.parse(it.date)).year == month.year }
+        else vm.inPeriod(data.entries, month)
+    }
+    val sum = vm.summary(periodEntries)
+    val icons = remember(data.categories) { data.categories.filter { it.isRoot }.associate { (if (it.income) "1:" else "0:") + it.name to it.icon } }
+    val iconOf = { e: EntryEntity -> icons[(if (e.kind == Kind.INCOME) "1:" else "0:") + e.rootCategory] ?: "" }
+    val budget = if (yearly) 0L else vm.wholeBudget(data.budgets, month)
+
+    Column(
+        Modifier.fillMaxSize().background(c.bg).pointerInput(view.tab) {
+            var total = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { total = 0f },
+                onDragEnd = {
+                    if (total > 160f) { if (view.tab == 2) vm.moveYear(-1) else vm.moveMonth(-1) }
+                    else if (total < -160f) { if (view.tab == 2) vm.moveYear(1) else vm.moveMonth(1) }
+                },
+            ) { _, d -> total += d }
+        },
+    ) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 96.dp)) {
+            item { Header(label = if (yearly) "${month.year}년" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now())) }
+            item { Segmented(listOf("목록", "달력", "월별", "결산"), view.tab, vm::setTab, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) }
+            item { SummaryCard(sum, budget, if (yearly) "올해 잔액" else "잔액") }
+            when (view.tab) {
+                0 -> {
+                    val groups = vm.groups(periodEntries)
+                    if (groups.isEmpty()) item { Spacer(Modifier.height(10.dp)); EmptyNote("아직 기록이 없어요", "아래 + 버튼으로 첫 내역을 남겨보세요.") }
+                    item { Spacer(Modifier.height(10.dp)) }
+                    items(groups, key = { it.date.toString() }) { g -> DayCard(g.date, g.entries, iconOf, onEdit) }
+                }
+                1 -> {
+                    item { Spacer(Modifier.height(10.dp)); MonthCalendar(vm, month, view.selected, periodEntries) }
+                    val dayList = periodEntries.filter { it.date == view.selected.toString() }
+                    item { Spacer(Modifier.height(10.dp)) }
+                    if (dayList.isEmpty()) item { EmptyNote("${view.selected.monthValue}월 ${view.selected.dayOfMonth}일", "이 날은 기록이 없어요.") }
+                    else item { DayCard(view.selected, dayList, iconOf, onEdit) }
+                }
+                2 -> item { Spacer(Modifier.height(10.dp)); YearList(vm, month.year, data.entries) }
+                3 -> item { Spacer(Modifier.height(10.dp)); Settlement(periodEntries, data.categories, sum) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(label: String, unit: String, vm: LedgerViewModel, showToday: Boolean) {
+    val c = LocalAppColors.current
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(44.dp).card(c, 22.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button) { if (unit == "해") vm.moveYear(-1) else vm.moveMonth(-1) }
+                .semantics { contentDescription = "이전 $unit" }, contentAlignment = Alignment.Center) { Icon(Icons.Left, c.ink, 19.dp) }
+            Text(label, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 2.dp))
+            Box(Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button) { if (unit == "해") vm.moveYear(1) else vm.moveMonth(1) }
+                .semantics { contentDescription = "다음 $unit" }, contentAlignment = Alignment.Center) { Icon(Icons.Right, c.ink, 19.dp) }
+        }
+        Spacer(Modifier.weight(1f))
+        if (showToday) {
+            Box(Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(c.card).clickable(role = Role.Button) { vm.goToday() }.padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center) { Text("오늘", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+@Composable
+private fun SummaryCard(sum: Summary, budget: Long, balanceLabel: String) {
+    val c = LocalAppColors.current
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c).padding(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tile("지출", num(sum.expense), c.expSoft, c.expInk, Modifier.weight(1f))
+            Tile("수입", num(sum.income), c.incSoft, c.incInk, Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp, start = 2.dp, end = 2.dp), verticalAlignment = Alignment.Bottom) {
+            Text(balanceLabel, color = c.sub, fontSize = 13.sp)
+            Spacer(Modifier.weight(1f))
+            Text(won(sum.balance), color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        if (budget > 0) {
+            val pct = (sum.expense * 100 / budget).toInt()
+            val left = budget - sum.expense
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp, start = 2.dp, end = 2.dp)) {
+                Text("예산 $pct%", color = c.sub, fontSize = 12.sp)
+                Spacer(Modifier.weight(1f))
+                Text(if (left >= 0) "${won(left)} 남음" else "${won(-left)} 초과", color = if (left >= 0) c.sub else c.pri, fontSize = 12.sp)
+            }
+            Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.line)) {
+                Box(Modifier.fillMaxWidth(pct.coerceIn(0, 100) / 100f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.pri))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tile(label: String, value: String, bg: Color, ink: Color, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(bg).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text(label, color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+@Composable
+fun DayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> String, onEdit: (EntryEntity) -> Unit) {
+    val c = LocalAppColors.current
+    val net = list.sumOf { it.incomeAmount } - list.sumOf { it.expenseAmount }
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).card(c).padding(vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${date.monthValue}.${date.dayOfMonth}", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            val dow = date.dayOfWeek
+            Text(" " + date.format(DateTimeFormatter.ofPattern("E", Locale.KOREAN)), fontSize = 13.sp,
+                color = when (dow) { DayOfWeek.SUNDAY -> c.sunday; DayOfWeek.SATURDAY -> c.saturday; else -> c.sub })
+            Spacer(Modifier.weight(1f))
+            Text(signed(net) + "원", color = c.sub, fontSize = 13.sp)
+        }
+        list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e)) { onEdit(e) } }
+    }
+}
+
+@Composable
+private fun EntryRow(e: EntryEntity, icon: String, onClick: () -> Unit) {
+    val c = LocalAppColors.current
+    val title = e.note.ifBlank { e.counterparty.ifBlank { if (e.kind == Kind.TRANSFER) "이체" else e.subCategory.ifBlank { e.rootCategory } } }
+    val meta = if (e.kind == Kind.TRANSFER) "${e.account} → ${e.toAccount}" + (if (e.fee > 0) " · 수수료 ${num(e.fee)}" else "")
+    else listOf(e.category.ifBlank { "미분류" }, e.account).joinToString(" · ")
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp)
+            .semantics { contentDescription = "$title ${won(e.amount)}, 수정" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CategoryBadge(e.rootCategory, icon, e.kind)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(meta, color = c.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            if (e.memo.isNotBlank()) Text(e.memo, color = c.mut, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+        val (txt, col) = when (e.kind) {
+            Kind.INCOME -> "+" + num(e.amount) to c.inc
+            Kind.TRANSFER -> num(e.amount) to c.transfer
+            else -> "-" + num(e.amount) to c.ink
+        }
+        Text(txt, color = col, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+@Composable
+private fun MonthCalendar(vm: LedgerViewModel, month: YearMonth, selected: LocalDate, list: List<EntryEntity>) {
+    val c = LocalAppColors.current
+    val p = vm.periods
+    val start = p.start(month); val end = p.end(month)
+    val gridStart = p.weekStartOf(start)
+    val weeks = ((ChronoUnit.DAYS.between(gridStart, end) / 7) + 1).toInt()
+    val byDay = remember(list) { list.groupBy { it.date } }
+    val names = listOf("일", "월", "화", "수", "목", "금", "토")
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(c).padding(10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            for (i in 0 until 7) {
+                val d = (p.weekStart + i) % 7
+                Text(names[d], Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    color = when (d) { 0 -> c.sunday; 6 -> c.saturday; else -> c.sub })
+            }
+        }
+        for (w in 0 until weeks) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+            Row(Modifier.fillMaxWidth()) {
+                for (i in 0 until 7) {
+                    val day = gridStart.plusDays((w * 7 + i).toLong())
+                    val inside = !day.isBefore(start) && !day.isAfter(end)
+                    val items = byDay[day.toString()].orEmpty()
+                    val inc = items.sumOf { it.incomeAmount }; val exp = items.sumOf { it.expenseAmount }
+                    val sel = day == selected
+                    val dow = day.dayOfWeek.value % 7
+                    Column(
+                        Modifier.weight(1f).height(60.dp).padding(1.dp).clip(RoundedCornerShape(10.dp))
+                            .background(if (sel) c.priSoft else Color.Transparent)
+                            .clickable { vm.select(day) }.alpha(if (inside) 1f else 0.4f)
+                            .semantics { contentDescription = "${day.monthValue}월 ${day.dayOfMonth}일" + (if (inc > 0) " 수입 ${won(inc)}" else "") + (if (exp > 0) " 지출 ${won(exp)}" else "") },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(Modifier.padding(top = 5.dp).size(22.dp).clip(CircleShape).background(if (sel) c.pri else Color.Transparent), contentAlignment = Alignment.Center) {
+                            Text(day.dayOfMonth.toString(), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                color = if (sel) c.onPri else when (dow) { 0 -> c.sunday; 6 -> c.saturday; else -> c.ink })
+                        }
+                        if (inc > 0) Text("+" + short(inc), color = c.inc, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        if (exp > 0) Text("-" + short(exp), color = c.sub, fontSize = 10.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun short(v: Long): String = when {
+    v >= 100_000_000 -> String.format(Locale.US, "%.1f억", v / 100_000_000.0).replace(".0억", "억")
+    v >= 1_000_000 -> String.format(Locale.US, "%.1f만", v / 10_000.0).replace(".0만", "만")
+    else -> num(v)
+}
+
+@Composable
+private fun YearList(vm: LedgerViewModel, year: Int, all: List<EntryEntity>) {
+    val c = LocalAppColors.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(c).padding(vertical = 6.dp)) {
+        for (m in 12 downTo 1) {
+            val ym = YearMonth.of(year, m)
+            val s = vm.summary(vm.inPeriod(all, ym))
+            Row(Modifier.fillMaxWidth().clickable { vm.openMonth(ym) }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.width(72.dp)) {
+                    Text("${m}월", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    val st = vm.periods.start(ym); val en = vm.periods.end(ym)
+                    Text("${st.monthValue}.${st.dayOfMonth}~${en.monthValue}.${en.dayOfMonth}", color = c.mut, fontSize = 11.sp)
+                }
+                Text(num(s.income), Modifier.weight(1f), textAlign = TextAlign.End, color = c.inc, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    Text(num(s.expense), color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(signed(s.balance), color = c.mut, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Settlement(list: List<EntryEntity>, categories: List<CategoryEntity>, sum: Summary) {
+    val c = LocalAppColors.current
+    val byRoot = list.filter { it.kind != Kind.INCOME && it.expenseAmount > 0 }
+        .groupBy { if (it.kind == Kind.TRANSFER) "이체 수수료" else it.rootCategory.ifBlank { "미분류" } }
+        .mapValues { (_, l) -> l.sumOf { it.expenseAmount } }.toList().sortedByDescending { it.second }
+    val icons = categories.filter { it.isRoot && !it.income }.associate { it.name to it.icon }
+    if (byRoot.isEmpty()) { EmptyNote("지출이 없어요", "이 기간에는 지출 기록이 없어요."); return }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(c).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text("분류별 지출", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 6.dp))
+        byRoot.forEach { (root, v) ->
+            val pct = if (sum.expense > 0) (v * 100 / sum.expense).toInt() else 0
+            val (_, fg) = tone(c, root, 0)
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CategoryBadge(root, icons[root] ?: "", if (root == "이체 수수료") 2 else 0)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Row {
+                        Text(root, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(" $pct%", color = c.sub, fontSize = 13.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text(num(v), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(Modifier.fillMaxWidth().padding(top = 7.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.line)) {
+                        Box(Modifier.fillMaxWidth(pct.coerceIn(1, 100) / 100f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(fg))
+                    }
+                }
+            }
+        }
+    }
+}

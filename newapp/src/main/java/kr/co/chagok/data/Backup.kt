@@ -1,0 +1,204 @@
+package kr.co.chagok.data
+
+import android.content.Context
+import androidx.room.withTransaction
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+/** 백업 불러오기 결과 */
+data class ImportResult(
+    val entries: Int,
+    val categories: Int,
+    val assets: Int,
+    val budgets: Int,
+    val notes: Int,
+    /** 새 앱에 아직 화면이 없어 원본만 보관한 표 → 건수 */
+    val keptForLater: Map<String, Int>,
+)
+
+/**
+ * 백업 파일 읽기/쓰기.
+ * - 기존 "차곡 가계부" 백업(format = pocket-ledger)을 그대로 읽는다.
+ * - 새 앱 백업(format = chagok)도 읽고 쓴다.
+ * 기존 백업의 아직 지원하지 않는 표(정기지출·할부·즐겨찾기 등)는 원본을 파일로 보관해 두었다가
+ * 해당 기능이 생기면 다시 묻지 않고 옮긴다.
+ */
+class Backup(private val context: Context, private val db: AppDatabase) {
+    private val dao = db.dao()
+
+    fun legacyFile(): File = File(context.filesDir, "legacy-backup.json")
+
+    /** 백업 파일이 맞는지 미리 확인하고 들어 있는 건수를 센다 */
+    fun inspect(text: String): Map<String, Int> {
+        val root = JSONObject(text)
+        val format = root.optString("format")
+        require(format == "pocket-ledger" || format == "chagok") { "차곡 가계부 백업 파일이 아닙니다" }
+        val tables = root.getJSONObject("tables")
+        val out = linkedMapOf<String, Int>()
+        for (key in tables.keys()) out[key] = tables.getJSONArray(key).length()
+        return out
+    }
+
+    /** 기존 내용을 지우고 백업으로 바꾼다 */
+    suspend fun import(text: String, settings: Settings): ImportResult {
+        val root = JSONObject(text)
+        val format = root.optString("format")
+        require(format == "pocket-ledger" || format == "chagok") { "차곡 가계부 백업 파일이 아닙니다" }
+        val tables = root.getJSONObject("tables")
+        val legacy = format == "pocket-ledger"
+
+        val entries = rows(tables, "entries").map { if (legacy) legacyEntry(it) else newEntry(it) }
+        val categories = rows(tables, "categories").map {
+            CategoryEntity(
+                income = it.optInt("income", 0) == 1 || it.optBoolean("income", false),
+                name = it.getString("name"),
+                icon = it.optString("icon", ""),
+                archived = it.optInt("archived", 0) == 1 || it.optBoolean("archived", false),
+                position = it.optInt("position", 0),
+            )
+        }
+        val groups = rows(tables, "asset_groups").map {
+            AssetGroupEntity(
+                name = it.getString("name"),
+                isCard = flag(it, "is_card", "isCard"),
+                position = it.optInt("position", 0),
+                archived = flag(it, "archived", "archived"),
+            )
+        }
+        val assets = rows(tables, "assets").map {
+            AssetEntity(
+                name = it.getString("name"),
+                groupName = it.optString("group_name", it.optString("groupName", "현금")),
+                openingBalance = it.optLong("opening_balance", it.optLong("openingBalance", 0)),
+                memo = it.optString("memo", ""),
+                position = it.optInt("position", 0),
+                hidden = flag(it, "hidden", "hidden"),
+                archived = flag(it, "archived", "archived"),
+            )
+        }
+        val budgets = rows(tables, "budgets").map { BudgetEntity(it.getString("month"), it.getString("category"), it.getLong("amount")) }
+        val notes = rows(tables, "notes").map { NoteEntity(month = it.getString("month"), body = it.getString("body")) }
+
+        db.withTransaction {
+            dao.clearEntries(); dao.clearCategories(); dao.clearAssets(); dao.clearAssetGroups(); dao.clearBudgets(); dao.clearNotes()
+            dao.insertCategories(categories.ifEmpty { Defaults.categories() })
+            dao.insertAssetGroups(groups.ifEmpty { Defaults.assetGroups() })
+            dao.insertAssets(assets.ifEmpty { Defaults.assets() })
+            dao.insertEntries(entries)
+            dao.saveBudgets(budgets)
+            dao.insertNotes(notes)
+        }
+
+        // 기간 설정 옮기기
+        root.optJSONObject("settings")?.let { s ->
+            if (s.has("month_start")) settings.monthStart = s.optInt("month_start", 1)
+            if (s.has("week_start")) settings.weekStart = s.optInt("week_start", 0)
+        }
+
+        val supported = setOf("entries", "categories", "asset_groups", "assets", "budgets", "notes")
+        val later = linkedMapOf<String, Int>()
+        for (key in tables.keys()) {
+            val n = tables.getJSONArray(key).length()
+            if (key !in supported && n > 0) later[key] = n
+        }
+        if (legacy) {
+            legacyFile().writeText(text)
+        } else {
+            // 새 앱 백업에 함께 담아 둔 기존 앱 원본 표도 되살린다
+            root.optJSONObject("legacy_tables")?.let { extra ->
+                legacyFile().writeText(JSONObject().put("format", "pocket-ledger").put("version", 4).put("tables", extra).toString())
+                for (key in extra.keys()) {
+                    val n = extra.getJSONArray(key).length()
+                    if (key !in supported && n > 0) later[key] = n
+                }
+            }
+        }
+        settings.importedAt = ZonedDateTime.now(ZoneId.of("Asia/Seoul")).toString()
+        settings.started = true
+        return ImportResult(entries.size, categories.size, assets.size, budgets.size, notes.size, later)
+    }
+
+    /** 새 앱 백업 만들기 */
+    suspend fun export(settings: Settings): String {
+        val tables = JSONObject()
+        tables.put("entries", JSONArray(dao.allEntries().map {
+            JSONObject().put("id", it.id).put("kind", it.kind).put("amount", it.amount).put("category", it.category)
+                .put("note", it.note).put("date", it.date).put("account", it.account).put("toAccount", it.toAccount)
+                .put("counterparty", it.counterparty).put("fee", it.fee).put("memo", it.memo).put("remark", it.remark)
+                .put("photoUri", it.photoUri).put("time", it.time).put("tags", it.tags).put("autoDebit", it.autoDebit)
+        }))
+        tables.put("categories", JSONArray(dao.allCategories().map {
+            JSONObject().put("income", it.income).put("name", it.name).put("icon", it.icon).put("archived", it.archived).put("position", it.position)
+        }))
+        tables.put("asset_groups", JSONArray(dao.allAssetGroups().map {
+            JSONObject().put("name", it.name).put("isCard", it.isCard).put("position", it.position).put("archived", it.archived)
+        }))
+        tables.put("assets", JSONArray(dao.allAssets().map {
+            JSONObject().put("name", it.name).put("groupName", it.groupName).put("openingBalance", it.openingBalance)
+                .put("memo", it.memo).put("position", it.position).put("hidden", it.hidden).put("archived", it.archived)
+        }))
+        tables.put("budgets", JSONArray(dao.allBudgets().map { JSONObject().put("month", it.month).put("category", it.category).put("amount", it.amount) }))
+        tables.put("notes", JSONArray(dao.allNotes().map { JSONObject().put("month", it.month).put("body", it.body) }))
+        val legacyExtra = if (legacyFile().exists()) JSONObject(legacyFile().readText()).optJSONObject("tables") else null
+        return JSONObject()
+            .put("format", "chagok").put("version", 1)
+            .put("created", ZonedDateTime.now(ZoneId.of("Asia/Seoul")).toString())
+            .put("tables", tables)
+            .put("settings", JSONObject().put("month_start", settings.monthStart).put("week_start", settings.weekStart))
+            .apply { if (legacyExtra != null) put("legacy_tables", legacyExtra) }
+            .toString()
+    }
+
+    private fun rows(tables: JSONObject, name: String): List<JSONObject> {
+        val arr = tables.optJSONArray(name) ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it) }
+    }
+
+    private fun flag(o: JSONObject, a: String, b: String): Boolean =
+        o.optInt(a, 0) == 1 || o.optBoolean(a, false) || o.optBoolean(b, false)
+
+    /** 기존 앱 entries 표 한 줄 → 새 내역 */
+    private fun legacyEntry(o: JSONObject): EntryEntity {
+        val transfer = o.optInt("transfer", 0) == 1
+        val income = o.optInt("income", 0) == 1
+        return EntryEntity(
+            kind = if (transfer) Kind.TRANSFER else if (income) Kind.INCOME else Kind.EXPENSE,
+            amount = o.getLong("amount"),
+            category = if (transfer) "" else o.optString("category", ""),
+            note = o.optString("note", ""),
+            date = LocalDate.parse(o.getString("date")).toString(),
+            account = o.optString("account", "미지정"),
+            toAccount = o.optString("to_account", ""),
+            counterparty = o.optString("counterparty", ""),
+            fee = o.optLong("fee", 0),
+            memo = o.optString("memo", ""),
+            remark = o.optString("remark", ""),
+            photoUri = o.optString("photo_uri", ""),
+            time = o.optString("entry_time", ""),
+            tags = o.optString("tags", ""),
+            autoDebit = o.optInt("auto_debit", 0) == 1,
+        )
+    }
+
+    private fun newEntry(o: JSONObject): EntryEntity = EntryEntity(
+        kind = o.getInt("kind"),
+        amount = o.getLong("amount"),
+        category = o.optString("category", ""),
+        note = o.optString("note", ""),
+        date = LocalDate.parse(o.getString("date")).toString(),
+        account = o.optString("account", "미지정"),
+        toAccount = o.optString("toAccount", ""),
+        counterparty = o.optString("counterparty", ""),
+        fee = o.optLong("fee", 0),
+        memo = o.optString("memo", ""),
+        remark = o.optString("remark", ""),
+        photoUri = o.optString("photoUri", ""),
+        time = o.optString("time", ""),
+        tags = o.optString("tags", ""),
+        autoDebit = o.optBoolean("autoDebit", false),
+    )
+}

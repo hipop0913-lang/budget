@@ -1,0 +1,47 @@
+package kr.co.chagok.data
+
+import android.content.Context
+import java.time.LocalDate
+import java.time.YearMonth
+
+/** 앱 설정. 기존 앱 백업의 설정 중 기간 계산에 필요한 것도 여기로 옮긴다. */
+class Settings(context: Context) {
+    private val prefs = context.getSharedPreferences("chagok_settings", Context.MODE_PRIVATE)
+
+    /** 한 달 시작일 (1~31). 기존 앱의 month_start */
+    var monthStart: Int
+        get() = prefs.getInt("month_start", 1).coerceIn(1, 31)
+        set(v) = prefs.edit().putInt("month_start", v.coerceIn(1, 31)).apply()
+
+    /** 한 주 시작 요일 (0=일요일 … 6=토요일). 기존 앱의 week_start */
+    var weekStart: Int
+        get() = prefs.getInt("week_start", 0).coerceIn(0, 6)
+        set(v) = prefs.edit().putInt("week_start", v.coerceIn(0, 6)).apply()
+
+    /** "system" | "light" | "dark" */
+    var theme: String
+        get() = prefs.getString("theme", "system") ?: "system"
+        set(v) = prefs.edit().putString("theme", v).apply()
+
+    var importedAt: String
+        get() = prefs.getString("imported_at", "") ?: ""
+        set(v) = prefs.edit().putString("imported_at", v).apply()
+
+    var started: Boolean
+        get() = prefs.getBoolean("started", false)
+        set(v) = prefs.edit().putBoolean("started", v).apply()
+
+    fun periods(): Periods = Periods(monthStart, weekStart)
+}
+
+/** 기존 앱과 같은 기간 계산: 월 M은 M월 시작일부터 다음 달 시작일 전날까지. */
+data class Periods(val monthStart: Int = 1, val weekStart: Int = 0) {
+    fun start(month: YearMonth): LocalDate = month.atDay(minOf(monthStart, month.lengthOfMonth()))
+    fun end(month: YearMonth): LocalDate = start(month.plusMonths(1)).minusDays(1)
+    fun period(date: LocalDate): YearMonth {
+        val m = YearMonth.from(date)
+        return if (date.isBefore(start(m))) m.minusMonths(1) else m
+    }
+    fun weekStartOf(date: LocalDate): LocalDate =
+        date.minusDays((((date.dayOfWeek.value % 7) - weekStart + 7) % 7).toLong())
+}

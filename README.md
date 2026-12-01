@@ -1,4 +1,29 @@
-# 차곡 가계부 (pocket-ledger)
+# 차곡 가계부
+
+이 저장소에는 두 앱이 있습니다.
+
+| 폴더 | 앱 | 상태 |
+|---|---|---|
+| `newapp/` | **새 차곡** (`kr.co.chagok`) — Kotlin · Jetpack Compose · Room으로 새로 만든 앱 | 개발 중 (화면 되는 대로 배포) |
+| `app/` | 기존 차곡 가계부 (`kr.co.pocketledger`) — APK에서 복원한 참고용 | 유지보수만 |
+
+## 새 차곡 (`newapp/`)
+
+- 기존 앱 자료는 **기존 앱 백업 파일(format `pocket-ledger`)을 불러와** 옮깁니다. 14개 표를 모두 읽고,
+  아직 화면이 없는 기능의 표(정기지출·할부·즐겨찾기·반복 내역·알림 원문)는 원본을 보관했다가 기능이 생기면 옮깁니다.
+- 새 앱 백업(format `chagok`)에는 그 보관 원본도 함께 들어갑니다.
+- 기간 계산(한 달 시작일 · 한 주 시작 요일)은 기존 앱과 같습니다.
+- 서명: 저장소 밖 `keystore.properties`(gitignore)에 키 경로와 비밀번호. 없으면 release는 서명 없이 빌드됩니다.
+- 검증: `:app` 의 `LegacyBackupSampleTest` 가 기존 앱 코드로 실제 백업을 만들고,
+  `:newapp` 의 `BackupImportTest` 가 그것을 불러와 건수·합계가 같은지 확인합니다. `ScreenshotTest` 는 화면을 PNG로 저장합니다.
+
+```
+./gradlew :app:testDebugUnitTest --tests '*LegacyBackupSampleTest*' :newapp:testDebugUnitTest :newapp:assembleRelease
+```
+
+---
+
+# 기존 차곡 가계부 (pocket-ledger)
 
 원본 소스를 잃어버려서 **v2.30.44 APK를 디컴파일해 복원한 프로젝트**입니다.
 UI를 코드로 직접 그리는 순수 Android 앱이라 외부 라이브러리 의존성은 없습니다.

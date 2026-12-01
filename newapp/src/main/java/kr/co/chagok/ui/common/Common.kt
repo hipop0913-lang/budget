@@ -1,0 +1,196 @@
+package kr.co.chagok.ui.common
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kr.co.chagok.ui.theme.AppColors
+import kr.co.chagok.ui.theme.LocalAppColors
+import java.text.NumberFormat
+import java.util.Locale
+
+fun num(v: Long): String = NumberFormat.getIntegerInstance(Locale.KOREA).format(v)
+fun won(v: Long): String = num(v) + "원"
+fun signed(v: Long): String = (if (v > 0) "+" else if (v < 0) "-" else "") + num(kotlin.math.abs(v))
+
+// ---------- 선 아이콘 ----------
+private fun line(name: String, block: PathBuilder.() -> Unit): ImageVector =
+    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).path(
+        fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 2f,
+        strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round, pathBuilder = block,
+    ).build()
+
+object Icons {
+    val Left = line("left") { moveTo(15f, 6f); lineTo(9f, 12f); lineTo(15f, 18f) }
+    val Right = line("right") { moveTo(9f, 6f); lineTo(15f, 12f); lineTo(9f, 18f) }
+    val Close = line("close") { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }
+    val Plus = line("plus") { moveTo(12f, 5f); verticalLineTo(19f); moveTo(5f, 12f); horizontalLineTo(19f) }
+    val Search = line("search") {
+        moveTo(18f, 11f); arcTo(7f, 7f, 0f, true, true, 4f, 11f); arcTo(7f, 7f, 0f, true, true, 18f, 11f)
+        moveTo(20f, 20f); lineTo(16.5f, 16.5f)
+    }
+    val Book = line("book") {
+        moveTo(5f, 4f); horizontalLineTo(16f); arcTo(3f, 3f, 0f, false, true, 19f, 7f); verticalLineTo(20f)
+        horizontalLineTo(8f); arcTo(3f, 3f, 0f, false, true, 5f, 17f); close()
+        moveTo(5f, 17f); arcTo(3f, 3f, 0f, false, true, 8f, 14f); horizontalLineTo(19f)
+    }
+    val Chart = line("chart") { moveTo(5f, 20f); verticalLineTo(10f); moveTo(12f, 20f); verticalLineTo(4f); moveTo(19f, 20f); verticalLineTo(13f) }
+    val Wallet = line("wallet") {
+        moveTo(5f, 6f); horizontalLineTo(19f); arcTo(2f, 2f, 0f, false, true, 21f, 8f); verticalLineTo(17f)
+        arcTo(2f, 2f, 0f, false, true, 19f, 19f); horizontalLineTo(5f); arcTo(2f, 2f, 0f, false, true, 3f, 17f)
+        verticalLineTo(8f); arcTo(2f, 2f, 0f, false, true, 5f, 6f); close()
+        moveTo(3f, 10f); horizontalLineTo(21f); moveTo(16f, 14.5f); horizontalLineTo(18f)
+    }
+    val More = ImageVector.Builder("more", 24.dp, 24.dp, 24f, 24f).path(fill = SolidColor(Color.Black)) {
+        for (x in listOf(6f, 12f, 18f)) { moveTo(x + 1.8f, 12f); arcTo(1.8f, 1.8f, 0f, true, true, x - 1.8f, 12f); arcTo(1.8f, 1.8f, 0f, true, true, x + 1.8f, 12f); close() }
+    }.build()
+    val Backspace = line("bs") {
+        moveTo(21f, 6f); horizontalLineTo(9f); lineTo(3f, 12f); lineTo(9f, 18f); horizontalLineTo(21f); close()
+        moveTo(17f, 10f); lineTo(13f, 14f); moveTo(13f, 10f); lineTo(17f, 14f)
+    }
+    val Swap = line("swap") { moveTo(7f, 4f); verticalLineTo(20f); moveTo(4f, 7f); lineTo(7f, 4f); lineTo(10f, 7f); moveTo(17f, 20f); verticalLineTo(4f); moveTo(14f, 17f); lineTo(17f, 20f); lineTo(20f, 17f) }
+    val Trash = line("trash") { moveTo(4f, 7f); horizontalLineTo(20f); moveTo(10f, 11f); verticalLineTo(17f); moveTo(14f, 11f); verticalLineTo(17f); moveTo(6f, 7f); lineTo(7f, 20f); horizontalLineTo(17f); lineTo(18f, 7f); moveTo(9f, 7f); verticalLineTo(4f); horizontalLineTo(15f); verticalLineTo(7f) }
+    val Chevron = Right
+}
+
+@Composable
+fun Icon(v: ImageVector, tint: Color, size: Dp = 22.dp) {
+    Image(v, contentDescription = null, colorFilter = ColorFilter.tint(tint), modifier = Modifier.size(size))
+}
+
+@Composable
+fun IconButton(v: ImageVector, label: String, onClick: () -> Unit, tint: Color = LocalAppColors.current.ink, bg: Color = Color.Transparent, size: Dp = 44.dp) {
+    Box(
+        Modifier.size(size).clip(CircleShape).background(bg).clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(v, tint, 22.dp) }
+}
+
+/** 분류 이름 → 늘 같은 파스텔 색 */
+fun tone(c: AppColors, root: String, kind: Int): Pair<Color, Color> = when {
+    kind == 2 || root.isEmpty() -> c.card2 to c.transfer
+    kind == 1 -> c.tones[4]
+    else -> {
+        var i = Math.floorMod(root.hashCode(), 6)
+        if (i == 4) i = 5
+        c.tones[i]
+    }
+}
+
+@Composable
+fun CategoryBadge(root: String, icon: String, kind: Int, size: Dp = 40.dp) {
+    val c = LocalAppColors.current
+    val (bg, fg) = tone(c, root, kind)
+    val label = when {
+        kind == 2 -> "↔"
+        icon.isNotEmpty() -> icon
+        root.isNotEmpty() -> root.substring(0, root.offsetByCodePoints(0, 1))
+        else -> "·"
+    }
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.35f)).background(bg), contentAlignment = Alignment.Center) {
+        Text(label, color = fg, fontSize = (size.value * 0.38f).sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+/** 둥근 흰 카드 */
+fun Modifier.card(c: AppColors, radius: Dp = 22.dp): Modifier = this.clip(RoundedCornerShape(radius)).background(c.card)
+
+/** 칸 나눔 전환 (목록/달력/월별/결산, 지출/수입/이체) */
+@Composable
+fun Segmented(items: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, colors: List<Color>? = null) {
+    val c = LocalAppColors.current
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).padding(4.dp)) {
+        items.forEachIndexed { i, label ->
+            val on = i == selected
+            val bg = if (on) (colors?.getOrNull(i) ?: c.pri) else Color.Transparent
+            Box(
+                Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(14.dp)).background(bg)
+                    .clickable(role = Role.Tab) { onSelect(i) }
+                    .semantics { contentDescription = if (on) "$label, 선택됨" else label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, color = if (on) c.onPri else c.sub, fontSize = 14.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** 떠 있는 하단 탭 (M-1) */
+@Composable
+fun FloatingNav(active: Int, onSelect: (Int) -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier) {
+    val c = LocalAppColors.current
+    val items = listOf(Icons.Book to "가계부", Icons.Chart to "통계", Icons.Wallet to "자산", Icons.More to "더보기")
+    Row(
+        modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+            .shadow(if (c.dark) 16.dp else 10.dp, RoundedCornerShape(32.dp))
+            .clip(RoundedCornerShape(32.dp)).background(c.navBg).height(64.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        items.forEachIndexed { i, (icon, label) ->
+            if (i == 2) {
+                Box(
+                    Modifier.size(52.dp).clip(CircleShape).background(c.pri).clickable(role = Role.Button, onClick = onAdd)
+                        .semantics { contentDescription = "내역 추가" },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Plus, c.onPri, 24.dp) }
+            }
+            if (i == active) {
+                Row(
+                    Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(c.navActiveBg)
+                        .clickable(role = Role.Tab) { onSelect(i) }.semantics { contentDescription = "$label, 선택됨" }
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(icon, c.navActiveInk, 19.dp)
+                    Text(label, color = c.navActiveInk, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp))
+                }
+            } else {
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Tab) { onSelect(i) }.semantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(icon, c.navInactive, 21.dp) }
+            }
+        }
+    }
+}
+
+@Composable
+fun EmptyNote(title: String, body: String) {
+    val c = LocalAppColors.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).card(c).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(body, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+}

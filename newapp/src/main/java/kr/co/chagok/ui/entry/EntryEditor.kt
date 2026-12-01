@@ -1,0 +1,387 @@
+package kr.co.chagok.ui.entry
+
+import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kr.co.chagok.data.AssetEntity
+import kr.co.chagok.data.CategoryEntity
+import kr.co.chagok.data.EntryEntity
+import kr.co.chagok.data.Kind
+import kr.co.chagok.ui.LedgerViewModel
+import kr.co.chagok.ui.common.CategoryBadge
+import kr.co.chagok.ui.common.Icon
+import kr.co.chagok.ui.common.IconButton
+import kr.co.chagok.ui.common.Icons
+import kr.co.chagok.ui.common.Segmented
+import kr.co.chagok.ui.common.card
+import kr.co.chagok.ui.common.num
+import kr.co.chagok.ui.theme.LocalAppColors
+import kr.co.chagok.ui.theme.Pretendard
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private enum class Field { NONE, AMOUNT, FEE }
+
+/** 내역 입력 · 수정 (시안 E-1 폼 카드) */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalDate, onClose: () -> Unit) {
+    val c = LocalAppColors.current
+    val data by vm.data.collectAsStateWithLifecycle()
+    var kind by rememberSaveable { mutableStateOf(original?.kind ?: Kind.EXPENSE) }
+    var amount by rememberSaveable { mutableStateOf(original?.amount?.toString() ?: "") }
+    var fee by rememberSaveable { mutableStateOf(original?.fee?.takeIf { it > 0 }?.toString() ?: "") }
+    var date by rememberSaveable { mutableStateOf(original?.date ?: defaultDate.toString()) }
+    var category by rememberSaveable { mutableStateOf(original?.category ?: "") }
+    var account by rememberSaveable { mutableStateOf(original?.account ?: lastAccount(data.entries)) }
+    var toAccount by rememberSaveable { mutableStateOf(original?.toAccount ?: "") }
+    var note by rememberSaveable { mutableStateOf(original?.note ?: "") }
+    var party by rememberSaveable { mutableStateOf(original?.counterparty ?: "") }
+    var memo by rememberSaveable { mutableStateOf(original?.memo ?: "") }
+    var active by remember { mutableStateOf(if (original == null) Field.AMOUNT else Field.NONE) }
+    var picker by remember { mutableStateOf("") } // "category" | "account" | "to" | "date"
+    var error by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val accent = when (kind) { Kind.INCOME -> c.inc; Kind.TRANSFER -> c.transfer; else -> c.pri }
+
+    fun build(): EntryEntity? {
+        val a = amount.toLongOrNull() ?: 0
+        if (a <= 0) { error = "금액을 입력해주세요"; return null }
+        if (kind != Kind.TRANSFER && category.isBlank()) { error = "분류를 골라주세요"; return null }
+        if (kind == Kind.TRANSFER && (toAccount.isBlank() || toAccount == account)) { error = "입금 자산을 출금과 다르게 골라주세요"; return null }
+        return EntryEntity(
+            id = original?.id ?: 0, kind = kind, amount = a,
+            category = if (kind == Kind.TRANSFER) "" else category,
+            note = note.trim(), date = date, account = account.ifBlank { "미지정" },
+            toAccount = if (kind == Kind.TRANSFER) toAccount else "",
+            counterparty = if (kind == Kind.TRANSFER) "" else party.trim(),
+            fee = if (kind == Kind.TRANSFER) fee.toLongOrNull() ?: 0 else 0,
+            memo = memo.trim(), remark = original?.remark ?: "", photoUri = original?.photoUri ?: "",
+            time = original?.time ?: "", tags = original?.tags ?: "", autoDebit = original?.autoDebit ?: false,
+            createdAt = original?.createdAt ?: System.currentTimeMillis(),
+        )
+    }
+
+    BackHandler { if (active != Field.NONE) active = Field.NONE else onClose() }
+
+    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(Icons.Close, "입력 닫기", onClose)
+            Text(if (original == null) "내역 추가" else "내역 수정", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            if (original != null) IconButton(Icons.Trash, "내역 삭제", { confirmDelete = true }, tint = c.sub)
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            Segmented(listOf("지출", "수입", "이체"), kind, { k -> if (k != kind) { kind = k; category = "" } }, Modifier.padding(top = 4.dp),
+                colors = listOf(c.pri, c.inc, c.transfer))
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.fillMaxWidth().card(c)) {
+                Row1("일시", onClick = { focus.clearFocus(); active = Field.NONE; picker = "date" }) {
+                    Text(dateLabel(LocalDate.parse(date)), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Divider()
+                Row1("금액", height = 60.dp, onClick = { focus.clearFocus(); active = Field.AMOUNT }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (amount.isEmpty()) "0원" else num(amount.toLong()) + "원", color = if (amount.isEmpty()) c.mut else c.ink,
+                            fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                        if (active == Field.AMOUNT) Box(Modifier.padding(start = 3.dp).width(2.dp).height(24.dp).background(accent))
+                    }
+                }
+                Divider(if (active == Field.AMOUNT) accent else null)
+                if (kind != Kind.TRANSFER) {
+                    Row1("분류", onClick = { focus.clearFocus(); active = Field.NONE; picker = "category" }) {
+                        if (category.isEmpty()) Text("분류 고르기", color = c.mut, fontSize = 15.sp)
+                        else Row(verticalAlignment = Alignment.CenterVertically) {
+                            val root = category.substringBefore(" › ")
+                            val icon = data.categories.firstOrNull { it.isRoot && it.name == root && it.income == (kind == Kind.INCOME) }?.icon ?: ""
+                            CategoryBadge(root, icon, kind, 26.dp)
+                            Text(category, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                    Divider()
+                }
+                Row1(if (kind == Kind.TRANSFER) "출금" else "자산", onClick = { focus.clearFocus(); active = Field.NONE; picker = "account" }) {
+                    Text(account.ifBlank { "미지정" }, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Divider()
+                if (kind == Kind.TRANSFER) {
+                    Row1("입금", onClick = { focus.clearFocus(); active = Field.NONE; picker = "to" }, trailing = {
+                        IconButton(Icons.Swap, "출금 입금 바꾸기", { val t = account; account = toAccount; toAccount = t }, tint = c.sub, size = 36.dp)
+                    }) {
+                        if (toAccount.isEmpty()) Text("입금 자산 고르기", color = c.mut, fontSize = 15.sp)
+                        else Text(toAccount, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Divider()
+                    Row1("수수료", onClick = { focus.clearFocus(); active = Field.FEE }) {
+                        Text(if (fee.isEmpty()) "0원" else num(fee.toLong()) + "원", color = if (fee.isEmpty()) c.mut else c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Divider(if (active == Field.FEE) accent else null)
+                }
+                TextRow("내용", note, { note = it }, "선택", onFocus = { active = Field.NONE })
+                if (kind != Kind.TRANSFER) {
+                    Divider()
+                    TextRow(if (kind == Kind.INCOME) "수입처" else "지출처", party, { party = it }, "선택", onFocus = { active = Field.NONE })
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.fillMaxWidth().card(c, 18.dp)) {
+                TextRow("메모", memo, { memo = it }, "메모 남기기", onFocus = { active = Field.NONE }, single = false)
+            }
+            if (error.isNotEmpty()) Text(error, color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(3f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(accent)
+                    .clickable(role = Role.Button) { build()?.let { vm.save(it); onClose() } }, contentAlignment = Alignment.Center) {
+                    Text("저장하기", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                if (original == null) {
+                    Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(c.card)
+                        .clickable(role = Role.Button) {
+                            build()?.let { vm.save(it); amount = ""; fee = ""; note = ""; party = ""; memo = ""; error = ""; active = Field.AMOUNT }
+                        }.semantics { contentDescription = "저장하고 이어서 입력" }, contentAlignment = Alignment.Center) {
+                        Text("계속", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        AnimatedVisibility(active != Field.NONE, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+            NumberPad(
+                title = if (active == Field.FEE) "수수료" else "금액", accent = accent,
+                onKey = { k ->
+                    error = ""
+                    val cur = if (active == Field.FEE) fee else amount
+                    val next = when (k) {
+                        "⌫" -> cur.dropLast(1)
+                        else -> (cur + k).trimStart('0').take(12)
+                    }
+                    if (active == Field.FEE) fee = next else amount = next
+                },
+                onDone = { active = if (active == Field.AMOUNT && original == null && kind != Kind.TRANSFER && category.isEmpty()) { picker = "category"; Field.NONE } else Field.NONE },
+                onClose = { active = Field.NONE },
+            )
+        }
+    }
+
+    when (picker) {
+        "date" -> {
+            val state = rememberDatePickerState(initialSelectedDateMillis = LocalDate.parse(date).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
+            DatePickerDialog(onDismissRequest = { picker = "" }, confirmButton = {
+                TextButton({ state.selectedDateMillis?.let { date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString() }; picker = "" }) { Text("확인") }
+            }, dismissButton = { TextButton({ picker = "" }) { Text("취소") } }) { DatePicker(state) }
+        }
+        "category" -> ModalBottomSheet(onDismissRequest = { picker = "" }, containerColor = c.card) {
+            CategoryPicker(data.categories.filter { it.income == (kind == Kind.INCOME) && !it.archived }, kind) { category = it; picker = "" }
+        }
+        "account", "to" -> ModalBottomSheet(onDismissRequest = { picker = "" }, containerColor = c.card) {
+            AssetPicker(data.assets.filter { !it.archived && !it.hidden }, if (picker == "to") toAccount else account) {
+                if (picker == "to") toAccount = it else account = it; picker = ""
+            }
+        }
+    }
+    if (confirmDelete && original != null) {
+        AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("이 내역을 삭제할까요?") }, text = { Text("삭제한 내역은 되돌릴 수 없어요.") },
+            confirmButton = { TextButton({ vm.delete(original); confirmDelete = false; onClose() }) { Text("삭제", color = c.pri) } },
+            dismissButton = { TextButton({ confirmDelete = false }) { Text("취소") } })
+    }
+}
+
+private fun lastAccount(entries: List<EntryEntity>): String = entries.firstOrNull { it.kind == Kind.EXPENSE }?.account ?: "미지정"
+
+private fun dateLabel(d: LocalDate): String =
+    d.format(DateTimeFormatter.ofPattern(if (d.year == LocalDate.now().year) "M월 d일 (E)" else "yyyy년 M월 d일 (E)", Locale.KOREAN))
+
+@Composable
+private fun Divider(color: Color? = null) {
+    val c = LocalAppColors.current
+    Box(Modifier.fillMaxWidth().padding(start = 74.dp, end = 16.dp).height(if (color != null) 2.dp else 1.dp).background(color ?: c.line))
+}
+
+@Composable
+private fun Row1(label: String, height: Dp = 50.dp, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+    val c = LocalAppColors.current
+    Row(Modifier.fillMaxWidth().height(height).clickable(onClick = onClick).padding(start = 16.dp, end = 10.dp).semantics { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = c.sub, fontSize = 13.sp, modifier = Modifier.width(58.dp))
+        Box(Modifier.weight(1f)) { content() }
+        if (trailing != null) trailing() else Icon(Icons.Chevron, c.mut, 16.dp)
+    }
+}
+
+@Composable
+private fun TextRow(label: String, value: String, onChange: (String) -> Unit, hint: String, onFocus: () -> Unit, single: Boolean = true) {
+    val c = LocalAppColors.current
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp).height(if (single) 50.dp else 64.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = c.sub, fontSize = 13.sp, modifier = Modifier.width(58.dp))
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text(hint, color = c.mut, fontSize = 15.sp)
+            BasicTextField(
+                value, onChange, singleLine = single, maxLines = if (single) 1 else 3,
+                textStyle = TextStyle(color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = Pretendard),
+                cursorBrush = SolidColor(c.pri),
+                keyboardOptions = KeyboardOptions(imeAction = if (single) ImeAction.Next else ImeAction.Default),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() }.semantics { contentDescription = label },
+            )
+        }
+    }
+}
+
+/** 앱 숫자 키패드: 누르는 순간 키보드 진동(휴대폰 설정 따름) */
+@Composable
+private fun NumberPad(title: String, accent: Color, onKey: (String) -> Unit, onDone: () -> Unit, onClose: () -> Unit) {
+    val c = LocalAppColors.current
+    val view = LocalView.current
+    val rows = listOf(listOf("1", "2", "3", "⌫"), listOf("4", "5", "6", ""), listOf("7", "8", "9", ""), listOf("00", "0", "", "완료"))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(c.card).padding(start = 9.dp, end = 9.dp, bottom = 10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 9.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            IconButton(Icons.Close, "키패드 닫기", onClose, tint = c.sub)
+        }
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth()) {
+                row.forEach { k ->
+                    val op = k == "⌫"
+                    val done = k == "완료"
+                    Box(
+                        Modifier.weight(1f).height(54.dp).padding(3.dp).clip(RoundedCornerShape(14.dp))
+                            .background(when { done -> accent; op -> c.card2; else -> Color.Transparent })
+                            .then(if (k.isEmpty()) Modifier else Modifier.pointerInput(k) {
+                                detectTapGestures(onPress = {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    if (tryAwaitRelease()) { if (done) onDone() else onKey(k) }
+                                })
+                            }.semantics { contentDescription = if (op) "지우기" else if (done) "완료" else "숫자 $k" }),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when {
+                            op -> Icon(Icons.Backspace, c.ink, 22.dp)
+                            k.isNotEmpty() -> Text(k, color = if (done) Color.White else c.ink, fontSize = if (done) 16.sp else 22.sp,
+                                fontWeight = if (done) FontWeight.ExtraBold else FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryPicker(list: List<CategoryEntity>, kind: Int, onPick: (String) -> Unit) {
+    val c = LocalAppColors.current
+    var root by remember { mutableStateOf<CategoryEntity?>(null) }
+    val roots = list.filter { it.isRoot }.sortedBy { it.position }
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
+        Text(root?.name ?: "분류", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(bottom = 12.dp, start = 4.dp))
+        val r = root
+        if (r == null) {
+            FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 4) {
+                roots.forEach { cat ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable {
+                            if (list.any { it.parent == cat.name && !it.isRoot }) root = cat else onPick(cat.name)
+                        }.padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CategoryBadge(cat.name, cat.icon, kind, 44.dp)
+                        Text(cat.name, color = c.ink, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp), maxLines = 1)
+                    }
+                }
+                repeat((4 - roots.size % 4) % 4) { Spacer(Modifier.weight(1f)) }
+            }
+        } else {
+            val children = list.filter { !it.isRoot && it.parent == r.name }.sortedBy { it.position }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("${r.name} 전체", true) { onPick(r.name) }
+                children.forEach { ch -> Chip(ch.leaf, false) { onPick(ch.name) } }
+            }
+            TextButton({ root = null }, Modifier.padding(top = 10.dp)) { Text("‹ 분류 다시 고르기", color = c.sub) }
+        }
+    }
+}
+
+@Composable
+private fun Chip(label: String, strong: Boolean, onClick: () -> Unit) {
+    val c = LocalAppColors.current
+    Box(Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (strong) c.priSoft else c.card2).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center) {
+        Text(label, color = if (strong) c.priInk else c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun AssetPicker(list: List<AssetEntity>, current: String, onPick: (String) -> Unit) {
+    val c = LocalAppColors.current
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
+        Text("자산", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(bottom = 8.dp, start = 4.dp))
+        list.groupBy { it.groupName }.forEach { (group, items) ->
+            Text(group, color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp))
+            items.sortedBy { it.position }.forEach { a ->
+                Row(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).background(if (a.name == current) c.priSoft else Color.Transparent)
+                    .clickable { onPick(a.name) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(a.name, color = if (a.name == current) c.priInk else c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}

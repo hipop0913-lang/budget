@@ -82,6 +82,31 @@ public class LedgerScreenshotTest {
 
     @Test
     @Config(qualifiers = "w390dp-h844dp-notnight-xxhdpi")
+    public void editor() throws Exception {
+        seed();
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        idle();
+        java.lang.reflect.Method m = MainActivity.class.getDeclaredMethod("editor", Entry.class);
+        m.setAccessible(true);
+        m.invoke(a, (Entry) null);
+        idle();
+        android.app.Dialog d = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        View root = d.getWindow().getDecorView();
+        int w = root.getResources().getDisplayMetrics().widthPixels;
+        int h = root.getResources().getDisplayMetrics().heightPixels;
+        root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, w, h);
+        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        root.draw(new Canvas(bmp));
+        File dir = new File(System.getProperty("shot.dir", "build/shots"));
+        dir.mkdirs();
+        try (FileOutputStream out = new FileOutputStream(new File(dir, "editor-current.png"))) {
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-notnight-xxhdpi")
     public void light() throws Exception {
         shot("ledger-light");
     }

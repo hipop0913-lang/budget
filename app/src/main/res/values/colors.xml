@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="calendar_saturday">#2F6BDB</color>
-    <color name="calendar_sunday">#E5483D</color>
+    <color name="calendar_sunday">#F25B50</color>
     <color name="launcher_background">#f25b50</color>
     <color name="ledger_accent">#F25B50</color>
     <color name="ledger_background">#F6F6F9</color>
@@ -18,10 +18,10 @@
     <color name="ledger_nav_muted">#9AA0AA</color>
     <color name="ledger_nav_selected">#F25B50</color>
     <color name="ledger_panel">#F1F2F6</color>
-    <color name="ledger_red">#E5483D</color>
+    <color name="ledger_red">#F25B50</color>
     <color name="ledger_saturday">#2F6BDB</color>
     <color name="ledger_save">#F25B50</color>
-    <color name="ledger_sunday">#E5483D</color>
+    <color name="ledger_sunday">#F25B50</color>
     <color name="ledger_surface">#FFFFFF</color>
     <color name="ledger_tab_muted">#7A808A</color>
     <color name="ledger_total_label">#666C76</color>

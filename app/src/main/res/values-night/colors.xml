@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="calendar_saturday">#8FB4FF</color>
-    <color name="calendar_sunday">#FF8A80</color>
+    <color name="calendar_sunday">#FF6B5F</color>
     <color name="ledger_background">#1C1E23</color>
     <color name="ledger_blue">#8FB4FF</color>
     <color name="ledger_coral">#FF6B5F</color>
@@ -23,8 +23,8 @@
     <color name="statistics_track">#30343C</color>
     <color name="ledger_accent">#FF6B5F</color>
     <color name="ledger_nav_selected">#FF6B5F</color>
-    <color name="ledger_red">#FF8A80</color>
+    <color name="ledger_red">#FF6B5F</color>
     <color name="ledger_saturday">#8FB4FF</color>
     <color name="ledger_save">#FF6B5F</color>
-    <color name="ledger_sunday">#FF8A80</color>
+    <color name="ledger_sunday">#FF6B5F</color>
 </resources>

@@ -20,6 +20,7 @@ import android.text.InputFilter;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -985,6 +986,7 @@ final class EntryEditorDialog extends AlertDialog {
                         EntryEditorDialog.this.lambda$calculator$36(str, edit, editText);
                     }
                 });
+                keyFeel(button);
                 button.setContentDescription("계산기 키 " + str);
                 button.setTextSize(18.0f);
                 button.setMinimumHeight(0);
@@ -1939,7 +1941,7 @@ final class EntryEditorDialog extends AlertDialog {
         int i = 0;
         LinearLayout panelBody = panelBody(editText == this.fee ? "수수료" : "금액", null, false);
         panelBody.setPadding(dp(9), 0, dp(9), dp(10));
-        String[][] strArr = {new String[]{"1", "2", "3", "⌫"}, new String[]{"4", "5", "6", "−"}, new String[]{"7", "8", "9", "계산기"}, new String[]{"", "0", "", "완료"}};
+        String[][] strArr = {new String[]{"1", "2", "3", "⌫"}, new String[]{"4", "5", "6", "−"}, new String[]{"7", "8", "9", "계산기"}, new String[]{"00", "0", "", "완료"}};
         int i2 = 0;
         for (int i3 = 4; i2 < i3; i3 = 4) {
             String[] strArr2 = strArr[i2];
@@ -1955,10 +1957,11 @@ final class EntryEditorDialog extends AlertDialog {
                     }
                 });
                 int i5 = i4;
-                button.setTextSize(str.equals("완료") ? 15.0f : 18.0f);
+                button.setTextSize(str.equals("완료") ? 16.0f : 22.0f);
                 button.setMinHeight(i);
                 button.setMinimumHeight(i);
                 button.setContentDescription("숫자 키 " + str);
+                keyFeel(button);
                 boolean op = str.equals("계산기") || str.equals("⌫") || str.equals("−");
                 GradientDrawable gradientDrawable = new GradientDrawable();
                 gradientDrawable.setColor(str.equals("완료") ? accent() : str.isEmpty() ? 0 : op ? this.colors.panel : this.BG);
@@ -2140,10 +2143,10 @@ final class EntryEditorDialog extends AlertDialog {
             });
             boolean on = this.type == i3;
             GradientDrawable gradientDrawable = new GradientDrawable();
-            gradientDrawable.setColor(on ? tint(TransactionColors.color(this.activity, i3)) : 0);
+            gradientDrawable.setColor(on ? TransactionColors.color(this.activity, i3) : 0);
             gradientDrawable.setCornerRadius(dp(14));
             button.setBackground(gradientDrawable);
-            button.setTextColor(on ? TransactionColors.color(this.activity, i3) : this.MUTED);
+            button.setTextColor(on ? -1 : this.MUTED);
             button.setTypeface(null, on ? 1 : 0);
             button.setContentDescription(strArr[i] + (on ? ", 선택됨" : ""));
             LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(0, -1, 1.0f);
@@ -2261,6 +2264,23 @@ final class EntryEditorDialog extends AlertDialog {
         if (this.entryActions != null) {
             ((LinearLayout.LayoutParams) this.entryActions.getLayoutParams()).topMargin = dp(16);
         }
+    }
+
+
+    /** 앱 숫자 키패드를 기본 키보드처럼: 눌림 그림자 애니메이션 없애고, 누르는 순간 짧은 진동(휴대폰 설정을 따름). */
+    private void keyFeel(Button button) {
+        button.setStateListAnimator(null);
+        button.setElevation(0.0f);
+        button.setHapticFeedbackEnabled(true);
+        button.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN && v.isEnabled()) {
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                }
+                return false;
+            }
+        });
     }
 
     private void refreshDate() {

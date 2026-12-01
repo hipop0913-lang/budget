@@ -94,11 +94,15 @@ fun rememberImport(vm: LedgerViewModel, onDone: () -> Unit = {}): () -> Unit {
 }
 
 @Composable
-fun MoreScreen(vm: LedgerViewModel, bottom: PaddingValues, onThemeChange: (String) -> Unit) {
+fun MoreScreen(
+    vm: LedgerViewModel, bottom: PaddingValues, onThemeChange: (String) -> Unit,
+    onAssetView: (String) -> Unit = {}, onCategories: () -> Unit = {}, onAssets: () -> Unit = {},
+) {
     val c = LocalAppColors.current
     val context = LocalContext.current
     val import = rememberImport(vm)
     var theme by remember { mutableStateOf(vm.settings.theme) }
+    var assetView by remember { mutableStateOf(vm.settings.assetView) }
     var monthStart by remember { mutableStateOf(vm.settings.monthStart) }
     var askMonth by remember { mutableStateOf(false) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -111,6 +115,10 @@ fun MoreScreen(vm: LedgerViewModel, bottom: PaddingValues, onThemeChange: (Strin
     }
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(bottom = bottom.calculateBottomPadding() + 96.dp)) {
         Text("더보기", color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 8.dp))
+        Section("관리") {
+            Item("분류 관리", "추가 · 이름 바꾸기 · 아이콘 · 순서 · 숨기기 · 삭제") { onCategories() }
+            Item("자산 관리", "통장 · 카드 추가와 꾸미기") { onAssets() }
+        }
         Section("백업") {
             Item("백업 파일로 저장", "새 앱의 모든 자료를 파일 하나로 저장") { exporter.launch("chagok-backup-${LocalDate.now()}.json") }
             Item("백업 불러오기", "기존 차곡 가계부 백업이나 새 앱 백업") { import() }
@@ -121,6 +129,10 @@ fun MoreScreen(vm: LedgerViewModel, bottom: PaddingValues, onThemeChange: (Strin
             Item("테마", labels[theme] ?: "") {
                 theme = when (theme) { "system" -> "light"; "light" -> "dark"; else -> "system" }
                 vm.settings.theme = theme; onThemeChange(theme)
+            }
+            Item("자산 화면", if (assetView == "cards") "카드 넘기기 (A-1)" else "목록형 (A-2)") {
+                assetView = if (assetView == "cards") "list" else "cards"
+                vm.settings.assetView = assetView; onAssetView(assetView)
             }
         }
         Section("기간") {

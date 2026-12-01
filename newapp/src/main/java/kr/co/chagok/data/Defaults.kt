@@ -33,5 +33,5 @@ object Defaults {
         AssetGroupEntity(name = "카드", isCard = true, position = 2),
     )
 
-    fun assets(): List<AssetEntity> = listOf(AssetEntity(name = "미지정", groupName = "현금", position = 0))
+    fun assets(): List<AssetEntity> = listOf(AssetEntity(name = "미지정", groupName = "현금", position = 0, kind = AssetKind.CASH))
 }

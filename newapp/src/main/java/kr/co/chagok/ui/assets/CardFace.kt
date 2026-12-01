@@ -1,0 +1,176 @@
+package kr.co.chagok.ui.assets
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kr.co.chagok.data.AssetEntity
+import kr.co.chagok.data.AssetKind
+import kr.co.chagok.ui.theme.LocalAppColors
+
+/** 카드·은행 색 8가지: [그라데이션 시작, 끝, 글자색] */
+data class Swatch(val name: String, val from: Color, val to: Color, val ink: Color)
+
+val SWATCHES = listOf(
+    Swatch("코랄", Color(0xFFF25B50), Color(0xFFFF9466), Color.White),
+    Swatch("네이비", Color(0xFF2B3654), Color(0xFF465680), Color.White),
+    Swatch("블루", Color(0xFF2176FF), Color(0xFF5AA0FF), Color.White),
+    Swatch("그린", Color(0xFF14965B), Color(0xFF3CC283), Color.White),
+    Swatch("퍼플", Color(0xFF7B4DEB), Color(0xFFA584FF), Color.White),
+    Swatch("골드", Color(0xFFE2A229), Color(0xFFF6CC6A), Color(0xFF3B2A06)),
+    Swatch("화이트", Color(0xFFF7F7F9), Color(0xFFFFFFFF), Color(0xFF222428)),
+    Swatch("블랙", Color(0xFF16171A), Color(0xFF3A3C42), Color.White),
+)
+
+fun swatch(i: Int) = SWATCHES[Math.floorMod(i, SWATCHES.size)]
+
+val BORDER_NAMES = listOf("없음", "얇게", "굵게", "금색")
+
+private val GOLD = Brush.linearGradient(listOf(Color(0xFFB8862B), Color(0xFFF5D98B), Color(0xFFB8862B)))
+
+/** 테두리 꾸미기 */
+private fun Modifier.cardBorder(border: Int, sw: Swatch, shape: RoundedCornerShape): Modifier = when (border) {
+    1 -> this.border(1.5.dp, sw.ink.copy(alpha = 0.55f), shape)
+    2 -> this.border(4.dp, sw.ink.copy(alpha = 0.85f), shape)
+    3 -> this.border(3.dp, GOLD, shape)
+    else -> if (sw.from.luminance() > 0.8f) this.border(1.dp, Color(0x22000000), shape) else this
+}
+
+private fun Color.luminance(): Float = 0.299f * red + 0.587f * green + 0.114f * blue
+
+/** 카드 앞면 (실물 비율 1.586 : 1) */
+@Composable
+fun CardFront(a: AssetEntity, modifier: Modifier = Modifier, compact: Boolean = false) {
+    val sw = swatch(a.color)
+    val shape = RoundedCornerShape(if (compact) 6.dp else 18.dp)
+    Box(
+        modifier.aspectRatio(1.586f).clip(shape)
+            .background(Brush.linearGradient(listOf(sw.from, sw.to)))
+            .cardBorder(a.border, sw, shape),
+    ) {
+        if (compact) {
+            Box(Modifier.padding(start = 5.dp, top = 6.dp).size(9.dp, 7.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFE9C46A)))
+            return@Box
+        }
+        // 은은한 원 무늬
+        Box(Modifier.align(Alignment.TopEnd).offset(x = 60.dp, y = (-50).dp).size(190.dp).clip(CircleShape).background(sw.ink.copy(alpha = 0.08f)))
+        Column(Modifier.fillMaxSize().padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(a.name.ifBlank { "새 카드" }, color = sw.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (a.bankName.isNotBlank()) Text(a.bankName, color = sw.ink.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.size(42.dp, 32.dp).clip(RoundedCornerShape(7.dp)).background(Brush.linearGradient(listOf(Color(0xFFE9C46A), Color(0xFFF6E2A8)))))
+            Spacer(Modifier.weight(1f))
+            Text("••••  " + a.last4.ifBlank { "····" }, color = sw.ink.copy(alpha = 0.9f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
+        }
+    }
+}
+
+/** 카드 뒷면: 자기띠 + 서명란(CVC 자리) */
+@Composable
+fun CardBack(a: AssetEntity, modifier: Modifier = Modifier, panel: @Composable BoxScope.() -> Unit) {
+    val sw = swatch(a.color)
+    val shape = RoundedCornerShape(18.dp)
+    Box(modifier.aspectRatio(1.586f).clip(shape).background(Brush.linearGradient(listOf(sw.to, sw.from))).cardBorder(a.border, sw, shape)) {
+        Column(Modifier.fillMaxSize()) {
+            Spacer(Modifier.height(22.dp))
+            Box(Modifier.fillMaxWidth().height(38.dp).background(Color(0xFF1B1C20)))
+            Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp), content = panel)
+        }
+    }
+}
+
+/** 누르면 뒤집히는 카드 */
+@Composable
+fun FlipCard(a: AssetEntity, flipped: Boolean, onFlip: () -> Unit, modifier: Modifier = Modifier, back: @Composable BoxScope.() -> Unit) {
+    val angle by animateFloatAsState(if (flipped) 180f else 0f, tween(450), label = "flip")
+    Box(
+        modifier.shadow(10.dp, RoundedCornerShape(18.dp)).graphicsLayer { rotationY = angle; cameraDistance = 14f * density }
+            .clickable(role = Role.Button, onClick = onFlip)
+            .semantics { contentDescription = if (flipped) "${a.name} 뒷면, 눌러서 앞면 보기" else "${a.name} 카드, 눌러서 뒷면 보기" },
+    ) {
+        if (angle <= 90f) CardFront(a, Modifier.fillMaxWidth())
+        else CardBack(a, Modifier.fillMaxWidth().graphicsLayer { rotationY = 180f }, back)
+    }
+}
+
+/** 은행·현금 표시: 첫 글자 대신 입력한 은행 이름 */
+@Composable
+fun BankPill(a: AssetEntity, height: Dp = 30.dp) {
+    val c = LocalAppColors.current
+    val sw = swatch(a.color)
+    val (label, bg, ink) = when {
+        a.kind == AssetKind.CASH -> Triple("현금", c.card2, c.sub)
+        a.kind == AssetKind.CARD -> Triple(a.bankName.ifBlank { "카드" }, sw.from, sw.ink)
+        else -> Triple(a.bankName.ifBlank { "은행" }, sw.from, sw.ink)
+    }
+    Box(
+        Modifier.height(height).widthIn(min = 46.dp, max = 84.dp).clip(RoundedCornerShape(height / 2)).background(bg)
+            .then(if (sw.from.luminance() > 0.8f && a.kind != AssetKind.CASH) Modifier.border(1.dp, c.line, RoundedCornerShape(height / 2)) else Modifier)
+            .padding(horizontal = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = ink, fontSize = if (label.length > 4) 10.sp else 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** 목록용 작은 카드 */
+@Composable
+fun MiniCard(a: AssetEntity) {
+    CardFront(a, Modifier.size(46.dp, 29.dp), compact = true)
+}
+
+@Composable
+fun Swatches(selected: Int, onPick: (Int) -> Unit) {
+    val c = LocalAppColors.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
+        SWATCHES.forEachIndexed { i, sw ->
+            val on = i == selected
+            Box(
+                Modifier.size(36.dp).clip(CircleShape)
+                    .then(if (on) Modifier.border(2.5.dp, c.pri, CircleShape) else Modifier)
+                    .padding(if (on) 4.dp else 0.dp).clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(sw.from, sw.to)))
+                    .then(if (sw.from.luminance() > 0.8f || (c.dark && sw.from.luminance() < 0.15f)) Modifier.border(1.dp, if (c.dark) c.sub else c.line, CircleShape) else Modifier)
+                    .clickable(role = Role.RadioButton) { onPick(i) }
+                    .semantics { contentDescription = if (on) "${sw.name}, 선택됨" else sw.name },
+            )
+        }
+    }
+}

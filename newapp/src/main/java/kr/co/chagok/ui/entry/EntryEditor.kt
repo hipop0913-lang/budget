@@ -103,12 +103,15 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
     var picker by remember { mutableStateOf("") } // "category" | "account" | "to" | "date"
     var error by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf("") } // 지금 글자 입력 중인 칸: "note" | "party"
+    var offer by remember { mutableStateOf<EntryEntity?>(null) } // S-3 지난번 기록
+    val assetNames = data.assets.associate { it.name to it.display }
     val focus = LocalFocusManager.current
     val accent = when (kind) { Kind.INCOME -> c.inc; Kind.TRANSFER -> c.transfer; else -> c.pri }
 
     fun build(): EntryEntity? {
-        val a = amount.toLongOrNull() ?: 0
-        if (a <= 0) { error = "금액을 입력해주세요"; return null }
+        val a = Calc.eval(amount) ?: 0
+        if (a <= 0) { error = if (Calc.hasOp(amount)) "계산 결과를 확인해주세요" else "금액을 입력해주세요"; return null }
         if (kind != Kind.TRANSFER && category.isBlank()) { error = "분류를 골라주세요"; return null }
         if (kind == Kind.TRANSFER && (toAccount.isBlank() || toAccount == account)) { error = "입금 자산을 출금과 다르게 골라주세요"; return null }
         return EntryEntity(
@@ -117,7 +120,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             note = note.trim(), date = date, account = account.ifBlank { "미지정" },
             toAccount = if (kind == Kind.TRANSFER) toAccount else "",
             counterparty = if (kind == Kind.TRANSFER) "" else party.trim(),
-            fee = if (kind == Kind.TRANSFER) fee.toLongOrNull() ?: 0 else 0,
+            fee = if (kind == Kind.TRANSFER) Calc.eval(fee) ?: 0 else 0,
             memo = memo.trim(), remark = original?.remark ?: "", photoUri = original?.photoUri ?: "",
             time = original?.time ?: "", tags = original?.tags ?: "", autoDebit = original?.autoDebit ?: false,
             createdAt = original?.createdAt ?: System.currentTimeMillis(),
@@ -141,12 +144,8 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                     Text(dateLabel(LocalDate.parse(date)), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Divider()
-                Row1("금액", height = 60.dp, onClick = { focus.clearFocus(); active = Field.AMOUNT }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (amount.isEmpty()) "0원" else num(amount.toLong()) + "원", color = if (amount.isEmpty()) c.mut else c.ink,
-                            fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                        if (active == Field.AMOUNT) Box(Modifier.padding(start = 3.dp).width(2.dp).height(24.dp).background(accent))
-                    }
+                Row1("금액", height = if (Calc.hasOp(amount)) 72.dp else 60.dp, onClick = { focus.clearFocus(); active = Field.AMOUNT }) {
+                    MoneyText(amount, active == Field.AMOUNT, accent, 22.sp)
                 }
                 Divider(if (active == Field.AMOUNT) accent else null)
                 if (kind != Kind.TRANSFER) {
@@ -162,7 +161,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                     Divider()
                 }
                 Row1(if (kind == Kind.TRANSFER) "출금" else "자산", onClick = { focus.clearFocus(); active = Field.NONE; picker = "account" }) {
-                    Text(account.ifBlank { "미지정" }, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(assetNames[account] ?: account.ifBlank { "미지정" }, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Divider()
                 if (kind == Kind.TRANSFER) {
@@ -170,23 +169,45 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                         IconButton(Icons.Swap, "출금 입금 바꾸기", { val t = account; account = toAccount; toAccount = t }, tint = c.sub, size = 36.dp)
                     }) {
                         if (toAccount.isEmpty()) Text("입금 자산 고르기", color = c.mut, fontSize = 15.sp)
-                        else Text(toAccount, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        else Text(assetNames[toAccount] ?: toAccount, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Divider()
-                    Row1("수수료", onClick = { focus.clearFocus(); active = Field.FEE }) {
-                        Text(if (fee.isEmpty()) "0원" else num(fee.toLong()) + "원", color = if (fee.isEmpty()) c.mut else c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Row1("수수료", height = if (Calc.hasOp(fee)) 64.dp else 50.dp, onClick = { focus.clearFocus(); active = Field.FEE }) {
+                        MoneyText(fee, active == Field.FEE, accent, 15.sp)
                     }
                     Divider(if (active == Field.FEE) accent else null)
                 }
-                TextRow("내용", note, { note = it }, "선택", onFocus = { active = Field.NONE })
+                TextRow("내용", note, { note = it; offer = null }, "선택", onFocus = { f -> if (f) { active = Field.NONE; typing = "note" } else if (typing == "note") typing = "" })
+                if (typing == "note") SuggestList(suggestions(data.entries, kind, note) { it.note }, note, data) { sg ->
+                    note = sg.value; typing = ""; focus.clearFocus(); if (original == null) offer = sg.last
+                }
                 if (kind != Kind.TRANSFER) {
                     Divider()
-                    TextRow(if (kind == Kind.INCOME) "수입처" else "지출처", party, { party = it }, "선택", onFocus = { active = Field.NONE })
+                    TextRow(if (kind == Kind.INCOME) "수입처" else "지출처", party, { party = it; offer = null }, "선택",
+                        onFocus = { f -> if (f) { active = Field.NONE; typing = "party" } else if (typing == "party") typing = "" })
+                    if (typing == "party") SuggestList(suggestions(data.entries, kind, party) { it.counterparty }, party, data) { sg ->
+                        party = sg.value; typing = ""; focus.clearFocus(); if (original == null) offer = sg.last
+                    }
                 }
+            }
+            offer?.let { last ->
+                LastRecordCard(last, if (last.counterparty == party && party.isNotBlank()) party else note, data, assetNames, accent,
+                    onFill = {
+                        if (last.kind == kind) {
+                            if (kind != Kind.TRANSFER && data.categories.any { it.name == last.category && it.income == (kind == Kind.INCOME) }) category = last.category
+                            if (data.assets.any { it.name == last.account }) account = last.account
+                            if (kind == Kind.TRANSFER && data.assets.any { it.name == last.toAccount }) toAccount = last.toAccount
+                        }
+                        if (note.isBlank()) note = last.note
+                        if (party.isBlank() && kind != Kind.TRANSFER) party = last.counterparty
+                        if (amount.isEmpty()) amount = last.amount.toString()
+                        offer = null; error = ""
+                    },
+                    onDismiss = { offer = null })
             }
             Spacer(Modifier.height(10.dp))
             Column(Modifier.fillMaxWidth().card(c, 18.dp)) {
-                TextRow("메모", memo, { memo = it }, "메모 남기기", onFocus = { active = Field.NONE }, single = false)
+                TextRow("메모", memo, { memo = it }, "메모 남기기", onFocus = { if (it) active = Field.NONE }, single = false)
             }
             if (error.isNotEmpty()) Text(error, color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -210,13 +231,21 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                 onKey = { k ->
                     error = ""
                     val cur = if (active == Field.FEE) fee else amount
-                    val next = when (k) {
-                        "⌫" -> cur.dropLast(1)
-                        else -> (cur + k).trimStart('0').take(12)
-                    }
+                    val next = Calc.press(cur, k)
+                    if (k == "=" && next == cur && Calc.hasOp(cur)) error = "계산할 수 없는 식이에요"
                     if (active == Field.FEE) fee = next else amount = next
                 },
-                onDone = { active = if (active == Field.AMOUNT && original == null && kind != Kind.TRANSFER && category.isEmpty()) { picker = "category"; Field.NONE } else Field.NONE },
+                onDone = {
+                    val cur = if (active == Field.FEE) fee else amount
+                    if (Calc.hasOp(cur)) {
+                        val r = Calc.eval(cur)
+                        if (r == null) error = "계산할 수 없는 식이에요"
+                        else if (active == Field.FEE) fee = r.toString() else amount = r.toString()
+                    }
+                    if (error.isEmpty()) {
+                        active = if (active == Field.AMOUNT && original == null && kind != Kind.TRANSFER && category.isEmpty()) { picker = "category"; Field.NONE } else Field.NONE
+                    }
+                },
                 onClose = { active = Field.NONE },
             )
         }
@@ -237,6 +266,79 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
         AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("이 내역을 삭제할까요?") }, text = { Text("삭제한 내역은 되돌릴 수 없어요.") },
             confirmButton = { TextButton({ vm.delete(original); confirmDelete = false; onClose() }) { Text("삭제", color = c.pri) } },
             dismissButton = { TextButton({ confirmDelete = false }) { Text("취소") } })
+    }
+}
+
+/** 예전에 저장한 내용·지출처 (같은 종류만, 자주 쓴 순 → 최근 순) */
+internal data class Suggest(val value: String, val count: Int, val last: EntryEntity)
+
+internal fun suggestions(entries: List<EntryEntity>, kind: Int, query: String, field: (EntryEntity) -> String): List<Suggest> {
+    val q = query.trim()
+    if (q.isEmpty()) return emptyList()
+    val map = LinkedHashMap<String, MutableList<EntryEntity>>() // entries 는 최근 순
+    for (e in entries) {
+        if (e.kind != kind) continue
+        val v = field(e).trim()
+        if (v.isEmpty() || v == q || !v.contains(q, ignoreCase = true)) continue
+        map.getOrPut(v) { ArrayList() } += e
+    }
+    return map.entries.mapIndexed { i, (v, l) -> Triple(v, l, i) }
+        .sortedWith(compareByDescending<Triple<String, MutableList<EntryEntity>, Int>> { it.second.size }.thenBy { it.third })
+        .take(3).map { Suggest(it.first, it.second.size, it.second.first()) }
+}
+
+/** S-1 칸 아래 펼침 */
+@Composable
+private fun SuggestList(list: List<Suggest>, query: String, data: kr.co.chagok.ui.LedgerData, onPick: (Suggest) -> Unit) {
+    if (list.isEmpty()) return
+    val c = LocalAppColors.current
+    Column(Modifier.fillMaxWidth().padding(start = 74.dp, end = 12.dp, bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(c.card2).padding(vertical = 4.dp)) {
+        list.forEach { sg ->
+            Row(Modifier.fillMaxWidth().clickable { onPick(sg) }.padding(horizontal = 14.dp, vertical = 9.dp).semantics { contentDescription = "추천 ${sg.value}" },
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(highlight(sg.value, query, c.pri), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    val cat = if (sg.last.kind == Kind.TRANSFER) "${sg.last.account} → ${sg.last.toAccount}" else sg.last.category.ifBlank { "미분류" }
+                    Text("$cat · ${num(sg.last.amount)}원", color = c.sub, fontSize = 12.sp, maxLines = 1)
+                }
+                Text("${sg.count}회", color = c.mut, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+private fun highlight(text: String, q: String, color: Color): androidx.compose.ui.text.AnnotatedString {
+    val i = text.indexOf(q.trim(), ignoreCase = true)
+    return androidx.compose.ui.text.buildAnnotatedString {
+        append(text)
+        if (i >= 0 && q.isNotBlank()) addStyle(androidx.compose.ui.text.SpanStyle(color = color, fontWeight = FontWeight.ExtraBold), i, i + q.trim().length)
+    }
+}
+
+/** S-3 고르면 나머지 채우기 */
+@Composable
+private fun LastRecordCard(last: EntryEntity, title: String, data: kr.co.chagok.ui.LedgerData, names: Map<String, String>, accent: Color, onFill: () -> Unit, onDismiss: () -> Unit) {
+    val c = LocalAppColors.current
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(20.dp)).background(c.priSoft).padding(16.dp)) {
+        Text("$title · 지난번 기록", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val root = last.category.substringBefore(" › ")
+            val icon = data.categories.firstOrNull { it.isRoot && it.name == root && it.income == (last.kind == Kind.INCOME) }?.icon ?: ""
+            CategoryBadge(root, icon, last.kind, 36.dp)
+            Column(Modifier.padding(start = 10.dp)) {
+                Text(if (last.kind == Kind.TRANSFER) "이체" else last.category.ifBlank { "미분류" }, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                val acc = if (last.kind == Kind.TRANSFER) "${names[last.account] ?: last.account} → ${names[last.toAccount] ?: last.toAccount}" else names[last.account] ?: last.account
+                val extra = if (last.note.isNotBlank() && last.note != title) " · 내용 \"${last.note}\"" else ""
+                Text("$acc$extra · ${num(last.amount)}원", color = c.sub, fontSize = 12.sp, maxLines = 2)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(2.3f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(accent).clickable(role = Role.Button, onClick = onFill),
+                contentAlignment = Alignment.Center) { Text("그대로 채우기", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold) }
+            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(c.card).clickable(role = Role.Button, onClick = onDismiss),
+                contentAlignment = Alignment.Center) { Text("괜찮아요", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+        }
+        Text("금액은 비어 있을 때만 채워요", color = c.mut, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp, start = 2.dp))
     }
 }
 
@@ -263,7 +365,7 @@ private fun Row1(label: String, height: Dp = 50.dp, onClick: () -> Unit, trailin
 }
 
 @Composable
-private fun TextRow(label: String, value: String, onChange: (String) -> Unit, hint: String, onFocus: () -> Unit, single: Boolean = true) {
+private fun TextRow(label: String, value: String, onChange: (String) -> Unit, hint: String, onFocus: (Boolean) -> Unit, single: Boolean = true) {
     val c = LocalAppColors.current
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp).height(if (single) 50.dp else 64.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = c.sub, fontSize = 13.sp, modifier = Modifier.width(58.dp))
@@ -274,36 +376,65 @@ private fun TextRow(label: String, value: String, onChange: (String) -> Unit, hi
                 textStyle = TextStyle(color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = Pretendard),
                 cursorBrush = SolidColor(c.pri),
                 keyboardOptions = KeyboardOptions(imeAction = if (single) ImeAction.Next else ImeAction.Default),
-                modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() }.semantics { contentDescription = label },
+                modifier = Modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) }.semantics { contentDescription = label },
             )
         }
     }
 }
 
-/** 앱 숫자 키패드: 누르는 순간 키보드 진동(휴대폰 설정 따름) */
+/** 금액 표시: 식이 있으면 위에 식, 아래에 결과 미리보기 */
+@Composable
+private fun MoneyText(expr: String, focused: Boolean, accent: Color, size: androidx.compose.ui.unit.TextUnit) {
+    val c = LocalAppColors.current
+    val calc = Calc.hasOp(expr)
+    Column {
+        if (calc) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(Calc.pretty(expr), color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (focused) Box(Modifier.padding(start = 2.dp).width(2.dp).height(15.dp).background(accent))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val v = if (calc) Calc.eval(expr) else expr.toLongOrNull()
+            Text(
+                when { expr.isEmpty() -> "0원"; v == null -> "= ?"; calc -> "= " + num(v) + "원"; else -> num(v) + "원" },
+                color = if (expr.isEmpty()) c.mut else c.ink, fontSize = size, fontWeight = FontWeight.ExtraBold,
+            )
+            if (focused && !calc) Box(Modifier.padding(start = 3.dp).width(2.dp).height((size.value + 2).dp).background(accent))
+        }
+    }
+}
+
+/** 앱 숫자 키패드 + 계산기: 누르는 순간 키보드 진동(휴대폰 설정 따름) */
 @Composable
 private fun NumberPad(title: String, accent: Color, onKey: (String) -> Unit, onDone: () -> Unit, onClose: () -> Unit) {
     val c = LocalAppColors.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val rows = listOf(listOf("1", "2", "3", "⌫"), listOf("4", "5", "6", ""), listOf("7", "8", "9", ""), listOf("00", "0", "", "완료"))
+    val rows = listOf(
+        listOf("/", "*", "-", "+"),
+        listOf("1", "2", "3", "⌫"), listOf("4", "5", "6", "C"), listOf("7", "8", "9", "="), listOf("00", "0", "완료"),
+    )
+    val labels = mapOf("/" to "÷", "*" to "×", "-" to "−", "+" to "+")
+    val names = mapOf("/" to "나누기", "*" to "곱하기", "-" to "빼기", "+" to "더하기", "=" to "계산", "C" to "모두 지우기", "⌫" to "지우기", "완료" to "완료")
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(c.card).padding(start = 9.dp, end = 9.dp, bottom = 10.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 9.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("계산도 돼요", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp).weight(1f))
             IconButton(Icons.Close, "키패드 닫기", onClose, tint = c.sub)
         }
-        rows.forEach { row ->
+        rows.forEachIndexed { ri, row ->
             Row(Modifier.fillMaxWidth()) {
                 row.forEach { k ->
-                    val op = k == "⌫"
+                    val bs = k == "⌫"
                     val done = k == "완료"
+                    val op = ri == 0
+                    val side = k == "C" || k == "=" || bs
                     Box(
-                        Modifier.weight(1f).height(54.dp).padding(3.dp).clip(RoundedCornerShape(14.dp))
-                            .background(when { done -> accent; op -> c.card2; else -> Color.Transparent })
-                            .then(if (k.isEmpty()) Modifier else Modifier.pointerInput(k) {
+                        Modifier.weight(if (done) 2f else 1f).height(if (op) 44.dp else 52.dp).padding(3.dp).clip(RoundedCornerShape(14.dp))
+                            .background(when { done -> accent; op -> c.priSoft; side -> c.card2; else -> Color.Transparent })
+                            .pointerInput(k) {
                                 detectTapGestures(onPress = {
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    if (op) {
+                                    if (bs) {
                                         // 꾹 누르면 0.4초 뒤부터 연속으로 지움
                                         var repeated = false
                                         val job = scope.launch {
@@ -322,13 +453,14 @@ private fun NumberPad(title: String, accent: Color, onKey: (String) -> Unit, onD
                                         if (done) onDone() else onKey(k)
                                     }
                                 })
-                            }.semantics { contentDescription = if (op) "지우기" else if (done) "완료" else "숫자 $k" }),
+                            }.semantics { contentDescription = names[k] ?: "숫자 $k" },
                         contentAlignment = Alignment.Center,
                     ) {
                         when {
-                            op -> Icon(Icons.Backspace, c.ink, 22.dp)
-                            k.isNotEmpty() -> Text(k, color = if (done) Color.White else c.ink, fontSize = if (done) 16.sp else 22.sp,
-                                fontWeight = if (done) FontWeight.ExtraBold else FontWeight.SemiBold)
+                            bs -> Icon(Icons.Backspace, c.ink, 22.dp)
+                            else -> Text(labels[k] ?: k, color = when { done -> Color.White; op -> c.priInk; else -> c.ink },
+                                fontSize = when { done -> 16.sp; op -> 22.sp; k == "C" || k == "=" -> 20.sp; else -> 22.sp },
+                                fontWeight = if (done || op) FontWeight.ExtraBold else FontWeight.SemiBold)
                         }
                     }
                 }
@@ -391,7 +523,7 @@ private fun AssetPicker(list: List<AssetEntity>, current: String, onPick: (Strin
             items.sortedBy { it.position }.forEach { a ->
                 Row(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).background(if (a.name == current) c.priSoft else Color.Transparent)
                     .clickable { onPick(a.name) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(a.name, color = if (a.name == current) c.priInk else c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(a.display, color = if (a.name == current) c.priInk else c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

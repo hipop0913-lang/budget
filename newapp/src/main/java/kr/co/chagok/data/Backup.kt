@@ -69,6 +69,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
                 archived = flag(it, "archived", "archived"),
             )
         }
+        val groupsCard = groups.filter { it.isCard }.map { it.name }.toSet() + "카드"
         val assets = rows(tables, "assets").map {
             AssetEntity(
                 name = it.getString("name"),
@@ -78,6 +79,13 @@ class Backup(private val context: Context, private val db: AppDatabase) {
                 position = it.optInt("position", 0),
                 hidden = flag(it, "hidden", "hidden"),
                 archived = flag(it, "archived", "archived"),
+                kind = it.optString("kind", "").ifBlank { guessKind(it.optString("group_name", it.optString("groupName", "")), it.getString("name"), groupsCard) },
+                bankName = it.optString("bankName", ""),
+                color = it.optInt("color", 0),
+                border = it.optInt("border", 0),
+                last4 = it.optString("last4", ""),
+                payDay = it.optInt("payDay", 0),
+                payAccount = it.optString("payAccount", ""),
             )
         }
         val budgets = rows(tables, "budgets").map { BudgetEntity(it.getString("month"), it.getString("category"), it.getLong("amount")) }
@@ -140,6 +148,9 @@ class Backup(private val context: Context, private val db: AppDatabase) {
         tables.put("assets", JSONArray(dao.allAssets().map {
             JSONObject().put("name", it.name).put("groupName", it.groupName).put("openingBalance", it.openingBalance)
                 .put("memo", it.memo).put("position", it.position).put("hidden", it.hidden).put("archived", it.archived)
+                .put("kind", it.kind).put("bankName", it.bankName).put("color", it.color).put("border", it.border)
+                .put("last4", it.last4).put("payDay", it.payDay).put("payAccount", it.payAccount)
+            // CVC는 보안상 백업에 넣지 않는다
         }))
         tables.put("budgets", JSONArray(dao.allBudgets().map { JSONObject().put("month", it.month).put("category", it.category).put("amount", it.amount) }))
         tables.put("notes", JSONArray(dao.allNotes().map { JSONObject().put("month", it.month).put("body", it.body) }))
@@ -151,6 +162,14 @@ class Backup(private val context: Context, private val db: AppDatabase) {
             .put("settings", JSONObject().put("month_start", settings.monthStart).put("week_start", settings.weekStart))
             .apply { if (legacyExtra != null) put("legacy_tables", legacyExtra) }
             .toString()
+    }
+
+    /** 기존 앱은 통장도 "현금" 그룹에 넣는 경우가 많아 이름으로도 짐작한다 (나중에 자산 수정에서 바꿀 수 있음) */
+    private fun guessKind(group: String, name: String, cardGroups: Set<String>): String = when {
+        group in cardGroups || name.contains("카드") -> AssetKind.CARD
+        BANK_WORDS.any { name.contains(it) } -> AssetKind.BANK
+        group == "현금" || name == "미지정" || name == "현금" || name == "기타" -> AssetKind.CASH
+        else -> AssetKind.BANK
     }
 
     private fun rows(tables: JSONObject, name: String): List<JSONObject> {

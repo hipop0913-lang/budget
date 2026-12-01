@@ -23,6 +23,11 @@ class Settings(context: Context) {
         get() = prefs.getString("theme", "system") ?: "system"
         set(v) = prefs.edit().putString("theme", v).apply()
 
+    /** 자산 화면: "list" 목록형(A-2) | "cards" 카드 넘기기(A-1) */
+    var assetView: String
+        get() = prefs.getString("asset_view", "list") ?: "list"
+        set(v) = prefs.edit().putString("asset_view", v).apply()
+
     var importedAt: String
         get() = prefs.getString("imported_at", "") ?: ""
         set(v) = prefs.edit().putString("imported_at", v).apply()

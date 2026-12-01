@@ -37,6 +37,16 @@ class BackupImportTest {
         assertEquals(2, app.db.dao().allBudgets().size)
         assertTrue(app.db.dao().allCategories().any { it.name == "식비 › 점심식대" && !it.income })
         assertTrue(app.backup.legacyFile().exists())
+        val kinds = app.db.dao().allAssets().associate { it.name to it.kind }
+        assertEquals("card", kinds["체크카드"])
+        assertEquals("bank", kinds["저축통장"])
+        assertEquals("bank", kinds["은행"])
+        assertEquals("cash", kinds["현금"])
+
+        // 자산 꾸미기도 새 앱 백업에 들어가는지
+        val dao = app.db.dao()
+        val card = dao.allAssets().single { it.name == "체크카드" }
+        dao.saveAsset(card.copy(bankName = "농협", color = 3, border = 2, last4 = "1234", payDay = 25, payAccount = "저축통장"))
 
         // 새 앱 백업 → 다시 불러와도 똑같은지
         val exported = app.backup.export(app.settings)
@@ -46,5 +56,10 @@ class BackupImportTest {
         assertEquals(entries.sumOf { it.expenseAmount }, again.sumOf { it.expenseAmount })
         assertEquals(entries.map { it.copy(id = 0, createdAt = 0) }.toSet(), again.map { it.copy(id = 0, createdAt = 0) }.toSet())
         assertTrue(app.backup.legacyFile().exists())
+        val back = app.db.dao().allAssets().single { it.name == "체크카드" }
+        assertEquals("(농협) 체크카드", back.display)
+        assertEquals(listOf(3, 2, 25), listOf(back.color, back.border, back.payDay))
+        assertEquals("1234" to "저축통장", back.last4 to back.payAccount)
+        assertTrue(!exported.contains("\"cvc", ignoreCase = true)) // CVC는 백업에 없음
     }
 }

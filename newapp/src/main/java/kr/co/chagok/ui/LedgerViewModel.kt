@@ -12,6 +12,8 @@ import kotlinx.coroutines.launch
 import kr.co.chagok.ChagokApp
 import kr.co.chagok.data.AssetEntity
 import kr.co.chagok.data.AssetGroupEntity
+import kr.co.chagok.data.AssetKind
+import kr.co.chagok.data.CvcVault
 import kr.co.chagok.data.BudgetEntity
 import kr.co.chagok.data.CategoryEntity
 import kr.co.chagok.data.Defaults
@@ -119,6 +121,87 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun delete(entry: EntryEntity) = viewModelScope.launch { dao.deleteEntry(entry) }
 
+    // ---------- 자산 관리 ----------
+    /** 저장. 이름이 바뀌면 그 이름을 쓰던 내역도 같이 바꾼다. 실패하면 이유를 돌려준다 */
+    fun saveAsset(old: AssetEntity?, edited: AssetEntity, done: (String?) -> Unit) = viewModelScope.launch {
+        val name = edited.name.trim()
+        if (name.isEmpty()) { done("이름을 입력해주세요"); return@launch }
+        val all = dao.allAssets()
+        if (all.any { it.name == name && it.id != edited.id }) { done("같은 이름의 자산이 이미 있어요"); return@launch }
+        val group = if (old != null && old.kind == edited.kind) old.groupName else groupFor(edited.kind)
+        val pos = if (old == null) (all.maxOfOrNull { it.position } ?: 0) + 1 else edited.position
+        dao.saveAsset(edited.copy(name = name, bankName = edited.bankName.trim(), groupName = group, position = pos))
+        if (old != null && old.name != name) {
+            dao.moveAccount(old.name, name); dao.moveToAccount(old.name, name); dao.movePayAccount(old.name, name)
+        }
+        done(null)
+    }
+
+    private suspend fun groupFor(kind: String): String {
+        val groups = dao.allAssetGroups().sortedBy { it.position }
+        val found = when (kind) {
+            AssetKind.CARD -> groups.firstOrNull { it.isCard }
+            AssetKind.CASH -> groups.firstOrNull { it.name == "현금" }
+            else -> groups.firstOrNull { it.name == "은행" } ?: groups.firstOrNull { !it.isCard && it.name != "현금" }
+        }
+        if (found != null) return found.name
+        val name = when (kind) { AssetKind.CARD -> "카드"; AssetKind.CASH -> "현금"; else -> "은행" }
+        dao.insertAssetGroups(listOf(AssetGroupEntity(name = name, isCard = kind == AssetKind.CARD, position = (groups.maxOfOrNull { it.position } ?: 0) + 1)))
+        return name
+    }
+
+    suspend fun assetUsage(name: String): Int = dao.entriesUsingAsset(name)
+
+    /** 삭제. moveTo 가 있으면 내역을 그 자산으로 옮긴 뒤 지운다 */
+    fun deleteAsset(asset: AssetEntity, moveTo: String?) = viewModelScope.launch {
+        if (moveTo != null) { dao.moveAccount(asset.name, moveTo); dao.moveToAccount(asset.name, moveTo) }
+        dao.movePayAccount(asset.name, "")
+        dao.deleteAsset(asset)
+        CvcVault(getApplication()).remove(asset.id)
+    }
+
+    // ---------- 분류 관리 ----------
+    /** 추가·수정. parent 가 있으면 하위 분류. 이름이 바뀌면 내역·예산의 분류도 같이 바꾼다 */
+    fun saveCategory(old: CategoryEntity?, income: Boolean, parent: String?, leaf: String, icon: String, archived: Boolean, done: (String?) -> Unit) = viewModelScope.launch {
+        val l = leaf.trim().replace("›", "")
+        if (l.isEmpty()) { done("이름을 입력해주세요"); return@launch }
+        val full = if (parent != null) "$parent › $l" else l
+        val all = dao.allCategories().filter { it.income == income }
+        if (all.any { it.name == full && it.id != (old?.id ?: -1) }) { done("같은 이름의 분류가 이미 있어요"); return@launch }
+        if (old == null) {
+            val siblings = all.filter { if (parent == null) it.isRoot else !it.isRoot && it.parent == parent }
+            dao.saveCategory(CategoryEntity(income = income, name = full, icon = icon, archived = archived, position = (siblings.maxOfOrNull { it.position } ?: 0) + 1))
+        } else {
+            dao.saveCategory(old.copy(name = full, icon = icon, archived = archived))
+            if (old.name != full) {
+                if (old.isRoot) all.filter { !it.isRoot && it.parent == old.name }.forEach { ch ->
+                    dao.saveCategory(ch.copy(name = full + ch.name.substring(old.name.length)))
+                }
+                dao.moveCategory(old.name, full, income)
+                dao.moveBudgetCategory(old.name, full)
+            }
+        }
+        done(null)
+    }
+
+    suspend fun categoryUsage(c: CategoryEntity): Int = dao.entriesUsingCategory(c.name, c.income)
+
+    /** 삭제(하위 분류 포함). moveTo 가 있으면 내역을 그 분류로 옮긴다 */
+    fun deleteCategory(c: CategoryEntity, moveTo: String?) = viewModelScope.launch {
+        if (moveTo != null) dao.reassignCategory(c.name, moveTo, c.income)
+        dao.deleteBudgetsFor(c.name)
+        dao.deleteCategoryTree(c.name, c.income)
+    }
+
+    /** 순서 바꾸기: 받은 순서대로 position 1, 2, 3… */
+    fun reorderCategories(items: List<CategoryEntity>) = viewModelScope.launch {
+        dao.saveCategories(items.mapIndexed { i, c -> c.copy(position = i + 1) })
+    }
+
+    fun reorderAssets(items: List<AssetEntity>) = viewModelScope.launch {
+        dao.saveAssets(items.mapIndexed { i, a -> a.copy(position = i + 1) })
+    }
+
     fun startFresh() = viewModelScope.launch {
         if (dao.allCategories().isEmpty()) dao.insertCategories(Defaults.categories())
         if (dao.allAssetGroups().isEmpty()) dao.insertAssetGroups(Defaults.assetGroups())
@@ -138,7 +221,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun importBackup(text: String, done: (Result<ImportResult>) -> Unit) = viewModelScope.launch {
         val r = runCatching { chagok.backup.import(text, settings) }
-        if (r.isSuccess) { started.value = true; refreshPeriods() }
+        if (r.isSuccess) { started.value = true; refreshPeriods(); CvcVault(getApplication()).clearAll() }
         done(r)
     }
 

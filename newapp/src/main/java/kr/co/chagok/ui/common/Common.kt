@@ -39,6 +39,12 @@ import kr.co.chagok.ui.theme.LocalAppColors
 import java.text.NumberFormat
 import java.util.Locale
 
+/** 자산 이름 → 화면 표시 이름 "(농협) 생활비통장" */
+val LocalAssetNames = androidx.compose.runtime.staticCompositionLocalOf<Map<String, String>> { emptyMap() }
+
+@Composable
+fun assetLabel(name: String): String = LocalAssetNames.current[name] ?: name
+
 fun num(v: Long): String = NumberFormat.getIntegerInstance(Locale.KOREA).format(v)
 fun won(v: Long): String = num(v) + "원"
 fun signed(v: Long): String = (if (v > 0) "+" else if (v < 0) "-" else "") + num(kotlin.math.abs(v))

@@ -1,7 +1,7 @@
 package kr.co.chagok
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,16 +33,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kr.co.chagok.data.EntryEntity
 import kr.co.chagok.ui.LedgerViewModel
 import kr.co.chagok.ui.Welcome
+import kr.co.chagok.data.AssetEntity
+import kr.co.chagok.ui.assets.AssetEditor
 import kr.co.chagok.ui.assets.AssetsScreen
+import kr.co.chagok.ui.more.CategoryManager
 import kr.co.chagok.ui.common.EmptyNote
 import kr.co.chagok.ui.common.FloatingNav
+import kr.co.chagok.ui.common.LocalAssetNames
 import kr.co.chagok.ui.entry.EntryEditor
 import kr.co.chagok.ui.home.HomeScreen
 import kr.co.chagok.ui.more.MoreScreen
 import kr.co.chagok.ui.theme.ChagokTheme
 import kr.co.chagok.ui.theme.LocalAppColors
 
-class MainActivity : ComponentActivity() {
+/** FragmentActivity: CVC 본인 확인(BiometricPrompt)에 필요 */
+class MainActivity : FragmentActivity() {
     private val vm: LedgerViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,22 +69,35 @@ fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
     var editing by remember { mutableStateOf<EntryEntity?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
+    var assetEditing by remember { mutableStateOf<AssetEntity?>(null) }
+    var assetCreating by rememberSaveable { mutableStateOf(false) }
+    var managingCategories by rememberSaveable { mutableStateOf(false) }
+    var assetView by remember { mutableStateOf(vm.settings.assetView) }
     if (!started) { Welcome(vm); return }
+    if (assetCreating || assetEditing != null) {
+        AssetEditor(vm, assetEditing) { assetCreating = false; assetEditing = null }
+        return
+    }
+    if (managingCategories) { CategoryManager(vm) { managingCategories = false }; return }
     if (creating || editing != null) {
         EntryEditor(vm, editing, if (view.tab == 1) view.selected else java.time.LocalDate.now()) { creating = false; editing = null }
         return
     }
     BackHandler(tab != 0) { tab = 0 }
     val bottom = WindowInsets.navigationBars.asPaddingValues()
+    val data by vm.data.collectAsStateWithLifecycle()
+    val names = remember(data.assets) { data.assets.associate { it.name to it.display } }
+    CompositionLocalProvider(LocalAssetNames provides names) {
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Box(Modifier.fillMaxSize().statusBarsPadding()) {
             when (tab) {
                 0 -> HomeScreen(vm, bottom) { editing = it }
                 1 -> Column(Modifier.padding(top = 24.dp)) { EmptyNote("통계는 다음 업데이트에서", "지금은 가계부 → 결산에서 분류별 지출을 볼 수 있어요.") }
-                2 -> AssetsScreen(vm, bottom)
-                else -> MoreScreen(vm, bottom, onThemeChange)
+                2 -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
+                else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onAssets = { tab = 2 })
             }
         }
         FloatingNav(tab, { tab = it }, { creating = true }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+    }
     }
 }

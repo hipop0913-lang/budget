@@ -49,6 +49,54 @@ interface LedgerDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAssets(items: List<AssetEntity>)
 
+    @Upsert
+    suspend fun saveAsset(asset: AssetEntity): Long
+
+    @Delete
+    suspend fun deleteAsset(asset: AssetEntity)
+
+    @Upsert
+    suspend fun saveCategory(category: CategoryEntity): Long
+
+    @Delete
+    suspend fun deleteCategory(category: CategoryEntity)
+
+    @Upsert
+    suspend fun saveCategories(items: List<CategoryEntity>)
+
+    @Upsert
+    suspend fun saveAssets(items: List<AssetEntity>)
+
+    @Query("SELECT COUNT(*) FROM entries WHERE account = :name OR toAccount = :name")
+    suspend fun entriesUsingAsset(name: String): Int
+
+    @Query("UPDATE entries SET account = :to WHERE account = :from")
+    suspend fun moveAccount(from: String, to: String)
+
+    @Query("UPDATE entries SET toAccount = :to WHERE toAccount = :from")
+    suspend fun moveToAccount(from: String, to: String)
+
+    @Query("UPDATE assets SET payAccount = :to WHERE payAccount = :from")
+    suspend fun movePayAccount(from: String, to: String)
+
+    @Query("SELECT COUNT(*) FROM entries WHERE (category = :name OR category LIKE :name || ' › %') AND ((:income = 1 AND kind = 1) OR (:income = 0 AND kind = 0))")
+    suspend fun entriesUsingCategory(name: String, income: Boolean): Int
+
+    @Query("UPDATE entries SET category = :to || substr(category, length(:from) + 1) WHERE (category = :from OR category LIKE :from || ' › %') AND ((:income = 1 AND kind = 1) OR (:income = 0 AND kind = 0))")
+    suspend fun moveCategory(from: String, to: String, income: Boolean)
+
+    @Query("UPDATE budgets SET category = :to || substr(category, length(:from) + 1) WHERE category = :from OR category LIKE :from || ' › %'")
+    suspend fun moveBudgetCategory(from: String, to: String)
+
+    @Query("UPDATE entries SET category = :to WHERE (category = :from OR category LIKE :from || ' › %') AND ((:income = 1 AND kind = 1) OR (:income = 0 AND kind = 0))")
+    suspend fun reassignCategory(from: String, to: String, income: Boolean)
+
+    @Query("DELETE FROM budgets WHERE category = :name OR category LIKE :name || ' › %'")
+    suspend fun deleteBudgetsFor(name: String)
+
+    @Query("DELETE FROM categories WHERE income = :income AND (name = :name OR name LIKE :name || ' › %')")
+    suspend fun deleteCategoryTree(name: String, income: Boolean)
+
     @Query("SELECT * FROM asset_groups ORDER BY position, id")
     fun assetGroups(): Flow<List<AssetGroupEntity>>
 

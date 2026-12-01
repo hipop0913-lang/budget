@@ -70,6 +70,15 @@ data class AssetGroupEntity(
     val archived: Boolean = false,
 )
 
+object AssetKind {
+    const val CASH = "cash"
+    const val BANK = "bank"
+    const val CARD = "card"
+}
+
+/** 이름에 이 말이 있으면 통장으로 짐작 */
+val BANK_WORDS = listOf("은행", "통장", "계좌", "저축", "적금", "예금", "뱅크", "증권", "CMA")
+
 @Entity(tableName = "assets", indices = [Index(value = ["name"], unique = true)])
 data class AssetEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -80,7 +89,23 @@ data class AssetEntity(
     val position: Int = 0,
     val hidden: Boolean = false,
     val archived: Boolean = false,
-)
+    /** cash | bank | card */
+    val kind: String = AssetKind.CASH,
+    /** 은행·카드사 이름 (예: 농협) */
+    val bankName: String = "",
+    /** 카드 앞면 / 은행 표시 색 (0~7 팔레트) */
+    val color: Int = 0,
+    /** 카드 테두리 0 없음 · 1 얇게 · 2 굵게 · 3 금색 */
+    val border: Int = 0,
+    val last4: String = "",
+    /** 카드 결제일 (0 = 없음) */
+    val payDay: Int = 0,
+    /** 카드 대금 출금 자산 이름 */
+    val payAccount: String = "",
+) {
+    /** "(농협) 생활비통장" */
+    val display: String get() = if (bankName.isNotBlank()) "($bankName) $name" else name
+}
 
 /** 예산. category ""은 전체 예산 */
 @Entity(tableName = "budgets", primaryKeys = ["month", "category"])

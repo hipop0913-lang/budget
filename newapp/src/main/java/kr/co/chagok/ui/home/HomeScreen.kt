@@ -44,6 +44,7 @@ import kr.co.chagok.data.Kind
 import kr.co.chagok.ui.LedgerViewModel
 import kr.co.chagok.ui.Summary
 import kr.co.chagok.ui.common.CategoryBadge
+import kr.co.chagok.ui.common.assetLabel
 import kr.co.chagok.ui.common.EmptyNote
 import kr.co.chagok.ui.common.Icon
 import kr.co.chagok.ui.common.Icons
@@ -190,8 +191,8 @@ fun DayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> S
 private fun EntryRow(e: EntryEntity, icon: String, onClick: () -> Unit) {
     val c = LocalAppColors.current
     val title = e.note.ifBlank { e.counterparty.ifBlank { if (e.kind == Kind.TRANSFER) "이체" else e.subCategory.ifBlank { e.rootCategory } } }
-    val meta = if (e.kind == Kind.TRANSFER) "${e.account} → ${e.toAccount}" + (if (e.fee > 0) " · 수수료 ${num(e.fee)}" else "")
-    else listOf(e.category.ifBlank { "미분류" }, e.account).joinToString(" · ")
+    val meta = if (e.kind == Kind.TRANSFER) "${assetLabel(e.account)} → ${assetLabel(e.toAccount)}" + (if (e.fee > 0) " · 수수료 ${num(e.fee)}" else "")
+    else listOf(e.category.ifBlank { "미분류" }, assetLabel(e.account)).joinToString(" · ")
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp)
             .semantics { contentDescription = "$title ${won(e.amount)}, 수정" },

@@ -6,6 +6,10 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performClick
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -29,6 +33,23 @@ class ScreenshotTest {
     private fun seed() = runBlocking {
         val app = RuntimeEnvironment.getApplication() as ChagokApp
         app.backup.import(File(dir.parentFile, "legacy-sample.json").readText(), app.settings)
+        app.settings.assetView = "list"
+        // 꾸민 자산 예시
+        val dao = app.db.dao()
+        val a = dao.allAssets().associateBy { it.name }
+        dao.saveAssets(listOf(
+            a.getValue("체크카드").copy(bankName = "국민", color = 1, last4 = "5678", payAccount = "은행"),
+            a.getValue("신용카드").copy(name = "생활 신용카드", bankName = "현대", color = 0, border = 3, last4 = "1234", payDay = 25, payAccount = "은행"),
+            a.getValue("은행").copy(name = "생활비통장", bankName = "농협", color = 3, openingBalance = 2_100_000),
+            a.getValue("저축통장").copy(bankName = "카카오뱅크", color = 5, openingBalance = 6_300_000),
+        ))
+        dao.moveAccount("신용카드", "생활 신용카드"); dao.moveAccount("은행", "생활비통장"); dao.moveToAccount("은행", "생활비통장")
+    }
+
+    private fun settle() {
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(800)
+        rule.waitForIdle()
     }
 
     private fun shot(name: String) {
@@ -59,8 +80,74 @@ class ScreenshotTest {
         shot("$prefix-settlement")
         rule.onNodeWithContentDescription("내역 추가").performClick()
         shot("$prefix-editor")
-        rule.onNodeWithContentDescription("일시").performClick()
-        shotDialog("$prefix-datepicker")
+        // 계산기
+        listOf("숫자 1", "숫자 2", "숫자 00", "숫자 0", "더하기", "숫자 3", "숫자 5", "숫자 00").forEach { rule.onNodeWithContentDescription(it).performClick() }
+        shot("$prefix-editor-calc")
+        rule.onNodeWithContentDescription("키패드 닫기").performClick()
+        // S-1 추천 → S-3 지난번 기록
+        rule.onNodeWithContentDescription("내용").performClick()
+        rule.onNodeWithContentDescription("내용").performTextInput("장")
+        settle()
+        shot("$prefix-suggest")
+        rule.onNodeWithContentDescription("추천 장보기").performClick()
+        settle()
+        shot("$prefix-fill")
+        rule.onNodeWithContentDescription("입력 닫기").performClick()
+        // 자산: 목록형 → 카드 넘기기 → 뒤집기
+        rule.onNodeWithContentDescription("자산").performClick()
+        settle()
+        shot("$prefix-assets-list")
+        rule.onNodeWithContentDescription("더보기").performClick()
+        rule.onNodeWithText("자산 화면").performClick()
+        settle()
+        if (rule.onAllNodesWithText("카드 넘기기 (A-1)").fetchSemanticsNodes().isEmpty()) { rule.onNodeWithText("자산 화면").performClick(); settle() }
+        shot("$prefix-more")
+        rule.onNodeWithContentDescription("자산").performClick()
+        settle()
+        shot("$prefix-assets-cards")
+        rule.onNodeWithContentDescription("체크카드 카드, 눌러서 뒷면 보기").performClick()
+        settle()
+        shot("$prefix-assets-flip")
+        rule.onNodeWithContentDescription("체크카드 수정").performClick()
+        settle()
+        shot("$prefix-asset-edit")
+        rule.onNodeWithContentDescription("닫기").performClick()
+        rule.onNodeWithContentDescription("자산 추가").performClick()
+        rule.onNodeWithContentDescription("이름").performTextInput("생활비통장2")
+        rule.onNodeWithContentDescription("은행").performTextInput("신한")
+        settle()
+        shot("$prefix-asset-add-bank")
+        rule.onNodeWithContentDescription("닫기").performClick()
+        // 분류 관리
+        rule.onNodeWithContentDescription("더보기").performClick()
+        rule.onNodeWithText("분류 관리").performClick()
+        settle()
+        rule.onAllNodesWithContentDescription("하위 분류 펼치기")[0].performClick()
+        settle()
+        shot("$prefix-categories")
+        rule.onAllNodesWithText("식비")[0].performClick()
+        settle()
+        shotOverlay("$prefix-category-edit")
+    }
+
+    /** 앱 화면 위에 아래 시트(별도 창)를 겹쳐 그린다 */
+    private fun shotOverlay(name: String) {
+        rule.waitForIdle()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+        val wmg = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null)
+        @Suppress("UNCHECKED_CAST")
+        val list = Class.forName("android.view.WindowManagerGlobal").getDeclaredField("mViews").apply { isAccessible = true }.get(wmg) as List<android.view.View>
+        val w = rule.activity.resources.displayMetrics.widthPixels
+        val h = rule.activity.resources.displayMetrics.heightPixels
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        rule.activity.window.decorView.draw(canvas)
+        val top = list.last()
+        canvas.save()
+        canvas.translate(((w - top.width) / 2).toFloat(), (h - top.height).toFloat())
+        top.draw(canvas)
+        canvas.restore()
+        FileOutputStream(File(dir, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     /** 대화상자는 별도 창이라 그 창을 그린다 */

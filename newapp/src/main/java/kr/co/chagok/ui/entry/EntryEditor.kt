@@ -30,17 +30,17 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +68,7 @@ import kr.co.chagok.data.EntryEntity
 import kr.co.chagok.data.Kind
 import kr.co.chagok.ui.LedgerViewModel
 import kr.co.chagok.ui.common.CategoryBadge
+import kr.co.chagok.ui.common.DayPickerDialog
 import kr.co.chagok.ui.common.Icon
 import kr.co.chagok.ui.common.IconButton
 import kr.co.chagok.ui.common.Icons
@@ -76,9 +77,7 @@ import kr.co.chagok.ui.common.card
 import kr.co.chagok.ui.common.num
 import kr.co.chagok.ui.theme.LocalAppColors
 import kr.co.chagok.ui.theme.Pretendard
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -224,12 +223,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
     }
 
     when (picker) {
-        "date" -> {
-            val state = rememberDatePickerState(initialSelectedDateMillis = LocalDate.parse(date).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
-            DatePickerDialog(onDismissRequest = { picker = "" }, confirmButton = {
-                TextButton({ state.selectedDateMillis?.let { date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString() }; picker = "" }) { Text("확인") }
-            }, dismissButton = { TextButton({ picker = "" }) { Text("취소") } }) { DatePicker(state) }
-        }
+        "date" -> DayPickerDialog(LocalDate.parse(date), vm.periods.weekStart, onDismiss = { picker = "" }) { d -> date = d.toString(); picker = "" }
         "category" -> ModalBottomSheet(onDismissRequest = { picker = "" }, containerColor = c.card) {
             CategoryPicker(data.categories.filter { it.income == (kind == Kind.INCOME) && !it.archived }, kind) { category = it; picker = "" }
         }
@@ -291,6 +285,7 @@ private fun TextRow(label: String, value: String, onChange: (String) -> Unit, hi
 private fun NumberPad(title: String, accent: Color, onKey: (String) -> Unit, onDone: () -> Unit, onClose: () -> Unit) {
     val c = LocalAppColors.current
     val view = LocalView.current
+    val scope = rememberCoroutineScope()
     val rows = listOf(listOf("1", "2", "3", "⌫"), listOf("4", "5", "6", ""), listOf("7", "8", "9", ""), listOf("00", "0", "", "완료"))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(c.card).padding(start = 9.dp, end = 9.dp, bottom = 10.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 9.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -308,7 +303,24 @@ private fun NumberPad(title: String, accent: Color, onKey: (String) -> Unit, onD
                             .then(if (k.isEmpty()) Modifier else Modifier.pointerInput(k) {
                                 detectTapGestures(onPress = {
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    if (tryAwaitRelease()) { if (done) onDone() else onKey(k) }
+                                    if (op) {
+                                        // 꾹 누르면 0.4초 뒤부터 연속으로 지움
+                                        var repeated = false
+                                        val job = scope.launch {
+                                            delay(400)
+                                            while (true) {
+                                                repeated = true
+                                                onKey("⌫")
+                                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                delay(55)
+                                            }
+                                        }
+                                        val released = tryAwaitRelease()
+                                        job.cancel()
+                                        if (released && !repeated) onKey(k)
+                                    } else if (tryAwaitRelease()) {
+                                        if (done) onDone() else onKey(k)
+                                    }
                                 })
                             }.semantics { contentDescription = if (op) "지우기" else if (done) "완료" else "숫자 $k" }),
                         contentAlignment = Alignment.Center,

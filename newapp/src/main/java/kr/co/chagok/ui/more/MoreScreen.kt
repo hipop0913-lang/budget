@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -130,12 +133,23 @@ fun MoreScreen(vm: LedgerViewModel, bottom: PaddingValues, onThemeChange: (Strin
     }
     if (askMonth) {
         AlertDialog(onDismissRequest = { askMonth = false }, title = { Text("한 달 시작일") }, text = {
-            Column(Modifier.verticalScroll(rememberScrollState()).height(320.dp)) {
-                (1..31).forEach { d ->
-                    Text("${d}일", fontSize = 16.sp, fontWeight = if (d == monthStart) FontWeight.ExtraBold else FontWeight.Normal,
-                        color = if (d == monthStart) c.pri else c.ink,
-                        modifier = Modifier.fillMaxWidth().clickable { monthStart = d; vm.settings.monthStart = d; vm.refreshPeriods(); askMonth = false }.padding(vertical = 10.dp))
+            Column {
+                Text("월급날 등 한 달을 시작할 날을 고르세요.", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+                for (w in 0 until 5) {
+                    Row(Modifier.fillMaxWidth()) {
+                        for (i in 0 until 7) {
+                            val d = w * 7 + i + 1
+                            Box(Modifier.weight(1f).height(40.dp).padding(2.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (d == monthStart) c.pri else androidx.compose.ui.graphics.Color.Transparent)
+                                .then(if (d <= 31) Modifier.clickable { monthStart = d; vm.settings.monthStart = d; vm.refreshPeriods(); askMonth = false } else Modifier),
+                                contentAlignment = Alignment.Center) {
+                                if (d <= 31) Text("$d", fontSize = 15.sp, fontWeight = if (d == monthStart) FontWeight.ExtraBold else FontWeight.Normal,
+                                    color = if (d == monthStart) c.onPri else c.ink)
+                            }
+                        }
+                    }
                 }
+                Text("29~31일로 정하면 그 날이 없는 달은 말일부터 시작해요.", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             }
         }, confirmButton = { TextButton({ askMonth = false }) { Text("닫기") } })
     }

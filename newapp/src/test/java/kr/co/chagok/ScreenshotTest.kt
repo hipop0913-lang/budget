@@ -59,6 +59,28 @@ class ScreenshotTest {
         shot("$prefix-settlement")
         rule.onNodeWithContentDescription("내역 추가").performClick()
         shot("$prefix-editor")
+        rule.onNodeWithContentDescription("일시").performClick()
+        shotDialog("$prefix-datepicker")
+    }
+
+    /** 대화상자는 별도 창이라 그 창을 그린다 */
+    private fun shotDialog(name: String) {
+        rule.waitForIdle()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+        val wmg = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null)
+        @Suppress("UNCHECKED_CAST")
+        val list = Class.forName("android.view.WindowManagerGlobal").getDeclaredField("mViews").apply { isAccessible = true }.get(wmg) as List<android.view.View>
+        val root = list.last()
+        val w = rule.activity.resources.displayMetrics.widthPixels
+        val h = rule.activity.resources.displayMetrics.heightPixels
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        canvas.drawColor(0xFF555555.toInt())
+        canvas.save()
+        canvas.translate(((w - root.width) / 2).toFloat(), ((h - root.height) / 2).toFloat())
+        root.draw(canvas)
+        canvas.restore()
+        FileOutputStream(File(dir, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test fun light() = flow("light")

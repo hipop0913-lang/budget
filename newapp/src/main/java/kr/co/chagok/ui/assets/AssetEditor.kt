@@ -111,8 +111,8 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
             Spacer(Modifier.height(14.dp))
             when (kind) {
                 AssetKind.CARD -> {
-                    FlipCard(preview, flipped, { flipped = !flipped }, Modifier.fillMaxWidth().padding(horizontal = 18.dp)) { CvcPanel(preview) }
-                    Text(if (flipped) "카드를 누르면 앞면으로 돌아가요" else "카드를 누르면 뒷면(CVC)이 보여요", color = c.mut, fontSize = 12.sp,
+                    FlipCard(preview, flipped, { flipped = !flipped }, Modifier.fillMaxWidth().padding(horizontal = 18.dp)) { CardSecretPanel(preview) { l4 -> last4 = l4; if (original != null) vm.saveAsset(original, original.copy(last4 = l4)) {} } }
+                    Text(if (flipped) "카드를 누르면 앞면으로 돌아가요" else "카드를 누르면 뒷면(카드번호·CVC)이 보여요", color = c.mut, fontSize = 12.sp,
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 else -> Row(Modifier.fillMaxWidth().card(c).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

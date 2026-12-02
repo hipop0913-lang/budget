@@ -92,7 +92,7 @@ fun AssetsScreen(vm: LedgerViewModel, bottom: PaddingValues, cardsView: Boolean,
         if (cardsView) {
             val cards = order(visible.filter { it.asset.kind == AssetKind.CARD })
             val others = order(visible.filter { it.asset.kind != AssetKind.CARD })
-            if (cards.isNotEmpty()) item { CardCarousel(cards, used, onEdit) }
+            if (cards.isNotEmpty()) item { CardCarousel(vm, cards, used, onEdit) }
             if (others.isNotEmpty()) item {
                 Header("은행 · 현금", null)
                 ListCard(others, used, onEdit)
@@ -160,7 +160,7 @@ private fun ListCard(items: List<AssetBalance>, used: Map<String, Long>, onEdit:
 /** A-1 카드 넘기기: 누르면 뒤집혀서 뒷면(CVC) */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CardCarousel(cards: List<AssetBalance>, used: Map<String, Long>, onEdit: (AssetEntity?) -> Unit) {
+private fun CardCarousel(vm: LedgerViewModel, cards: List<AssetBalance>, used: Map<String, Long>, onEdit: (AssetEntity?) -> Unit) {
     val c = LocalAppColors.current
     val pager = rememberPagerState { cards.size }
     val flipped = remember { mutableStateMapOf<Long, Boolean>() }
@@ -172,7 +172,7 @@ private fun CardCarousel(cards: List<AssetBalance>, used: Map<String, Long>, onE
     }
     HorizontalPager(pager, contentPadding = PaddingValues(start = 16.dp, end = 48.dp), pageSpacing = 12.dp) { i ->
         val a = cards[i].asset
-        FlipCard(a, flipped[a.id] == true, { flipped[a.id] = flipped[a.id] != true }, Modifier.fillMaxWidth().padding(vertical = 6.dp)) { CvcPanel(a) }
+        FlipCard(a, flipped[a.id] == true, { flipped[a.id] = flipped[a.id] != true }, Modifier.fillMaxWidth().padding(vertical = 6.dp)) { CardSecretPanel(a) { l4 -> vm.saveAsset(a, a.copy(last4 = l4)) {} } }
     }
     val cur = cards.getOrNull(pager.currentPage) ?: return
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {

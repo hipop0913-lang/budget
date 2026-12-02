@@ -13,7 +13,7 @@ import kr.co.chagok.ChagokApp
 import kr.co.chagok.data.AssetEntity
 import kr.co.chagok.data.AssetGroupEntity
 import kr.co.chagok.data.AssetKind
-import kr.co.chagok.data.CvcVault
+import kr.co.chagok.data.CardVault
 import kr.co.chagok.data.BudgetEntity
 import kr.co.chagok.data.CategoryEntity
 import kr.co.chagok.data.Defaults
@@ -157,7 +157,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         if (moveTo != null) { dao.moveAccount(asset.name, moveTo); dao.moveToAccount(asset.name, moveTo) }
         dao.movePayAccount(asset.name, "")
         dao.deleteAsset(asset)
-        CvcVault(getApplication()).remove(asset.id)
+        CardVault(getApplication()).remove(asset.id)
     }
 
     // ---------- 분류 관리 ----------
@@ -221,7 +221,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun importBackup(text: String, done: (Result<ImportResult>) -> Unit) = viewModelScope.launch {
         val r = runCatching { chagok.backup.import(text, settings) }
-        if (r.isSuccess) { started.value = true; refreshPeriods(); CvcVault(getApplication()).clearAll() }
+        if (r.isSuccess) { started.value = true; refreshPeriods(); CardVault(getApplication()).clearAll() }
         done(r)
     }
 

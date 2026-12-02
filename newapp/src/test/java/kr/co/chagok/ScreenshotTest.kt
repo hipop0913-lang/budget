@@ -10,6 +10,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import kotlinx.coroutines.runBlocking
@@ -49,6 +52,7 @@ class ScreenshotTest {
 
     private fun settle() {
         rule.waitForIdle()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
         rule.mainClock.advanceTimeBy(800)
         rule.waitForIdle()
     }
@@ -75,6 +79,18 @@ class ScreenshotTest {
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
         rule.runOnIdle { vm.openMonth(java.time.YearMonth.of(2026, 11)) }
         shot("$prefix-list")
+        // D-2: 꾹 눌러 여러 건 선택 → 삭제 → 되돌리기
+        // 꾹 누르기 (Robolectric 은 손가락 꾹 누르기 시간을 못 흘려서 같은 동작을 접근성 동작으로 실행)
+        rule.onNodeWithContentDescription("장보기", substring = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
+        settle()
+        rule.onNodeWithContentDescription("11월 급여", substring = true).performClick()
+        settle()
+        shot("$prefix-select")
+        rule.onNodeWithContentDescription("2건 삭제").performClick()
+        settle()
+        shot("$prefix-undo")
+        rule.onNodeWithContentDescription("삭제 되돌리기").performClick()
+        settle()
         rule.runOnIdle { vm.setTab(1); vm.select(java.time.LocalDate.of(2026, 11, 8)) }
         shot("$prefix-calendar")
         rule.runOnIdle { vm.setTab(3) }
@@ -206,6 +222,25 @@ class ScreenshotTest {
         root.draw(canvas)
         canvas.restore()
         FileOutputStream(File(dir, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** 시작 모션 장면 (처음 실행) */
+    @Test fun intro() {
+        val app = RuntimeEnvironment.getApplication() as ChagokApp
+        app.settings.introSeen = false
+        rule.mainClock.autoAdvance = false
+        rule.activityRule.scenario.recreate()
+        for (ms in listOf(0L, 300L, 650L, 1000L, 1250L)) {
+            if (ms > 0) rule.mainClock.advanceTimeBy(if (ms == 300L) 300L else ms - listOf(0L, 300L, 650L, 1000L, 1250L).let { it[it.indexOf(ms) - 1] })
+            val root = rule.activity.window.decorView
+            val w = root.resources.displayMetrics.widthPixels; val h = root.resources.displayMetrics.heightPixels
+            root.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, w, h)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(bmp))
+            FileOutputStream(File(dir, "intro-$ms.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        rule.mainClock.autoAdvance = true
     }
 
     @Test fun light() = flow("light")

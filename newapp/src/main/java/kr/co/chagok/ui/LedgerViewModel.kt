@@ -121,6 +121,41 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun delete(entry: EntryEntity) = viewModelScope.launch { dao.deleteEntry(entry) }
 
+    // ---------- 여러 건 선택 (D-2) ----------
+    val selection = MutableStateFlow<Set<Long>>(emptySet())
+    /** 방금 지운 내역 (되돌리기용) */
+    val lastDeleted = MutableStateFlow<List<EntryEntity>>(emptyList())
+
+    fun toggleSelect(id: Long) { selection.value = selection.value.let { if (id in it) it - id else it + id } }
+    /** 한 묶음(그날 전부 등): 모두 골라져 있으면 빼고, 아니면 모두 고르기 */
+    fun toggleGroup(ids: Collection<Long>) { selection.value = selection.value.let { if (it.containsAll(ids)) it - ids.toSet() else it + ids } }
+    fun selectAll(ids: Collection<Long>) { selection.value = ids.toSet() }
+    fun clearSelection() { selection.value = emptySet() }
+
+    fun deleteSelected() = viewModelScope.launch {
+        val ids = selection.value
+        val items = data.value.entries.filter { it.id in ids }
+        dao.deleteEntries(items)
+        lastDeleted.value = items
+        selection.value = emptySet()
+    }
+
+    fun undoDelete() = viewModelScope.launch {
+        val items = lastDeleted.value
+        if (items.isNotEmpty()) dao.restoreEntries(items)
+        lastDeleted.value = emptyList()
+    }
+
+    /** 고른 내역을 오늘 날짜로 다시 입력 */
+    fun copySelectedToToday(done: (Int) -> Unit) = viewModelScope.launch {
+        val ids = selection.value
+        val now = System.currentTimeMillis()
+        val items = data.value.entries.filter { it.id in ids }.map { it.copy(id = 0, date = LocalDate.now().toString(), createdAt = now, time = "") }
+        dao.insertEntries(items)
+        selection.value = emptySet()
+        done(items.size)
+    }
+
     // ---------- 자산 관리 ----------
     /** 저장. 이름이 바뀌면 그 이름을 쓰던 내역도 같이 바꾼다. 실패하면 이유를 돌려준다 */
     fun saveAsset(old: AssetEntity?, edited: AssetEntity, done: (String?) -> Unit) = viewModelScope.launch {

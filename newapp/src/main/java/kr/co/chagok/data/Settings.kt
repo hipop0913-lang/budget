@@ -32,6 +32,11 @@ class Settings(context: Context) {
         get() = prefs.getString("imported_at", "") ?: ""
         set(v) = prefs.edit().putString("imported_at", v).apply()
 
+    /** 첫 화면 모션을 한 번 다 봤는지 (다음부터 짧게) */
+    var introSeen: Boolean
+        get() = prefs.getBoolean("intro_seen", false)
+        set(v) = prefs.edit().putBoolean("intro_seen", v).apply()
+
     var started: Boolean
         get() = prefs.getBoolean("started", false)
         set(v) = prefs.edit().putBoolean("started", v).apply()

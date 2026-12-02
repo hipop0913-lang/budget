@@ -2,7 +2,7 @@
 <resources>
     <color name="launcher_background">#F25B50</color>
     <style name="Theme.Chagok" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F6F6F9</item>
+        <item name="android:windowBackground">#F25B50</item><!-- 시작 모션과 같은 코랄 -->
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

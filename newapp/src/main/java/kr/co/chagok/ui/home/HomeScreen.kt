@@ -1,7 +1,11 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package kr.co.chagok.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
+import kr.co.chagok.ui.common.IconButton
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,12 +81,16 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onEdit: (EntryEntity)
     val icons = remember(data.categories) { data.categories.filter { it.isRoot }.associate { (if (it.income) "1:" else "0:") + it.name to it.icon } }
     val iconOf = { e: EntryEntity -> icons[(if (e.kind == Kind.INCOME) "1:" else "0:") + e.rootCategory] ?: "" }
     val budget = if (yearly) 0L else vm.wholeBudget(data.budgets, month)
+    val selection by vm.selection.collectAsStateWithLifecycle()
+    val selecting = selection.isNotEmpty()
+    val pick = Pick(selection, { vm.toggleSelect(it.id) }, { ids -> vm.toggleGroup(ids) }, onEdit)
 
     Column(
         Modifier.fillMaxSize().background(c.bg),
     ) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 96.dp)) {
-            item { Header(label = if (yearly) "${month.year}년" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now())) }
+            if (selecting) item { SelectHeader(selection.size, { vm.clearSelection() }) { vm.selectAll(periodEntries.map { it.id }) } }
+            else item { Header(label = if (yearly) "${month.year}년" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now())) }
             item { Segmented(listOf("목록", "달력", "월별", "결산"), view.tab, vm::setTab, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) }
             item { SummaryCard(sum, budget, if (yearly) "올해 잔액" else "잔액") }
             when (view.tab) {
@@ -90,19 +98,38 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onEdit: (EntryEntity)
                     val groups = vm.groups(periodEntries)
                     if (groups.isEmpty()) item { Spacer(Modifier.height(10.dp)); EmptyNote("아직 기록이 없어요", "아래 + 버튼으로 첫 내역을 남겨보세요.") }
                     item { Spacer(Modifier.height(10.dp)) }
-                    items(groups, key = { it.date.toString() }) { g -> DayCard(g.date, g.entries, iconOf, onEdit) }
+                    items(groups, key = { it.date.toString() }) { g -> DayCard(g.date, g.entries, iconOf, pick) }
                 }
                 1 -> {
                     item { Spacer(Modifier.height(10.dp)); MonthCalendar(vm, month, view.selected, periodEntries) }
                     val dayList = periodEntries.filter { it.date == view.selected.toString() }
                     item { Spacer(Modifier.height(10.dp)) }
                     if (dayList.isEmpty()) item { EmptyNote("${view.selected.monthValue}월 ${view.selected.dayOfMonth}일", "이 날은 기록이 없어요.") }
-                    else item { DayCard(view.selected, dayList, iconOf, onEdit) }
+                    else item { DayCard(view.selected, dayList, iconOf, pick) }
                 }
                 2 -> item { Spacer(Modifier.height(10.dp)); YearList(vm, month.year, data.entries) }
                 3 -> item { Spacer(Modifier.height(10.dp)); Settlement(periodEntries, data.categories, sum) }
             }
         }
+    }
+}
+
+/** 목록에서 누르기 · 꾹 누르기 동작 */
+class Pick(val selected: Set<Long>, val onToggle: (EntryEntity) -> Unit, val onGroup: (List<Long>) -> Unit, val onEdit: (EntryEntity) -> Unit)
+
+/** 여러 건 고르는 중 위쪽 줄 */
+@Composable
+private fun SelectHeader(count: Int, onClose: () -> Unit, onAll: () -> Unit) {
+    val c = LocalAppColors.current
+    Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp)) {
+        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(Icons.Close, "선택 끝내기", onClose)
+            Text("${count}건 선택", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onAll).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Text("전체 선택", color = c.priInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Text("눌러서 더 고르기 · 날짜를 누르면 그날 전부", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, bottom = 2.dp))
     }
 }
 
@@ -162,11 +189,14 @@ private fun Tile(label: String, value: String, bg: Color, ink: Color, modifier: 
 }
 
 @Composable
-fun DayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> String, onEdit: (EntryEntity) -> Unit) {
+fun DayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> String, pick: Pick) {
     val c = LocalAppColors.current
     val net = list.sumOf { it.incomeAmount } - list.sumOf { it.expenseAmount }
+    val selecting = pick.selected.isNotEmpty()
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).card(c).padding(vertical = 6.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 고르는 중에는 날짜를 누르면 그날 전부
+        Row(Modifier.fillMaxWidth().then(if (selecting) Modifier.clickable { pick.onGroup(list.map { it.id }) } else Modifier)
+            .padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${date.monthValue}.${date.dayOfMonth}", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             val dow = date.dayOfWeek
             Text(" " + date.format(DateTimeFormatter.ofPattern("E", Locale.KOREAN)), fontSize = 13.sp,
@@ -174,21 +204,35 @@ fun DayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> S
             Spacer(Modifier.weight(1f))
             Text(signed(net) + "원", color = netColor(c, net, c.sub), fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
-        list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e)) { onEdit(e) } }
+        list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e), pick) }
     }
 }
 
 @Composable
-private fun EntryRow(e: EntryEntity, icon: String, onClick: () -> Unit) {
+private fun EntryRow(e: EntryEntity, icon: String, pick: Pick) {
     val c = LocalAppColors.current
+    val selecting = pick.selected.isNotEmpty()
+    val on = e.id in pick.selected
+    val view = androidx.compose.ui.platform.LocalView.current
     val title = e.note.ifBlank { e.counterparty.ifBlank { if (e.kind == Kind.TRANSFER) "이체" else e.subCategory.ifBlank { e.rootCategory } } }
     val meta = if (e.kind == Kind.TRANSFER) "${assetLabel(e.account)} → ${assetLabel(e.toAccount)}" + (if (e.fee > 0) " · 수수료 ${num(e.fee)}" else "")
     else e.category.ifBlank { "미분류" } // 지출 수단은 메인 목록에 표시하지 않음
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp)
-            .semantics { contentDescription = "$title ${won(e.amount)}, 수정" },
+        Modifier.fillMaxWidth().background(if (on) c.priSoft else Color.Transparent)
+            .combinedClickable(
+                onClick = { if (selecting) pick.onToggle(e) else pick.onEdit(e) },
+                onLongClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); pick.onToggle(e) },
+                onLongClickLabel = "여러 건 선택",
+            ).padding(horizontal = 16.dp, vertical = 9.dp)
+            .semantics { contentDescription = "$title ${won(e.amount)}" + if (selecting) (if (on) ", 선택됨" else ", 선택 안 됨") else ", 수정" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        androidx.compose.animation.AnimatedVisibility(selecting) {
+            Box(Modifier.padding(end = 12.dp).size(24.dp).clip(CircleShape).background(if (on) c.pri else Color.Transparent)
+                .then(if (on) Modifier else Modifier.border(2.dp, c.mut, CircleShape)), contentAlignment = Alignment.Center) {
+                if (on) Text("✓", color = c.onPri, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            }
+        }
         CategoryBadge(e.rootCategory, icon, e.kind)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 안드로이드 12+ 시스템 시작 화면: 코랄 + 막대 3개 → 앱의 시작 모션으로 이어짐 -->
+    <style name="Theme.Chagok" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF6B5F</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBackground">#FF6B5F</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_bars</item>
+    </style>
+</resources>

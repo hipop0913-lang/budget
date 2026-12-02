@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kr.co.chagok.data.EntryEntity
 import kr.co.chagok.ui.LedgerViewModel
 import kr.co.chagok.ui.Welcome
+import kr.co.chagok.ui.Intro
 import kr.co.chagok.data.AssetEntity
 import kr.co.chagok.ui.assets.AssetEditor
 import kr.co.chagok.ui.assets.AssetsScreen
@@ -49,6 +50,8 @@ import kr.co.chagok.ui.common.FloatingNav
 import kr.co.chagok.ui.common.LocalAssetNames
 import kr.co.chagok.ui.entry.EntryEditor
 import kr.co.chagok.ui.home.HomeScreen
+import kr.co.chagok.ui.home.SelectionBar
+import kr.co.chagok.ui.home.UndoBar
 import kr.co.chagok.ui.more.MoreScreen
 import kr.co.chagok.ui.theme.ChagokTheme
 import kr.co.chagok.ui.theme.LocalAppColors
@@ -62,7 +65,13 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             var theme by remember { mutableStateOf(vm.settings.theme) }
-            ChagokTheme(theme) { AppRoot(vm) { theme = it } }
+            var intro by rememberSaveable { mutableStateOf(true) }
+            ChagokTheme(theme) {
+                Box(Modifier.fillMaxSize()) {
+                    AppRoot(vm) { theme = it }
+                    if (intro) Intro(full = !vm.settings.introSeen) { vm.settings.introSeen = true; intro = false }
+                }
+            }
         }
     }
 }
@@ -94,13 +103,19 @@ fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
     val pager = rememberPagerState(initialPage = tab) { 4 }
     val scope = rememberCoroutineScope()
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { tab = it } }
-    BackHandler(pager.currentPage != 0) { scope.launch { pager.animateScrollToPage(0) } }
+    val selection by vm.selection.collectAsStateWithLifecycle()
+    val lastDeleted by vm.lastDeleted.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    BackHandler(pager.currentPage != 0 && selection.isEmpty()) { scope.launch { pager.animateScrollToPage(0) } }
+    BackHandler(selection.isNotEmpty()) { vm.clearSelection() }
+    // 되돌리기 줄은 5초 뒤 사라짐
+    LaunchedEffect(lastDeleted) { if (lastDeleted.isNotEmpty()) { kotlinx.coroutines.delay(5000); vm.lastDeleted.value = emptyList() } }
     val bottom = WindowInsets.navigationBars.asPaddingValues()
     val data by vm.data.collectAsStateWithLifecycle()
     val names = remember(data.assets) { data.assets.associate { it.name to it.display } }
     CompositionLocalProvider(LocalAssetNames provides names) {
     Box(Modifier.fillMaxSize().background(c.bg)) {
-        HorizontalPager(pager, Modifier.fillMaxSize().statusBarsPadding(), beyondViewportPageCount = 1) { page ->
+        HorizontalPager(pager, Modifier.fillMaxSize().statusBarsPadding(), beyondViewportPageCount = 1, userScrollEnabled = selection.isEmpty()) { page ->
             Box(Modifier.fillMaxSize().graphicsLayer {
                 // 넘어가는 화면은 살짝 작아지고 흐려짐
                 val off = kotlin.math.abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
@@ -115,7 +130,18 @@ fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
                 }
             }
         }
-        FloatingNav(pager.currentPage, { scope.launch { pager.animateScrollToPage(it) } }, { creating = true }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        if (selection.isNotEmpty()) {
+            SelectionBar(data.entries.filter { it.id in selection }, onCopy = {
+                vm.copySelectedToToday { n -> android.widget.Toast.makeText(context, "${n}건을 오늘 날짜로 복사했어요", android.widget.Toast.LENGTH_SHORT).show() }
+            }, onDelete = { vm.deleteSelected() }, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        } else {
+            FloatingNav(pager.currentPage, { scope.launch { pager.animateScrollToPage(it) } }, { creating = true }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        }
+        androidx.compose.animation.AnimatedVisibility(lastDeleted.isNotEmpty(), Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp),
+            enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.fadeOut()) {
+            UndoBar(lastDeleted.size, onUndo = { vm.undoDelete() })
+        }
     }
     }
 }

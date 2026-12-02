@@ -26,6 +26,13 @@ interface LedgerDao {
     @Delete
     suspend fun deleteEntry(entry: EntryEntity)
 
+    @Delete
+    suspend fun deleteEntries(items: List<EntryEntity>)
+
+    /** 되돌리기: 같은 번호로 다시 넣기 */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreEntries(items: List<EntryEntity>)
+
     @Query("SELECT COUNT(*) FROM entries")
     suspend fun entryCount(): Int
 

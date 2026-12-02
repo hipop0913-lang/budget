@@ -100,7 +100,7 @@ fun AssetsScreen(vm: LedgerViewModel, bottom: PaddingValues, cardsView: Boolean,
         }
         if (editMode) {
             item {
-                Text("⋮⋮ 끌어서 순서 바꾸기 · − 로 삭제 · 줄을 누르면 수정", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 22.dp, top = 12.dp))
+                Text("≡ 를 끌어서 순서 바꾸기 · − 로 삭제 · 줄을 누르면 수정", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 22.dp, top = 12.dp))
             }
             all.map { it.asset }.groupBy { it.groupName }.toList()
                 .sortedBy { (g, _) -> groupOrder.indexOf(g).let { if (it < 0) 999 else it } }

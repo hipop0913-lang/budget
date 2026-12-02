@@ -45,6 +45,28 @@ val LocalAssetNames = androidx.compose.runtime.staticCompositionLocalOf<Map<Stri
 @Composable
 fun assetLabel(name: String): String = LocalAssetNames.current[name] ?: name
 
+/** 금액 입력칸: 1234567 → 1,234,567 (앞의 - 유지). 저장은 숫자만 */
+object MoneyCommas : androidx.compose.ui.text.input.VisualTransformation {
+    override fun filter(text: androidx.compose.ui.text.AnnotatedString): androidx.compose.ui.text.input.TransformedText {
+        val raw = text.text
+        val neg = raw.startsWith("-")
+        val digits = raw.removePrefix("-")
+        val grouped = digits.reversed().chunked(3).joinToString(",").reversed()
+        val out = (if (neg) "-" else "") + grouped
+        // 원래 위치 → 바뀐 위치
+        fun o2t(o: Int): Int {
+            // 원래 글자 o개 뒤의 위치를 바뀐 글자열에서 찾는다
+            var seen = 0; var i = 0
+            while (i < out.length && seen < o) { if (out[i] != ',') seen++; i++ }
+            return i
+        }
+        return androidx.compose.ui.text.input.TransformedText(androidx.compose.ui.text.AnnotatedString(out), object : androidx.compose.ui.text.input.OffsetMapping {
+            override fun originalToTransformed(offset: Int) = o2t(offset.coerceIn(0, raw.length)).coerceIn(0, out.length)
+            override fun transformedToOriginal(offset: Int) = out.take(offset.coerceIn(0, out.length)).count { it != ',' }
+        })
+    }
+}
+
 fun num(v: Long): String = NumberFormat.getIntegerInstance(Locale.KOREA).format(v)
 fun won(v: Long): String = num(v) + "원"
 fun signed(v: Long): String = (if (v > 0) "+" else if (v < 0) "-" else "") + num(kotlin.math.abs(v))
@@ -87,6 +109,7 @@ object Icons {
     val Swap = line("swap") { moveTo(7f, 4f); verticalLineTo(20f); moveTo(4f, 7f); lineTo(7f, 4f); lineTo(10f, 7f); moveTo(17f, 20f); verticalLineTo(4f); moveTo(14f, 17f); lineTo(17f, 20f); lineTo(20f, 17f) }
     val Trash = line("trash") { moveTo(4f, 7f); horizontalLineTo(20f); moveTo(10f, 11f); verticalLineTo(17f); moveTo(14f, 11f); verticalLineTo(17f); moveTo(6f, 7f); lineTo(7f, 20f); horizontalLineTo(17f); lineTo(18f, 7f); moveTo(9f, 7f); verticalLineTo(4f); horizontalLineTo(15f); verticalLineTo(7f) }
     val Chevron = Right
+    val Handle = line("handle") { moveTo(5f, 8f); horizontalLineTo(19f); moveTo(5f, 12f); horizontalLineTo(19f); moveTo(5f, 16f); horizontalLineTo(19f) }
     val Pen = line("pen") { moveTo(4f, 20f); horizontalLineTo(8f); lineTo(19f, 9f); lineTo(15f, 5f); lineTo(4f, 16f); close(); moveTo(13.5f, 6.5f); lineTo(17.5f, 10.5f) }
     val Eye = line("eye") {
         moveTo(2f, 12f); curveTo(4f, 8f, 7.5f, 5f, 12f, 5f); curveTo(16.5f, 5f, 20f, 8f, 22f, 12f); curveTo(20f, 16f, 16.5f, 19f, 12f, 19f); curveTo(7.5f, 19f, 4f, 16f, 2f, 12f); close()

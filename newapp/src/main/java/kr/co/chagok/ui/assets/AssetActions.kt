@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -96,7 +97,7 @@ fun AssetDetailSheet(vm: LedgerViewModel, asset: AssetEntity, onEdit: (AssetEnti
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BankPill(a, 36.dp)
-                    Text(a.display, color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(a.name, color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.Bottom) {
@@ -277,10 +278,10 @@ fun AssetReorderGroup(vm: LedgerViewModel, title: String, items: List<AssetEntit
 
     Text(title, color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, top = 16.dp, bottom = 6.dp))
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(22.dp)).background(c.card).padding(vertical = 4.dp)) {
-        list.forEachIndexed { i, a ->
+        list.forEachIndexed { i, a -> androidx.compose.runtime.key(a.id) {
             val drag = dragging == a.id
             Row(
-                Modifier.fillMaxWidth().height(60.dp).graphicsLayer { if (drag) { translationY = offset; shadowElevation = 12f } }
+                Modifier.fillMaxWidth().height(60.dp).zIndex(if (drag) 1f else 0f).graphicsLayer { if (drag) { translationY = offset; shadowElevation = 12f } }
                     .background(if (drag) c.card2 else c.card).clickable { onEdit(a) }.padding(start = 12.dp)
                     .semantics {
                         contentDescription = "${a.display}, 눌러서 수정"
@@ -316,10 +317,10 @@ fun AssetReorderGroup(vm: LedgerViewModel, title: String, items: List<AssetEntit
                         },
                     )
                 }.semantics { contentDescription = "${a.name} 순서 바꾸기 손잡이" }, contentAlignment = Alignment.Center) {
-                    Text("⋮⋮", color = c.mut, fontSize = 16.sp)
+                    Icon(Icons.Handle, if (drag) c.pri else c.mut, 22.dp)
                 }
             }
-        }
+        } }
     }
 }
 

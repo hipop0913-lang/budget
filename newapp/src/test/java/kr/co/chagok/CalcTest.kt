@@ -48,6 +48,25 @@ class CalcTest {
         assertEquals("3782 822463 10005", CardVault.format("378282246310005"))
     }
 
+    @Test fun moneyCommasAndBorders() {
+        val t = kr.co.chagok.ui.common.MoneyCommas
+        fun show(raw: String) = t.filter(androidx.compose.ui.text.AnnotatedString(raw)).text.text
+        assertEquals("1,234,567", show("1234567"))
+        assertEquals("-412,300", show("-412300"))
+        assertEquals("999", show("999"))
+        assertEquals("", show(""))
+        val m = t.filter(androidx.compose.ui.text.AnnotatedString("1234567")).offsetMapping
+        assertEquals(9, m.originalToTransformed(7))
+        assertEquals(7, m.transformedToOriginal(9))
+        assertEquals(3, m.transformedToOriginal(4)) // "1,23|" → 숫자 3개 뒤
+        // 테두리: 새 값과 0.3.0 이전 값
+        val a = kr.co.chagok.ui.assets.encodeBorder(2, 1)
+        assertEquals(2, kr.co.chagok.ui.assets.borderStyle(a)); assertEquals(1, kr.co.chagok.ui.assets.borderColorIndex(a))
+        assertEquals(0, kr.co.chagok.ui.assets.encodeBorder(0, 5))
+        assertEquals(2, kr.co.chagok.ui.assets.borderStyle(3)); assertEquals(1, kr.co.chagok.ui.assets.borderColorIndex(3)) // 예전 금색
+        assertEquals(1, kr.co.chagok.ui.assets.borderStyle(1)); assertEquals(0, kr.co.chagok.ui.assets.borderColorIndex(1))
+    }
+
     @Test fun suggestOrder() {
         fun e(id: Long, party: String, amount: Long, kind: Int = Kind.EXPENSE) =
             EntryEntity(id = id, kind = kind, amount = amount, category = "식비", note = "", date = "2026-11-0$id", account = "현금", counterparty = party)

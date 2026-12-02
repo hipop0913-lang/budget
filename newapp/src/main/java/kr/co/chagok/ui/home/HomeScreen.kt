@@ -79,16 +79,7 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onEdit: (EntryEntity)
     val budget = if (yearly) 0L else vm.wholeBudget(data.budgets, month)
 
     Column(
-        Modifier.fillMaxSize().background(c.bg).pointerInput(view.tab) {
-            var total = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { total = 0f },
-                onDragEnd = {
-                    if (total > 160f) { if (view.tab == 2) vm.moveYear(-1) else vm.moveMonth(-1) }
-                    else if (total < -160f) { if (view.tab == 2) vm.moveYear(1) else vm.moveMonth(1) }
-                },
-            ) { _, d -> total += d }
-        },
+        Modifier.fillMaxSize().background(c.bg),
     ) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 96.dp)) {
             item { Header(label = if (yearly) "${month.year}년" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now())) }
@@ -139,13 +130,13 @@ private fun SummaryCard(sum: Summary, budget: Long, balanceLabel: String) {
     val c = LocalAppColors.current
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c).padding(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile("지출", num(sum.expense), c.expSoft, c.expInk, Modifier.weight(1f))
-            Tile("수입", num(sum.income), c.incSoft, c.incInk, Modifier.weight(1f))
+            Tile("지출", num(sum.expense), c.expSoft, c.pri, Modifier.weight(1f))
+            Tile("수입", num(sum.income), c.incSoft, c.inc, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, start = 2.dp, end = 2.dp), verticalAlignment = Alignment.Bottom) {
             Text(balanceLabel, color = c.sub, fontSize = 13.sp)
             Spacer(Modifier.weight(1f))
-            Text(won(sum.balance), color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+            Text(signed(sum.balance) + "원", color = netColor(c, sum.balance), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
         }
         if (budget > 0) {
             val pct = (sum.expense * 100 / budget).toInt()
@@ -181,7 +172,7 @@ fun DayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> S
             Text(" " + date.format(DateTimeFormatter.ofPattern("E", Locale.KOREAN)), fontSize = 13.sp,
                 color = when (dow) { DayOfWeek.SUNDAY -> c.sunday; DayOfWeek.SATURDAY -> c.saturday; else -> c.sub })
             Spacer(Modifier.weight(1f))
-            Text(signed(net) + "원", color = c.sub, fontSize = 13.sp)
+            Text(signed(net) + "원", color = netColor(c, net, c.sub), fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
         list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e)) { onEdit(e) } }
     }
@@ -192,7 +183,7 @@ private fun EntryRow(e: EntryEntity, icon: String, onClick: () -> Unit) {
     val c = LocalAppColors.current
     val title = e.note.ifBlank { e.counterparty.ifBlank { if (e.kind == Kind.TRANSFER) "이체" else e.subCategory.ifBlank { e.rootCategory } } }
     val meta = if (e.kind == Kind.TRANSFER) "${assetLabel(e.account)} → ${assetLabel(e.toAccount)}" + (if (e.fee > 0) " · 수수료 ${num(e.fee)}" else "")
-    else listOf(e.category.ifBlank { "미분류" }, assetLabel(e.account)).joinToString(" · ")
+    else e.category.ifBlank { "미분류" } // 지출 수단은 메인 목록에 표시하지 않음
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp)
             .semantics { contentDescription = "$title ${won(e.amount)}, 수정" },
@@ -207,7 +198,7 @@ private fun EntryRow(e: EntryEntity, icon: String, onClick: () -> Unit) {
         val (txt, col) = when (e.kind) {
             Kind.INCOME -> "+" + num(e.amount) to c.inc
             Kind.TRANSFER -> num(e.amount) to c.transfer
-            else -> "-" + num(e.amount) to c.ink
+            else -> "-" + num(e.amount) to c.pri
         }
         Text(txt, color = col, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
     }
@@ -252,13 +243,16 @@ private fun MonthCalendar(vm: LedgerViewModel, month: YearMonth, selected: Local
                                 color = if (sel) c.onPri else when (dow) { 0 -> c.sunday; 6 -> c.saturday; else -> c.ink })
                         }
                         if (inc > 0) Text("+" + short(inc), color = c.inc, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        if (exp > 0) Text("-" + short(exp), color = c.sub, fontSize = 10.sp, maxLines = 1)
+                        if (exp > 0) Text("-" + short(exp), color = c.pri, fontSize = 10.sp, maxLines = 1)
                     }
                 }
             }
         }
     }
 }
+
+/** 합계: +면 파란색, -면 코랄 */
+private fun netColor(c: kr.co.chagok.ui.theme.AppColors, v: Long, zero: Color = c.ink): Color = when { v > 0 -> c.inc; v < 0 -> c.pri; else -> zero }
 
 private fun short(v: Long): String = when {
     v >= 100_000_000 -> String.format(Locale.US, "%.1f억", v / 100_000_000.0).replace(".0억", "억")
@@ -281,8 +275,8 @@ private fun YearList(vm: LedgerViewModel, year: Int, all: List<EntryEntity>) {
                 }
                 Text(num(s.income), Modifier.weight(1f), textAlign = TextAlign.End, color = c.inc, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text(num(s.expense), color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text(signed(s.balance), color = c.mut, fontSize = 11.sp)
+                    Text(num(s.expense), color = c.pri, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(signed(s.balance), color = netColor(c, s.balance, c.mut), fontSize = 11.sp)
                 }
             }
         }
@@ -309,7 +303,7 @@ private fun Settlement(list: List<EntryEntity>, categories: List<CategoryEntity>
                         Text(root, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         Text(" $pct%", color = c.sub, fontSize = 13.sp)
                         Spacer(Modifier.weight(1f))
-                        Text(num(v), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(num(v), color = c.pri, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(Modifier.fillMaxWidth().padding(top = 7.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.line)) {
                         Box(Modifier.fillMaxWidth(pct.coerceIn(1, 100) / 100f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(fg))

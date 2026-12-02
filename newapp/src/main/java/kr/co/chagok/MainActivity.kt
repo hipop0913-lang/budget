@@ -19,6 +19,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,21 +90,32 @@ fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
         EntryEditor(vm, editing, if (view.tab == 1) view.selected else java.time.LocalDate.now()) { creating = false; editing = null }
         return
     }
-    BackHandler(tab != 0) { tab = 0 }
+    // 좌우로 끌면 다른 탭으로 (가계부 ↔ 통계 ↔ 자산 ↔ 더보기)
+    val pager = rememberPagerState(initialPage = tab) { 4 }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { tab = it } }
+    BackHandler(pager.currentPage != 0) { scope.launch { pager.animateScrollToPage(0) } }
     val bottom = WindowInsets.navigationBars.asPaddingValues()
     val data by vm.data.collectAsStateWithLifecycle()
     val names = remember(data.assets) { data.assets.associate { it.name to it.display } }
     CompositionLocalProvider(LocalAssetNames provides names) {
     Box(Modifier.fillMaxSize().background(c.bg)) {
-        Box(Modifier.fillMaxSize().statusBarsPadding()) {
-            when (tab) {
-                0 -> HomeScreen(vm, bottom) { editing = it }
-                1 -> Column(Modifier.padding(top = 24.dp)) { EmptyNote("통계는 다음 업데이트에서", "지금은 가계부 → 결산에서 분류별 지출을 볼 수 있어요.") }
-                2 -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
-                else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onAssets = { tab = 2 })
+        HorizontalPager(pager, Modifier.fillMaxSize().statusBarsPadding(), beyondViewportPageCount = 1) { page ->
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                // 넘어가는 화면은 살짝 작아지고 흐려짐
+                val off = kotlin.math.abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+                val s = 1f - 0.06f * off
+                scaleX = s; scaleY = s; alpha = 1f - 0.35f * off
+            }) {
+                when (page) {
+                    0 -> HomeScreen(vm, bottom) { editing = it }
+                    1 -> Column(Modifier.fillMaxSize().background(c.bg).padding(top = 24.dp)) { EmptyNote("통계는 다음 업데이트에서", "지금은 가계부 → 결산에서 분류별 지출을 볼 수 있어요.") }
+                    2 -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
+                    else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
+                }
             }
         }
-        FloatingNav(tab, { tab = it }, { creating = true }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        FloatingNav(pager.currentPage, { scope.launch { pager.animateScrollToPage(it) } }, { creating = true }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
     }
 }

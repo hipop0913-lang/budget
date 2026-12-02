@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -59,16 +60,49 @@ val SWATCHES = listOf(
 
 fun swatch(i: Int) = SWATCHES[Math.floorMod(i, SWATCHES.size)]
 
-val BORDER_NAMES = listOf("없음", "얇게", "굵게", "금색")
-
 private val GOLD = Brush.linearGradient(listOf(Color(0xFFB8862B), Color(0xFFF5D98B), Color(0xFFB8862B)))
+private val SILVER = Brush.linearGradient(listOf(Color(0xFF9EA3AB), Color(0xFFF1F3F6), Color(0xFF9EA3AB)))
+private val ROSE = Brush.linearGradient(listOf(Color(0xFFB76E79), Color(0xFFF4C7C3), Color(0xFFB76E79)))
 
-/** 테두리 꾸미기 */
-private fun Modifier.cardBorder(border: Int, sw: Swatch, shape: RoundedCornerShape): Modifier = when (border) {
-    1 -> this.border(1.5.dp, sw.ink.copy(alpha = 0.55f), shape)
-    2 -> this.border(4.dp, sw.ink.copy(alpha = 0.85f), shape)
-    3 -> this.border(3.dp, GOLD, shape)
-    else -> if (sw.from.luminance() > 0.8f) this.border(1.dp, Color(0x22000000), shape) else this
+/** 테두리 색: 0은 카드 글자색에 맞춤 */
+val BORDER_COLOR_NAMES = listOf("자동", "금색", "은색", "로즈골드", "흰색", "검정", "코랄", "블루")
+private fun borderBrush(i: Int, sw: Swatch): Brush = when (i) {
+    1 -> GOLD; 2 -> SILVER; 3 -> ROSE
+    4 -> SolidColor(Color.White); 5 -> SolidColor(Color(0xFF16171A)); 6 -> SolidColor(Color(0xFFF25B50)); 7 -> SolidColor(Color(0xFF2176FF))
+    else -> SolidColor(sw.ink.copy(alpha = 0.7f))
+}
+
+/**
+ * 테두리 값 = 굵기(1 얇게 · 2 보통 · 3 굵게) + 10 × (색 번호 + 1), 0은 없음.
+ * 0.3.0 이전 값(1 얇게 · 2 굵게 · 3 금색)도 그대로 읽는다.
+ */
+fun borderStyle(b: Int): Int = when { b <= 0 -> 0; b < 10 -> when (b) { 1 -> 1; 2 -> 3; else -> 2 }; else -> (b % 10).coerceIn(1, 3) }
+fun borderColorIndex(b: Int): Int = when { b <= 0 -> 0; b < 10 -> if (b == 3) 1 else 0; else -> (b / 10 - 1).coerceIn(0, BORDER_COLOR_NAMES.size - 1) }
+fun encodeBorder(style: Int, color: Int): Int = if (style <= 0) 0 else style + 10 * (color + 1)
+
+private fun Modifier.cardBorder(border: Int, sw: Swatch, shape: RoundedCornerShape): Modifier {
+    val st = borderStyle(border)
+    if (st == 0) return if (sw.from.luminance() > 0.8f) this.border(1.dp, Color(0x22000000), shape) else this
+    val w = when (st) { 1 -> 1.5.dp; 2 -> 3.dp; else -> 5.dp }
+    return this.border(w, borderBrush(borderColorIndex(border), sw), shape)
+}
+
+@Composable
+fun BorderSwatches(selected: Int, cardColor: Int, onPick: (Int) -> Unit) {
+    val c = LocalAppColors.current
+    val sw = swatch(cardColor)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
+        BORDER_COLOR_NAMES.forEachIndexed { i, name ->
+            val on = i == selected
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).then(if (on) Modifier.border(2.5.dp, c.pri, CircleShape) else Modifier)
+                    .padding(if (on) 4.dp else 0.dp).clip(CircleShape).background(Brush.linearGradient(listOf(sw.from, sw.to)))
+                    .border(5.dp, borderBrush(i, sw), CircleShape)
+                    .clickable(role = Role.RadioButton) { onPick(i) }
+                    .semantics { contentDescription = "테두리 색 $name" + if (on) ", 선택됨" else "" },
+            )
+        }
+    }
 }
 
 private fun Color.luminance(): Float = 0.299f * red + 0.587f * green + 0.114f * blue

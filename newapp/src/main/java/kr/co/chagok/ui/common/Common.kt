@@ -87,6 +87,11 @@ object Icons {
     val Swap = line("swap") { moveTo(7f, 4f); verticalLineTo(20f); moveTo(4f, 7f); lineTo(7f, 4f); lineTo(10f, 7f); moveTo(17f, 20f); verticalLineTo(4f); moveTo(14f, 17f); lineTo(17f, 20f); lineTo(20f, 17f) }
     val Trash = line("trash") { moveTo(4f, 7f); horizontalLineTo(20f); moveTo(10f, 11f); verticalLineTo(17f); moveTo(14f, 11f); verticalLineTo(17f); moveTo(6f, 7f); lineTo(7f, 20f); horizontalLineTo(17f); lineTo(18f, 7f); moveTo(9f, 7f); verticalLineTo(4f); horizontalLineTo(15f); verticalLineTo(7f) }
     val Chevron = Right
+    val Pen = line("pen") { moveTo(4f, 20f); horizontalLineTo(8f); lineTo(19f, 9f); lineTo(15f, 5f); lineTo(4f, 16f); close(); moveTo(13.5f, 6.5f); lineTo(17.5f, 10.5f) }
+    val Eye = line("eye") {
+        moveTo(2f, 12f); curveTo(4f, 8f, 7.5f, 5f, 12f, 5f); curveTo(16.5f, 5f, 20f, 8f, 22f, 12f); curveTo(20f, 16f, 16.5f, 19f, 12f, 19f); curveTo(7.5f, 19f, 4f, 16f, 2f, 12f); close()
+        moveTo(15f, 12f); arcTo(3f, 3f, 0f, true, true, 9f, 12f); arcTo(3f, 3f, 0f, true, true, 15f, 12f)
+    }
 }
 
 @Composable

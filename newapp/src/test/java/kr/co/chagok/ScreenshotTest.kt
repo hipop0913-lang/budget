@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -94,9 +95,24 @@ class ScreenshotTest {
         shot("$prefix-fill")
         rule.onNodeWithContentDescription("입력 닫기").performClick()
         // 자산: 목록형 → 카드 넘기기 → 뒤집기
+        // 이전 테스트 설정이 남아 있을 수 있어 목록형으로 맞춤
+        rule.onNodeWithContentDescription("더보기").performClick()
+        settle()
+        if (rule.onAllNodesWithText("목록형 (A-2)").fetchSemanticsNodes().isEmpty()) { rule.onNodeWithText("자산 화면").performClick(); settle() }
         rule.onNodeWithContentDescription("자산").performClick()
         settle()
         shot("$prefix-assets-list")
+        // ⑤ 내역이 있는 자산 삭제 → 세 가지 선택
+        rule.onAllNodesWithText("저축통장")[0].performClick()
+        settle()
+        rule.onNodeWithContentDescription("삭제").performClick()
+        settle()
+        shotDialog("$prefix-asset-delete3")
+        rule.onNodeWithText("취소").performClick()
+        rule.onNodeWithContentDescription("수정").performClick() // 시트 닫고 수정 화면
+        settle()
+        rule.onNodeWithContentDescription("닫기").performClick()
+        settle()
         rule.onNodeWithContentDescription("더보기").performClick()
         rule.onNodeWithText("자산 화면").performClick()
         settle()
@@ -108,13 +124,28 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("체크카드 카드, 눌러서 뒷면 보기").performClick()
         settle()
         shot("$prefix-assets-flip")
-        rule.onNodeWithContentDescription("체크카드 수정").performClick()
+        // ① 상세 창
+        rule.onNodeWithContentDescription("체크카드 자세히").performClick()
+        settle()
+        shotOverlay("$prefix-asset-detail")
+        rule.onNodeWithContentDescription("수정").performClick()
         settle()
         shot("$prefix-asset-edit")
+        // ④ 아래 숨기기·삭제 → ⑤ 삭제 확인
+        rule.onNodeWithContentDescription("자산 삭제").performScrollTo().performClick()
+        settle()
+        shotDialog("$prefix-asset-delete")
+        rule.onNodeWithText("취소").performClick()
         rule.onNodeWithContentDescription("닫기").performClick()
+        // ② 편집 모드
+        rule.onNodeWithContentDescription("자산 편집").performClick()
+        settle()
+        shot("$prefix-assets-editmode")
+        rule.onNodeWithContentDescription("편집 끝내기").performClick()
+        // ③ 추가
         rule.onNodeWithContentDescription("자산 추가").performClick()
+        rule.onNodeWithContentDescription("농협").performClick()
         rule.onNodeWithContentDescription("이름").performTextInput("생활비통장2")
-        rule.onNodeWithContentDescription("은행").performTextInput("신한")
         settle()
         shot("$prefix-asset-add-bank")
         rule.onNodeWithContentDescription("닫기").performClick()

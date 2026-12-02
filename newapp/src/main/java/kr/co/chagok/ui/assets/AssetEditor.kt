@@ -2,6 +2,7 @@ package kr.co.chagok.ui.assets
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,8 +84,8 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
     var flipped by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var pickPay by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf<Int?>(null) } // 쓴 내역 수
-    var moving by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf(false) }
 
     val preview = (original ?: AssetEntity(name = "", groupName = "")).copy(
         kind = kind, name = name.trim(), bankName = bank.trim(), color = color, border = border, last4 = last4,
@@ -104,10 +105,20 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icons.Close, "닫기", onClose)
             Text(if (original == null) "자산 추가" else "자산 수정", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 4.dp))
-            if (original != null) IconButton(Icons.Trash, "자산 삭제", { scope.launch { deleting = vm.assetUsage(original.name) } }, tint = c.sub)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Segmented(listOf("현금", "은행", "카드"), KINDS.indexOf(kind).coerceAtLeast(0), { kind = KINDS[it]; flipped = false }, Modifier.padding(top = 4.dp))
+            if (original == null) {
+                // ③ 추가: 종류를 큰 타일로 먼저 고르기
+                Text("어떤 자산을 추가할까요?", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 10.dp))
+                KindTiles(kind) { kind = it; flipped = false; if (it == AssetKind.CASH) bank = "" }
+            } else {
+                Segmented(listOf("현금", "은행", "카드"), KINDS.indexOf(kind).coerceAtLeast(0), { kind = KINDS[it]; flipped = false }, Modifier.padding(top = 4.dp))
+            }
+            if (kind != AssetKind.CASH) {
+                Text(if (kind == AssetKind.CARD) "카드사 고르기" else "은행 고르기", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 8.dp))
+                PresetChips(if (kind == AssetKind.CARD) CARD_PRESETS else BANK_PRESETS, bank) { bank = it }
+            }
             Spacer(Modifier.height(14.dp))
             when (kind) {
                 AssetKind.CARD -> {
@@ -146,7 +157,7 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
                 Field("이름", name, { name = it.take(30) }, if (kind == AssetKind.CARD) "예: 생활 신용카드" else if (kind == AssetKind.BANK) "예: 생활비통장" else "예: 지갑")
                 if (kind != AssetKind.CASH) {
                     Line()
-                    Field(if (kind == AssetKind.CARD) "카드사" else "은행", bank, { bank = it.replace("(", "").replace(")", "").take(10) }, if (kind == AssetKind.CARD) "예: 국민" else "예: 농협")
+                    Field(if (kind == AssetKind.CARD) "카드사" else "은행", bank, { bank = it.replace("(", "").replace(")", "").take(10) }, "목록에 없으면 직접 입력")
                 }
                 if (kind == AssetKind.CARD) {
                     Line()
@@ -172,18 +183,27 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
                 color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp),
             )
             if (original != null) {
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp).card(c).clickable { hidden = !hidden }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("숨기기", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("입력할 때 목록에서 빼요. 내역과 잔액은 그대로예요", color = c.sub, fontSize = 12.sp)
+                val used = vm.monthUsage(data, original.name)
+                UsageRow(if (kind == AssetKind.CARD || used > 0) "이번 달 사용 ${num(used)}원" else "내역", vm.entriesOf(data, original.name).size) { history = true }
+            }
+            if (error.isNotEmpty()) Text(error, color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+            if (original != null) {
+                // ④ 숨기기 · 삭제를 아래 버튼으로
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(c.card).clickable(role = Role.Button) {
+                        vm.saveAsset(original, preview.copy(hidden = !hidden)) { e -> if (e == null) onClose() else error = e }
+                    }.semantics { contentDescription = if (hidden) "숨김 해제" else "숨기기" }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Eye, c.sub, 18.dp)
+                        Text(if (hidden) "숨김 해제" else "숨기기", color = c.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 5.dp))
                     }
-                    Box(Modifier.width(46.dp).height(28.dp).clip(RoundedCornerShape(14.dp)).background(if (hidden) c.pri else c.line), contentAlignment = if (hidden) Alignment.CenterEnd else Alignment.CenterStart) {
-                        Box(Modifier.padding(3.dp).width(22.dp).height(22.dp).clip(RoundedCornerShape(11.dp)).background(Color.White))
+                    Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(c.card).clickable(role = Role.Button) { deleting = true }
+                        .semantics { contentDescription = "자산 삭제" }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Trash, c.pri, 18.dp)
+                        Text("삭제", color = c.pri, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 5.dp))
                     }
                 }
             }
-            if (error.isNotEmpty()) Text(error, color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
-            Box(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 24.dp).height(52.dp).clip(RoundedCornerShape(16.dp)).background(c.pri)
+            Box(Modifier.fillMaxWidth().padding(top = if (original != null) 8.dp else 16.dp, bottom = 24.dp).height(52.dp).clip(RoundedCornerShape(16.dp)).background(c.pri)
                 .clickable(role = Role.Button) { save() }, contentAlignment = Alignment.Center) {
                 Text("저장하기", color = c.onPri, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
             }
@@ -204,30 +224,47 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
         }
     }
 
-    val count = deleting
-    if (count != null && original != null) {
-        if (count == 0) AlertDialog(onDismissRequest = { deleting = null }, title = { Text("${original.display} 삭제") }, text = { Text("이 자산을 쓴 내역이 없어요. 삭제할까요?") },
-            confirmButton = { TextButton({ vm.deleteAsset(original, null); deleting = null; onClose() }) { Text("삭제", color = c.pri) } },
-            dismissButton = { TextButton({ deleting = null }) { Text("취소") } })
-        else AlertDialog(onDismissRequest = { deleting = null }, title = { Text("${original.display} 삭제") },
-            text = { Text("이 자산을 쓴 내역이 ${num(count.toLong())}건 있어요.\n\n내역을 지키려면 숨기기를 권해요. 지우려면 내역을 다른 자산으로 옮긴 뒤 삭제해요.") },
-            confirmButton = { TextButton({ deleting = null; vm.saveAsset(original, original.copy(hidden = true)) { onClose() } }) { Text("숨기기", color = c.pri) } },
-            dismissButton = {
-                Row {
-                    TextButton({ deleting = null; moving = true }) { Text("옮기고 삭제") }
-                    TextButton({ deleting = null }) { Text("취소") }
-                }
-            })
+    if (deleting && original != null) AssetDeleteFlow(vm, original, onCancel = { deleting = false }, onDone = { deleting = false; onClose() })
+    if (history && original != null) AssetHistorySheet(vm, original) { history = false }
+}
+
+private val BANK_PRESETS = listOf("농협", "국민", "신한", "우리", "하나", "기업", "카카오뱅크", "토스뱅크", "케이뱅크", "SC제일", "우체국", "새마을", "수협", "부산", "대구")
+private val CARD_PRESETS = listOf("국민", "신한", "삼성", "현대", "롯데", "우리", "하나", "BC", "농협", "카카오뱅크", "토스")
+
+@Composable
+private fun KindTiles(kind: String, onPick: (String) -> Unit) {
+    val c = LocalAppColors.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        listOf(Triple(AssetKind.CASH, "현금", "지갑·용돈"), Triple(AssetKind.BANK, "은행", "통장·계좌"), Triple(AssetKind.CARD, "카드", "신용·체크")).forEach { (k, name, sub) ->
+            val on = k == kind
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(if (on) c.priSoft else c.card)
+                    .border(2.dp, if (on) c.pri else Color.Transparent, RoundedCornerShape(18.dp))
+                    .clickable(role = Role.RadioButton) { onPick(k) }.padding(vertical = 16.dp)
+                    .semantics { contentDescription = "$name, $sub" + if (on) ", 선택됨" else "" },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(if (k == AssetKind.BANK) Icons.Book else Icons.Wallet, if (on) c.priInk else c.sub, 26.dp)
+                Text(name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp))
+                Text(sub, color = c.sub, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
     }
-    if (moving && original != null) ModalBottomSheet(onDismissRequest = { moving = false }, containerColor = c.card) {
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
-            Text("내역을 옮길 자산", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-            data.assets.filter { it.id != original.id && !it.archived }.forEach { a ->
-                Row(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).clickable { moving = false; vm.deleteAsset(original, a.name); onClose() }
-                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (a.kind == AssetKind.CARD) MiniCard(a) else BankPill(a, 26.dp)
-                    Text(a.display, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
-                }
+}
+
+/** 은행·카드사 빠른 선택. 목록에 없으면 아래 칸에 직접 입력 */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun PresetChips(items: List<String>, current: String, onPick: (String) -> Unit) {
+    val c = LocalAppColors.current
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val list = if (current.isNotBlank() && current !in items) listOf(current) + items else items
+        list.forEach { name ->
+            val on = name == current
+            Box(Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) c.pri else c.card)
+                .clickable(role = Role.RadioButton) { onPick(if (on) "" else name) }.padding(horizontal = 14.dp)
+                .semantics { contentDescription = name + if (on) ", 선택됨" else "" }, contentAlignment = Alignment.Center) {
+                Text(name, color = if (on) c.onPri else c.ink, fontSize = 13.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.SemiBold)
             }
         }
     }

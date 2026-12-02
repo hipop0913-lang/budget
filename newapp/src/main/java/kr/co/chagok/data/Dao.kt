@@ -70,6 +70,9 @@ interface LedgerDao {
     @Query("SELECT COUNT(*) FROM entries WHERE account = :name OR toAccount = :name")
     suspend fun entriesUsingAsset(name: String): Int
 
+    @Query("DELETE FROM entries WHERE account = :name OR toAccount = :name")
+    suspend fun deleteEntriesOfAsset(name: String): Int
+
     @Query("UPDATE entries SET account = :to WHERE account = :from")
     suspend fun moveAccount(from: String, to: String)
 

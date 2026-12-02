@@ -198,6 +198,23 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         dao.saveCategories(items.mapIndexed { i, c -> c.copy(position = i + 1) })
     }
 
+    /** 내역까지 함께 삭제 (되돌릴 수 없음). 이 자산이 출금·입금인 이체도 지운다 */
+    fun deleteAssetWithEntries(asset: AssetEntity) = viewModelScope.launch {
+        dao.deleteEntriesOfAsset(asset.name)
+        dao.movePayAccount(asset.name, "")
+        dao.deleteAsset(asset)
+        CardVault(getApplication()).remove(asset.id)
+    }
+
+    fun setAssetHidden(asset: AssetEntity, hidden: Boolean) = viewModelScope.launch { dao.saveAsset(asset.copy(hidden = hidden)) }
+
+    /** 이 자산을 쓴 내역 (최근 순) */
+    fun entriesOf(d: LedgerData, name: String): List<EntryEntity> = d.entries.filter { it.account == name || it.toAccount == name }
+
+    /** 이번 기간에 이 자산으로 쓴 지출 */
+    fun monthUsage(d: LedgerData, name: String): Long =
+        inPeriod(d.entries, periods.period(LocalDate.now())).filter { it.kind == Kind.EXPENSE && it.account == name }.sumOf { it.amount }
+
     fun reorderAssets(items: List<AssetEntity>) = viewModelScope.launch {
         dao.saveAssets(items.mapIndexed { i, a -> a.copy(position = i + 1) })
     }

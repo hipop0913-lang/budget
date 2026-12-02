@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -118,11 +119,12 @@ fun CardBack(a: AssetEntity, modifier: Modifier = Modifier, panel: @Composable B
 
 /** 누르면 뒤집히는 카드 */
 @Composable
-fun FlipCard(a: AssetEntity, flipped: Boolean, onFlip: () -> Unit, modifier: Modifier = Modifier, back: @Composable BoxScope.() -> Unit) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun FlipCard(a: AssetEntity, flipped: Boolean, onFlip: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, back: @Composable BoxScope.() -> Unit) {
     val angle by animateFloatAsState(if (flipped) 180f else 0f, tween(450), label = "flip")
     Box(
         modifier.shadow(10.dp, RoundedCornerShape(18.dp)).graphicsLayer { rotationY = angle; cameraDistance = 14f * density }
-            .clickable(role = Role.Button, onClick = onFlip)
+            .combinedClickable(role = Role.Button, onClick = onFlip, onLongClick = onLongClick, onLongClickLabel = if (onLongClick != null) "자세히" else null)
             .semantics { contentDescription = if (flipped) "${a.name} 뒷면, 눌러서 앞면 보기" else "${a.name} 카드, 눌러서 뒷면 보기" },
     ) {
         if (angle <= 90f) CardFront(a, Modifier.fillMaxWidth())

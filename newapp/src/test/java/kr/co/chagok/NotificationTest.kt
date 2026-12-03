@@ -66,6 +66,7 @@ class NotificationTest {
         val app = RuntimeEnvironment.getApplication() as ChagokApp
         val dao = app.db.dao()
         val prefs = app.getSharedPreferences("collect", Context.MODE_PRIVATE)
+        app.db.openHelper.writableDatabase.execSQL("DELETE FROM inbox") // 다른 테스트가 남긴 자료 지우기
         val body = "12,800원 승인 스타벅스"
         // 꺼져 있으면 안 모음
         assertFalse(Collector.receive(app, dao, "com.kb.card", "KB국민카드", "KB국민카드", body, at, false))

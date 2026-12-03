@@ -349,6 +349,49 @@ class ScreenshotTest {
         shot("$prefix-entry-fav")
     }
 
+    /** 예산 (B-1) · 검색 (S-1) · 앱 잠금 설정 */
+    private fun extrasFlow(prefix: String) {
+        seed()
+        runBlocking {
+            val app = RuntimeEnvironment.getApplication() as ChagokApp
+            val dao = app.db.dao()
+            dao.clearBudgets()
+            dao.saveBudgets(listOf("" to 2_000_000L, "식비" to 400_000L, "고정지출" to 300_000L, "교통/차량" to 100_000L, "문화/여가" to 50_000L)
+                .map { (c, a) -> kr.co.chagok.data.BudgetEntity("2026-11", c, a) })
+            app.settings.recentSearches = listOf("스타벅스", "관리비", "택시")
+        }
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
+        rule.runOnIdle { vm.openMonth(java.time.YearMonth.of(2026, 11)) }
+        settle()
+        rule.onNodeWithContentDescription("예산", substring = true).performClick() // 요약 카드의 예산 줄
+        settle()
+        shot("$prefix-budget")
+        rule.onNodeWithContentDescription("식비 예산", substring = true).performClick()
+        settle()
+        shotDialog("$prefix-budget-edit")
+        rule.onNodeWithText("취소").performClick()
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        settle()
+        rule.onNodeWithContentDescription("내역 찾기").performClick()
+        settle()
+        shot("$prefix-search-start")
+        rule.onNodeWithContentDescription("찾을 말").performTextInput("장보기")
+        settle()
+        shot("$prefix-search")
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        settle()
+        rule.onNodeWithContentDescription("더보기").performClick()
+        settle()
+        rule.onNodeWithText("앱 잠금").performClick()
+        settle()
+        shot("$prefix-lock-settings")
+    }
+
+    @Test fun extras() = extrasFlow("light")
+    @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun extrasDark() = extrasFlow("dark")
+
     @Test fun recur() = recurFlow("light")
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun recurDark() = recurFlow("dark")
 

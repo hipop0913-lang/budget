@@ -83,6 +83,12 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, LedgerData())
 
     private val today = LocalDate.now()
+
+    /** 검색 조건 (내역 고치고 돌아와도 남게) */
+    val search = MutableStateFlow(kr.co.chagok.ui.search.SearchQuery())
+
+    /** 앱 잠금 중인지. 앱을 처음 켤 때 잠금이 켜져 있으면 잠긴 채로 시작 */
+    val locked = MutableStateFlow(settings.lockOn && kr.co.chagok.ui.lock.AppLock.deviceSecure(app))
     val view = MutableStateFlow(ViewState(month = periods.period(today), selected = today))
 
     fun refreshPeriods() {
@@ -123,6 +129,21 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun wholeBudget(budgets: List<BudgetEntity>, month: YearMonth): Long =
         budgets.firstOrNull { it.month == month.toString() && it.category.isEmpty() }?.amount ?: 0
+
+    // ---------- 예산 ----------
+    fun saveBudget(month: YearMonth, category: String, amount: Long) = viewModelScope.launch {
+        if (amount > 0) dao.saveBudgets(listOf(BudgetEntity(month.toString(), category, amount))) else dao.deleteBudget(month.toString(), category)
+    }
+
+    fun deleteBudget(month: YearMonth, category: String) = viewModelScope.launch { dao.deleteBudget(month.toString(), category) }
+
+    /** 지난달 예산을 이 달로 (이 달 예산은 지난달 것으로 바뀜) */
+    fun copyBudgets(from: YearMonth, to: YearMonth) = viewModelScope.launch {
+        val src = dao.allBudgets().filter { it.month == from.toString() }
+        if (src.isEmpty()) return@launch
+        dao.deleteBudgetsOfMonth(to.toString())
+        dao.saveBudgets(src.map { it.copy(month = to.toString()) })
+    }
 
     fun balances(d: LedgerData): List<AssetBalance> {
         val map = HashMap<String, Long>()

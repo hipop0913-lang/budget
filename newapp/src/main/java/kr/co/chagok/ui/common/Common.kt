@@ -124,6 +124,17 @@ object Icons {
     }
     val Handle = line("handle") { moveTo(5f, 8f); horizontalLineTo(19f); moveTo(5f, 12f); horizontalLineTo(19f); moveTo(5f, 16f); horizontalLineTo(19f) }
     val Pen = line("pen") { moveTo(4f, 20f); horizontalLineTo(8f); lineTo(19f, 9f); lineTo(15f, 5f); lineTo(4f, 16f); close(); moveTo(13.5f, 6.5f); lineTo(17.5f, 10.5f) }
+    val Lock = line("lock") {
+        moveTo(6f, 11f); horizontalLineTo(18f); arcTo(1.5f, 1.5f, 0f, false, true, 19.5f, 12.5f); verticalLineTo(19f); arcTo(1.5f, 1.5f, 0f, false, true, 18f, 20.5f)
+        horizontalLineTo(6f); arcTo(1.5f, 1.5f, 0f, false, true, 4.5f, 19f); verticalLineTo(12.5f); arcTo(1.5f, 1.5f, 0f, false, true, 6f, 11f); close()
+        moveTo(8f, 11f); verticalLineTo(8f); arcTo(4f, 4f, 0f, false, true, 16f, 8f); verticalLineTo(11f)
+    }
+    val Finger = line("finger") {
+        moveTo(7.5f, 18.5f); curveTo(8.6f, 16.6f, 9f, 14.6f, 9f, 12.5f); arcTo(3f, 3f, 0f, false, true, 15f, 12.5f); curveTo(15f, 14.2f, 14.8f, 15.8f, 14.3f, 17.4f)
+        moveTo(12f, 12.5f); curveTo(12f, 15.4f, 11.3f, 18f, 10f, 20.5f)
+        moveTo(5.2f, 15.5f); curveTo(5.8f, 14.6f, 6f, 13.6f, 6f, 12.5f); arcTo(6f, 6f, 0f, false, true, 18f, 12.5f); curveTo(18f, 14.4f, 17.8f, 16.2f, 17.3f, 18f)
+        moveTo(6.2f, 7.2f); arcTo(8.5f, 8.5f, 0f, false, true, 17.8f, 7.2f)
+    }
     val Eye = line("eye") {
         moveTo(2f, 12f); curveTo(4f, 8f, 7.5f, 5f, 12f, 5f); curveTo(16.5f, 5f, 20f, 8f, 22f, 12f); curveTo(20f, 16f, 16.5f, 19f, 12f, 19f); curveTo(7.5f, 19f, 4f, 16f, 2f, 12f); close()
         moveTo(15f, 12f); arcTo(3f, 3f, 0f, true, true, 9f, 12f); arcTo(3f, 3f, 0f, true, true, 15f, 12f)

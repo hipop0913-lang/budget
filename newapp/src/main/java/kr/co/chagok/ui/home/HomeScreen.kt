@@ -68,7 +68,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 @Composable
-fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit = {}, onEdit: (EntryEntity) -> Unit) {
+fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit = {}, onSearch: () -> Unit = {}, onBudget: () -> Unit = {}, onEdit: (EntryEntity) -> Unit) {
     val c = LocalAppColors.current
     val data by vm.data.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
@@ -92,9 +92,9 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
     ) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 96.dp)) {
             if (selecting) item { SelectHeader(selection.size, { vm.clearSelection() }) { vm.selectAll(periodEntries.map { it.id }) } }
-            else item { Header(label = if (yearly) "${month.year}년" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now())) }
+            else item { Header(label = if (yearly) "${month.year}년" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now()), onSearch = onSearch) }
             item { Segmented(listOf("목록", "달력", "월별", "결산"), view.tab, vm::setTab, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) }
-            item { SummaryCard(sum, budget, if (yearly) "올해 잔액" else "잔액") }
+            item { SummaryCard(sum, budget, if (yearly) "올해 잔액" else "잔액", onBudget) }
             // 확인할 알림이 있을 때만 배너
             if (pending.isNotEmpty() && !selecting) item { InboxBanner(pending, onInbox) }
             when (view.tab) {
@@ -161,7 +161,7 @@ private fun SelectHeader(count: Int, onClose: () -> Unit, onAll: () -> Unit) {
 }
 
 @Composable
-private fun Header(label: String, unit: String, vm: LedgerViewModel, showToday: Boolean) {
+private fun Header(label: String, unit: String, vm: LedgerViewModel, showToday: Boolean, onSearch: () -> Unit) {
     val c = LocalAppColors.current
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.height(44.dp).card(c, 22.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -176,11 +176,13 @@ private fun Header(label: String, unit: String, vm: LedgerViewModel, showToday: 
             Box(Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(c.card).clickable(role = Role.Button) { vm.goToday() }.padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center) { Text("오늘", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
         }
+        Spacer(Modifier.width(8.dp))
+        IconButton(Icons.Search, "내역 찾기", onSearch, bg = c.card, size = 40.dp)
     }
 }
 
 @Composable
-private fun SummaryCard(sum: Summary, budget: Long, balanceLabel: String) {
+private fun SummaryCard(sum: Summary, budget: Long, balanceLabel: String, onBudget: () -> Unit) {
     val c = LocalAppColors.current
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c).padding(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -195,13 +197,16 @@ private fun SummaryCard(sum: Summary, budget: Long, balanceLabel: String) {
         if (budget > 0) {
             val pct = (sum.expense * 100 / budget).toInt()
             val left = budget - sum.expense
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp, start = 2.dp, end = 2.dp)) {
-                Text("예산 $pct%", color = c.sub, fontSize = 12.sp)
-                Spacer(Modifier.weight(1f))
-                Text(if (left >= 0) "${won(left)} 남음" else "${won(-left)} 초과", color = if (left >= 0) c.sub else c.pri, fontSize = 12.sp)
-            }
-            Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.line)) {
-                Box(Modifier.fillMaxWidth(pct.coerceIn(0, 100) / 100f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.pri))
+            Column(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onBudget).padding(top = 6.dp, bottom = 4.dp)
+                .semantics { contentDescription = "예산 $pct%, " + (if (left >= 0) "${won(left)} 남음" else "${won(-left)} 초과") + ", 눌러서 예산 보기" }) {
+                Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp)) {
+                    Text("예산 $pct%", color = c.sub, fontSize = 12.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text(if (left >= 0) "${won(left)} 남음" else "${won(-left)} 초과", color = if (left >= 0) c.sub else c.pri, fontSize = 12.sp)
+                }
+                Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.line)) {
+                    Box(Modifier.fillMaxWidth(pct.coerceIn(0, 100) / 100f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.pri))
+                }
             }
         }
     }
@@ -323,7 +328,7 @@ private fun MonthCalendar(vm: LedgerViewModel, month: YearMonth, selected: Local
 }
 
 /** 합계: +면 파란색, -면 코랄 */
-private fun netColor(c: kr.co.chagok.ui.theme.AppColors, v: Long, zero: Color = c.ink): Color = when { v > 0 -> c.inc; v < 0 -> c.pri; else -> zero }
+internal fun netColor(c: kr.co.chagok.ui.theme.AppColors, v: Long, zero: Color = c.ink): Color = when { v > 0 -> c.inc; v < 0 -> c.pri; else -> zero }
 
 private fun short(v: Long): String = when {
     v >= 100_000_000 -> String.format(Locale.US, "%.1f억", v / 100_000_000.0).replace(".0억", "억")

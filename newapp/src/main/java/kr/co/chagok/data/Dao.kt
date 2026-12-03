@@ -183,6 +183,12 @@ interface LedgerDao {
     @Upsert
     suspend fun saveBudgets(items: List<BudgetEntity>)
 
+    @Query("DELETE FROM budgets WHERE month = :month AND category = :category")
+    suspend fun deleteBudget(month: String, category: String)
+
+    @Query("DELETE FROM budgets WHERE month = :month")
+    suspend fun deleteBudgetsOfMonth(month: String)
+
     @Query("SELECT * FROM notes")
     suspend fun allNotes(): List<NoteEntity>
 

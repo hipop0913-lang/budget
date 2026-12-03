@@ -59,10 +59,34 @@ import kr.co.chagok.ui.home.UndoBar
 import kr.co.chagok.ui.more.MoreScreen
 import kr.co.chagok.ui.theme.ChagokTheme
 import kr.co.chagok.ui.theme.LocalAppColors
+import kr.co.chagok.ui.lock.AppLock
+import kr.co.chagok.ui.lock.LockScreen
 
 /** FragmentActivity: CVC 본인 확인(BiometricPrompt)에 필요 */
 class MainActivity : FragmentActivity() {
     private val vm: LedgerViewModel by viewModels()
+
+    private var stoppedAt = 0L
+
+    override fun onStop() {
+        super.onStop()
+        if (isChangingConfigurations || AppLock.ignore()) return
+        stoppedAt = android.os.SystemClock.elapsedRealtime()
+        // "바로"는 나가는 순간 잠가서 최근 앱 미리보기에도 잠금 화면이 보이게
+        if (vm.settings.lockOn && vm.settings.lockDelay == 0 && AppLock.deviceSecure(this)) vm.locked.value = true
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (AppLock.ignore(now)) { if (!AppLock.authenticating) AppLock.skipNextAt = 0; stoppedAt = 0; return }
+        if (stoppedAt > 0 && AppLock.lockOnReturn(vm.settings.lockOn && AppLock.deviceSecure(this), vm.settings.lockDelay, now - stoppedAt)) vm.locked.value = true
+        stoppedAt = 0
+    }
+
+    fun applyHideRecent(on: Boolean) {
+        if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
 
     override fun onResume() {
         super.onResume()
@@ -75,13 +99,21 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        applyHideRecent(vm.settings.hideRecent)
         setContent {
             var theme by remember { mutableStateOf(vm.settings.theme) }
             var intro by rememberSaveable { mutableStateOf(true) }
             ChagokTheme(theme) {
+                val locked by vm.locked.collectAsStateWithLifecycle()
                 Box(Modifier.fillMaxSize()) {
-                    AppRoot(vm) { theme = it }
+                    AppRoot(vm, onHideRecent = ::applyHideRecent) { theme = it }
+                    // 잠긴 동안 내용이 비치지 않게 코랄로 덮고, 그 위에 잠금 창 (열려 있던 창들보다 위)
+                    if (locked) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFF25B50)))
                     if (intro) Intro(full = !vm.settings.introSeen) { vm.settings.introSeen = true; intro = false }
+                }
+                if (locked && !intro) androidx.compose.ui.window.Dialog(onDismissRequest = { moveTaskToBack(true) },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
+                    LockScreen(onUnlock = { vm.locked.value = false }, onLeave = { moveTaskToBack(true) })
                 }
             }
         }
@@ -90,7 +122,7 @@ class MainActivity : FragmentActivity() {
 
 /** 화면 전환: 하단 탭 + 입력 화면 */
 @Composable
-fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
+fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeChange: (String) -> Unit) {
     val c = LocalAppColors.current
     val started by vm.started.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
@@ -109,6 +141,9 @@ fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
     var installmentId by rememberSaveable { mutableStateOf(0L) }
     var confirmRun by remember { mutableStateOf<Pair<kr.co.chagok.data.ScheduleEntity, java.time.LocalDate>?>(null) }
     var assetView by remember { mutableStateOf(vm.settings.assetView) }
+    var budgetOpen by rememberSaveable { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var lockOpen by rememberSaveable { mutableStateOf(false) }
     if (!started) { Welcome(vm); return }
     if (assetCreating || assetEditing != null) {
         AssetEditor(vm, assetEditing) { assetCreating = false; assetEditing = null }
@@ -134,6 +169,9 @@ fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
     }
     if (collectOpen) { CollectSettings(vm, onBack = { collectOpen = false }, onHistory = { collectOpen = false; inboxOpen = true }); return }
     if (inboxOpen) { InboxScreen(vm, onBack = { inboxOpen = false }, onSettings = { collectOpen = true }, onEdit = { item, e -> inboxDraft = item to e }); return }
+    if (budgetOpen) { kr.co.chagok.ui.budget.BudgetScreen(vm) { budgetOpen = false }; return }
+    if (lockOpen) { kr.co.chagok.ui.lock.LockSettings(vm, onBack = { lockOpen = false }, onHideRecent = onHideRecent); return }
+    if (searchOpen && !creating && editing == null) { kr.co.chagok.ui.search.SearchScreen(vm, onBack = { searchOpen = false }) { editing = it }; return }
     if (creating || editing != null) {
         EntryEditor(vm, editing, if (view.tab == 1) view.selected else java.time.LocalDate.now()) { creating = false; editing = null }
         return
@@ -162,10 +200,10 @@ fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
                 scaleX = s; scaleY = s; alpha = 1f - 0.35f * off
             }) {
                 when (page) {
-                    0 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }) { editing = it }
+                    0 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true }, onBudget = { budgetOpen = true }) { editing = it }
                     1 -> StatsScreen(vm, bottom) { editing = it }
                     2 -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
-                    else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onRecur = { recurOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
+                    else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onRecur = { recurOpen = true }, onBudget = { budgetOpen = true }, onLock = { lockOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
                 }
             }
         }

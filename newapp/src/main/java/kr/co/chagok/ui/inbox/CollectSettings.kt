@@ -116,7 +116,7 @@ fun CollectSettings(vm: LedgerViewModel, onBack: () -> Unit, onHistory: () -> Un
             }
             item {
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(vertical = 6.dp)) {
-                    Row(Modifier.fillMaxWidth().clickable(enabled = !access) { runCatching { context.startActivity(Collector.accessIntent()) } }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    Row(Modifier.fillMaxWidth().clickable(enabled = !access) { kr.co.chagok.ui.lock.AppLock.skipNext(); runCatching { context.startActivity(Collector.accessIntent()) } }.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text("알림 접근 권한", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         if (access) Text("허용됨 ✓", color = Color(0xFF16A36A), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)

@@ -67,16 +67,17 @@ fun Context.findActivity(): FragmentActivity? {
 }
 
 /** 지문·얼굴 또는 화면 잠금으로 본인 확인 */
-fun authenticate(activity: FragmentActivity, title: String, onOk: () -> Unit, onFail: (String) -> Unit) {
+fun authenticate(activity: FragmentActivity, title: String, onOk: () -> Unit, onFail: (String) -> Unit,
+                 subtitle: String = "카드 정보는 본인 확인 후에만 다룰 수 있어요", onCancel: () -> Unit = {}) {
     val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {
         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onOk()
         override fun onAuthenticationError(code: Int, msg: CharSequence) {
-            if (code != BiometricPrompt.ERROR_USER_CANCELED && code != BiometricPrompt.ERROR_NEGATIVE_BUTTON && code != BiometricPrompt.ERROR_CANCELED) onFail(msg.toString())
+            if (code != BiometricPrompt.ERROR_USER_CANCELED && code != BiometricPrompt.ERROR_NEGATIVE_BUTTON && code != BiometricPrompt.ERROR_CANCELED) onFail(msg.toString()) else onCancel()
         }
     })
     val authenticators = if (Build.VERSION.SDK_INT >= 30) BIOMETRIC_STRONG or DEVICE_CREDENTIAL else BIOMETRIC_WEAK or DEVICE_CREDENTIAL
     prompt.authenticate(
-        BiometricPrompt.PromptInfo.Builder().setTitle(title).setSubtitle("카드 정보는 본인 확인 후에만 다룰 수 있어요")
+        BiometricPrompt.PromptInfo.Builder().setTitle(title).setSubtitle(subtitle)
             .setAllowedAuthenticators(authenticators).build(),
     )
 }
@@ -87,7 +88,8 @@ fun SecureWindow(on: Boolean) {
     val activity = LocalContext.current.findActivity() ?: return
     DisposableEffect(on) {
         if (on) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { if (on) activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+        // "최근 앱 화면 가리기"가 켜져 있으면 계속 가림
+        onDispose { if (on && !(activity.application as kr.co.chagok.ChagokApp).settings.hideRecent) activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 }
 

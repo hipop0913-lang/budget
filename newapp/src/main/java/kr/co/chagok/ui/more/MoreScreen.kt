@@ -90,13 +90,14 @@ fun rememberImport(vm: LedgerViewModel, onDone: () -> Unit = {}): () -> Unit {
         AlertDialog(onDismissRequest = { result = null }, title = { Text("백업 불러오기") }, text = { Text(msg) },
             confirmButton = { TextButton({ result = null }) { Text("확인") } })
     }
-    return { launcher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }
+    return { kr.co.chagok.ui.lock.AppLock.skipNext(); launcher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }
 }
 
 @Composable
 fun MoreScreen(
     vm: LedgerViewModel, bottom: PaddingValues, onThemeChange: (String) -> Unit,
     onAssetView: (String) -> Unit = {}, onCategories: () -> Unit = {}, onAssets: () -> Unit = {}, onCollect: () -> Unit = {}, onRecur: () -> Unit = {},
+    onBudget: () -> Unit = {}, onLock: () -> Unit = {},
 ) {
     val c = LocalAppColors.current
     val context = LocalContext.current
@@ -115,18 +116,24 @@ fun MoreScreen(
     }
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(bottom = bottom.calculateBottomPadding() + 96.dp)) {
         Text("더보기", color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 8.dp))
+        Section("돈 관리") {
+            Item("예산", "한 달 예산 · 분류별 예산 · 하루에 얼마") { onBudget() }
+        }
         Section("자동 기록") {
             Item("정기·할부", "정기지출 · 반복 내역 · 할부 · 즐겨찾기") { onRecur() }
         }
         Section("알림") {
             Item("은행·카드 알림 모으기", if (kr.co.chagok.collect.Collector.enabled(context)) "모으는 중 · 앱 ${kr.co.chagok.collect.Collector.apps(context).size}개" else "꺼짐 · 눌러서 설정") { onCollect() }
         }
+        Section("보안") {
+            Item("앱 잠금", if (vm.settings.lockOn) "켜짐 · " + (kr.co.chagok.ui.lock.AppLock.DELAYS.firstOrNull { it.first == vm.settings.lockDelay }?.second ?: "") + (if (vm.settings.lockDelay >= 0) " 다시 잠금" else "") else "꺼짐 · 휴대폰 지문 · 얼굴 · 화면 잠금으로 열기") { onLock() }
+        }
         Section("관리") {
             Item("분류 관리", "추가 · 이름 바꾸기 · 아이콘 · 순서 · 숨기기 · 삭제") { onCategories() }
             Item("자산 관리", "통장 · 카드 추가와 꾸미기") { onAssets() }
         }
         Section("백업") {
-            Item("백업 파일로 저장", "새 앱의 모든 자료를 파일 하나로 저장") { exporter.launch("chagok-backup-${LocalDate.now()}.json") }
+            Item("백업 파일로 저장", "새 앱의 모든 자료를 파일 하나로 저장") { kr.co.chagok.ui.lock.AppLock.skipNext(); exporter.launch("chagok-backup-${LocalDate.now()}.json") }
             Item("백업 불러오기", "기존 차곡 가계부 백업이나 새 앱 백업") { import() }
             if (vm.settings.importedAt.isNotEmpty()) Text("마지막 불러오기 ${vm.settings.importedAt.take(16).replace('T', ' ')}", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 18.dp, bottom = 10.dp))
         }

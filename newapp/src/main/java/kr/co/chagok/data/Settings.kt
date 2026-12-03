@@ -42,6 +42,26 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("intro_seen", false)
         set(v) = prefs.edit().putBoolean("intro_seen", v).apply()
 
+    /** 앱 잠금 (휴대폰 지문 · 얼굴 · 화면 잠금으로 열기) */
+    var lockOn: Boolean
+        get() = prefs.getBoolean("lock_on", false)
+        set(v) = prefs.edit().putBoolean("lock_on", v).apply()
+
+    /** 다른 앱 갔다 오면 다시 잠그는 시간(초). 0 바로, -1 앱을 끌 때만 */
+    var lockDelay: Int
+        get() = prefs.getInt("lock_delay", 60)
+        set(v) = prefs.edit().putInt("lock_delay", v).apply()
+
+    /** 최근 앱 목록 · 화면 캡처에서 가리기 */
+    var hideRecent: Boolean
+        get() = prefs.getBoolean("hide_recent", false)
+        set(v) = prefs.edit().putBoolean("hide_recent", v).apply()
+
+    /** 최근 찾은 말 (최근 것 먼저, 최대 8개) */
+    var recentSearches: List<String>
+        get() = (prefs.getString("recent_searches", "") ?: "").split('\n').filter { it.isNotBlank() }
+        set(v) = prefs.edit().putString("recent_searches", v.take(8).joinToString("\n")).apply()
+
     var started: Boolean
         get() = prefs.getBoolean("started", false)
         set(v) = prefs.edit().putBoolean("started", v).apply()

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -140,10 +141,8 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "이름" })
                 }
             }
-            if (kind == AssetKind.CARD) {
-                Spacer(Modifier.height(12.dp))
-                CardDesign(color, border, { color = it }, { border = it })
-            }
+            if (kind != AssetKind.CASH) Text(if (kind == AssetKind.CARD) "카드사 표시를 누르면 카드사 · 카드 색 · 테두리를 바꿔요" else "은행 표시를 누르면 은행 · 표시 색을 바꿔요",
+                color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().card(c)) {
                 if (kind == AssetKind.CARD) {
@@ -197,11 +196,12 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
         }
     }
 
+    // 은행 · 카드 모두 같은 방식: 표시를 누르면 이 창에서 은행/카드사 + 색 (+ 카드는 테두리)
     if (bankSheet) ModalBottomSheet(onDismissRequest = { bankSheet = false }, containerColor = c.card) {
-        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 24.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 680.dp).verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BankPill(preview.copy(bankName = bank.trim()), 34.dp)
-                Text(if (kind == AssetKind.CARD) "카드사 고르기" else "은행 · 색 고르기", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 10.dp))
+                if (kind == AssetKind.CARD) CardFront(preview.copy(bankName = bank.trim()), Modifier.width(60.dp), compact = true) else BankPill(preview.copy(bankName = bank.trim()), 34.dp)
+                Text(if (kind == AssetKind.CARD) "카드사 · 꾸미기" else "은행 · 색 고르기", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 12.dp))
             }
             Spacer(Modifier.height(14.dp))
             PresetChips(if (kind == AssetKind.CARD) CARD_PRESETS else BANK_PRESETS, bank) { bank = it }
@@ -217,6 +217,9 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
             if (kind == AssetKind.BANK) {
                 Text("표시 색", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 10.dp))
                 Swatches(color) { color = it }
+            } else if (kind == AssetKind.CARD) {
+                Spacer(Modifier.height(16.dp))
+                CardDesign(color, border, { color = it }, { border = it })
             }
             Box(Modifier.fillMaxWidth().padding(top = 18.dp).height(50.dp).clip(RoundedCornerShape(16.dp)).background(c.pri).clickable(role = Role.Button) { bankSheet = false },
                 contentAlignment = Alignment.Center) { Text("완료", color = c.onPri, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold) }
@@ -288,10 +291,10 @@ private fun PresetChips(items: List<String>, current: String, onPick: (String) -
 private fun CardDesign(color: Int, border: Int, onColor: (Int) -> Unit, onBorder: (Int) -> Unit) {
     val c = LocalAppColors.current
     val style = borderStyle(border); val bcol = borderColorIndex(border)
-    Column(Modifier.fillMaxWidth().card(c).padding(16.dp)) {
-        Text("카드 색", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+    Column(Modifier.fillMaxWidth()) {
+        Text("카드 색", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
         Swatches(color, onColor)
-        Text("테두리", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp, bottom = 10.dp))
+        Text("테두리", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("없음", "얇게", "보통", "굵게").forEachIndexed { i, label ->
                 val on = i == style
@@ -303,7 +306,7 @@ private fun CardDesign(color: Int, border: Int, onColor: (Int) -> Unit, onBorder
             }
         }
         if (style > 0) {
-            Text("테두리 색", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp, bottom = 10.dp))
+            Text("테두리 색", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 10.dp))
             BorderSwatches(bcol, color) { onBorder(encodeBorder(style, it)) }
         }
     }

@@ -149,6 +149,12 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("수정").performClick()
         settle()
         shot("$prefix-asset-edit")
+        // 카드도 은행처럼: 카드사 표시를 누르면 카드사 · 색 · 테두리 창
+        rule.onNodeWithContentDescription("카드사 국민, 눌러서 바꾸기").performClick()
+        settle()
+        shotOverlay("$prefix-card-sheet")
+        rule.onNodeWithText("완료").performScrollTo().performClick()
+        settle()
         // ④ 아래 숨기기·삭제 → ⑤ 삭제 확인
         rule.onNodeWithContentDescription("자산 삭제").performScrollTo().performClick()
         settle()

@@ -37,6 +37,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,6 +108,13 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
     var picker by remember { mutableStateOf("") } // "category" | "account" | "to" | "date"
     var error by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
+    // 고르는 창에서 바로 추가 · 수정 (입력 중인 내용은 그대로)
+    var manageCategories by remember { mutableStateOf(false) }
+    var assetNew by remember { mutableStateOf(false) }
+    var assetEdit by remember { mutableStateOf<AssetEntity?>(null) }
+    var assetTarget by remember { mutableStateOf("account") }
+    var knownAssets by remember { mutableStateOf<Set<String>?>(null) }
+    var renamed by remember { mutableStateOf<Pair<Long, String>?>(null) } // 고친 자산 번호 → 어느 칸(account/to)
     val recurData by vm.recur.collectAsStateWithLifecycle()
     val fresh = original == null && draft == null
     var months by rememberSaveable { mutableStateOf(1) } // 할부 개월 (1 = 일시불)
@@ -191,7 +199,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                     Divider()
                 }
                 Row1(if (kind == Kind.TRANSFER) "출금" else "자산", onClick = { focus.clearFocus(); active = Field.NONE; picker = "account" }) {
-                    Text(assetNames[account] ?: account.ifBlank { "미지정" }, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    AssetValue(data.assets.firstOrNull { it.name == account }, account.ifBlank { "미지정" })
                 }
                 Divider()
                 // 카드 지출이면 할부
@@ -218,7 +226,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                         IconButton(Icons.Swap, "출금 입금 바꾸기", { val t = account; account = toAccount; toAccount = t }, tint = c.sub, size = 36.dp)
                     }) {
                         if (toAccount.isEmpty()) Text("입금 자산 고르기", color = c.mut, fontSize = 15.sp)
-                        else Text(assetNames[toAccount] ?: toAccount, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        else AssetValue(data.assets.firstOrNull { it.name == toAccount }, toAccount)
                     }
                     Divider()
                     Row1("수수료", height = if (Calc.hasOp(fee)) 64.dp else 50.dp, onClick = { focus.clearFocus(); active = Field.FEE }) {
@@ -335,13 +343,41 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
     when (picker) {
         "date" -> DayPickerDialog(LocalDate.parse(date), vm.periods.weekStart, onDismiss = { picker = "" }) { d -> date = d.toString(); picker = "" }
         "category" -> ModalBottomSheet(onDismissRequest = { picker = "" }, containerColor = c.card) {
-            CategoryPicker(data.categories.filter { it.income == (kind == Kind.INCOME) && !it.archived }, kind) { category = it; picker = "" }
+            CategoryPicker(data.categories.filter { it.income == (kind == Kind.INCOME) && !it.archived }, kind, onManage = { picker = ""; manageCategories = true }) { category = it; picker = "" }
         }
         "account", "to" -> ModalBottomSheet(onDismissRequest = { picker = "" }, containerColor = c.card) {
-            AssetPicker(data.assets.filter { !it.archived && !it.hidden }, balances, data.groups.sortedBy { it.position }.map { it.name }, if (picker == "to") toAccount else account) {
+            AssetPicker(data.assets.filter { !it.archived && !it.hidden }, balances, data.groups.sortedBy { it.position }.map { it.name }, if (picker == "to") toAccount else account,
+                onAdd = { assetTarget = picker; knownAssets = data.assets.map { it.name }.toSet(); picker = ""; assetNew = true },
+                onEdit = { a -> assetTarget = picker; picker = ""; assetEdit = a }) {
                 if (picker == "to") toAccount = it else account = it; picker = ""
             }
         }
+    }
+    // 새로 추가한 자산은 바로 고름
+    LaunchedEffect(data.assets, assetNew) {
+        val known = knownAssets
+        if (!assetNew && known != null) {
+            data.assets.firstOrNull { it.name !in known }?.let { if (assetTarget == "to") toAccount = it.name else account = it.name }
+            knownAssets = null
+        }
+    }
+    // 고친 자산 이름을 따라감 (지웠으면 미지정)
+    LaunchedEffect(data.assets, renamed) {
+        val (id, field) = renamed ?: return@LaunchedEffect
+        val name = data.assets.firstOrNull { it.id == id && !it.archived }?.name ?: "미지정"
+        if (field == "to") toAccount = name else account = name
+        renamed = null
+    }
+    if (manageCategories) kr.co.chagok.ui.more.CategoryManager(vm) {
+        manageCategories = false
+        if (category.isNotBlank() && data.categories.none { it.name == category && it.income == (kind == Kind.INCOME) && !it.archived }) category = ""
+        picker = "category"
+    }
+    if (assetNew || assetEdit != null) kr.co.chagok.ui.assets.AssetEditor(vm, assetEdit) {
+        // 이름을 바꿨으면 고른 값도 따라감
+        val old = assetEdit
+        assetNew = false; assetEdit = null
+        if (old != null) renamed = when (old.name) { account -> old.id to "account"; toAccount -> old.id to "to"; else -> null }
     }
     if (askMonths) {
         var v by remember { mutableStateOf("") }
@@ -558,14 +594,42 @@ private fun NumberPad(title: String, accent: Color, onKey: (String) -> Unit, onD
     }
 }
 
+/** 입력 칸의 자산: 아이콘(카드 모양 · 은행 표시 · 현금) + 이름 */
+@Composable
+private fun AssetValue(a: AssetEntity?, fallback: String) {
+    val c = LocalAppColors.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (a != null) { if (a.kind == kr.co.chagok.data.AssetKind.CARD) kr.co.chagok.ui.assets.MiniCard(a) else kr.co.chagok.ui.assets.BankPill(a, 26.dp) }
+        Text(a?.name ?: fallback, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = if (a != null) 10.dp else 0.dp))
+    }
+}
+
+/** 고르는 창 위쪽 작은 버튼 */
+@Composable
+private fun SheetAction(label: String, strong: Boolean = false, onClick: () -> Unit) {
+    val c = LocalAppColors.current
+    Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (strong) c.priSoft else c.card2).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Text(label, color = if (strong) c.priInk else c.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CategoryPicker(list: List<CategoryEntity>, kind: Int, onPick: (String) -> Unit) {
+internal fun CategoryPicker(list: List<CategoryEntity>, kind: Int, onManage: (() -> Unit)? = null, onPick: (String) -> Unit) {
     val c = LocalAppColors.current
     var root by remember { mutableStateOf<CategoryEntity?>(null) }
     val roots = list.filter { it.isRoot }.sortedBy { it.position }
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
-        Text(root?.name ?: "분류", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(bottom = 12.dp, start = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(root?.name ?: "분류", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            if (onManage != null) {
+                SheetAction("편집", onClick = onManage)
+                Spacer(Modifier.width(6.dp))
+                SheetAction("＋ 추가", strong = true, onClick = onManage)
+            }
+        }
         val r = root
         if (r == null) {
             FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 4) {
@@ -604,23 +668,32 @@ private fun Chip(label: String, strong: Boolean, onClick: () -> Unit) {
 
 /** 자산 고르기 (시안 P-1): 앞에 아이콘(카드는 카드 모양, 은행은 은행 이름, 현금은 "현금"), 오른쪽에 지금 잔액 */
 @Composable
-internal fun AssetPicker(list: List<AssetEntity>, balances: Map<Long, Long>, groupOrder: List<String>, current: String, onPick: (String) -> Unit) {
+internal fun AssetPicker(
+    list: List<AssetEntity>, balances: Map<Long, Long>, groupOrder: List<String>, current: String,
+    onAdd: (() -> Unit)? = null, onEdit: ((AssetEntity) -> Unit)? = null, onPick: (String) -> Unit,
+) {
     val c = LocalAppColors.current
+    var editing by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
-        Text("자산", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(bottom = 8.dp, start = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (editing) "고칠 자산을 누르세요" else "자산", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            if (onEdit != null) { SheetAction(if (editing) "완료" else "편집") { editing = !editing }; Spacer(Modifier.width(6.dp)) }
+            if (onAdd != null && !editing) SheetAction("＋ 추가", strong = true, onClick = onAdd)
+        }
         list.groupBy { it.groupName }.toList().sortedBy { (g, _) -> groupOrder.indexOf(g).let { if (it < 0) 999 else it } }.forEach { (group, items) ->
             Text(group, color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp))
             items.sortedBy { it.position }.forEach { a ->
                 val on = a.name == current
                 val bal = balances[a.id] ?: 0L
                 Row(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c.priSoft else Color.Transparent)
-                    .clickable { onPick(a.name) }.padding(horizontal = 12.dp)
+                    .clickable { if (editing && onEdit != null) onEdit(a) else onPick(a.name) }.padding(horizontal = 12.dp)
                     .semantics { contentDescription = "${a.display} ${num(bal)}원" + if (on) ", 선택됨" else "" }, verticalAlignment = Alignment.CenterVertically) {
                     if (a.kind == kr.co.chagok.data.AssetKind.CARD) kr.co.chagok.ui.assets.MiniCard(a) else kr.co.chagok.ui.assets.BankPill(a)
                     Text(a.name, color = if (on) c.priInk else c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
                     Text(num(bal), color = if (bal < 0) c.pri else c.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    if (on) Text("✓", color = c.pri, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 6.dp))
+                    if (editing) Box(Modifier.padding(start = 8.dp)) { Icon(Icons.Pen, c.sub, 18.dp) }
+                    else if (on) Text("✓", color = c.pri, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 6.dp))
                 }
             }
         }

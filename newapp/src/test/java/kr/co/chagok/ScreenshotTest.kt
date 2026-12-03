@@ -115,7 +115,7 @@ class ScreenshotTest {
         // 이전 테스트 설정이 남아 있을 수 있어 목록형으로 맞춤
         rule.onNodeWithContentDescription("더보기").performClick()
         settle()
-        if (rule.onAllNodesWithText("목록형 (A-2)").fetchSemanticsNodes().isEmpty()) { run { rule.onNodeWithText("백업 파일로 저장").performTouchInput { swipeUp() }; settle(); rule.onNodeWithText("자산 화면").performClick() }; settle() }
+        if (rule.onAllNodesWithText("목록형 (A-2)").fetchSemanticsNodes().isEmpty()) { rule.onNodeWithText("자산 화면").performScrollTo().performClick(); settle() }
         rule.onNodeWithContentDescription("자산").performClick()
         settle()
         shot("$prefix-assets-list")
@@ -132,9 +132,9 @@ class ScreenshotTest {
         settle()
         rule.onNodeWithContentDescription("더보기").performClick()
         settle()
-        run { rule.onNodeWithText("백업 파일로 저장").performTouchInput { swipeUp() }; settle(); rule.onNodeWithText("자산 화면").performClick() }
+        rule.onNodeWithText("자산 화면").performScrollTo().performClick()
         settle()
-        if (rule.onAllNodesWithText("카드 넘기기 (A-1)").fetchSemanticsNodes().isEmpty()) { run { rule.onNodeWithText("백업 파일로 저장").performTouchInput { swipeUp() }; settle(); rule.onNodeWithText("자산 화면").performClick() }; settle() }
+        if (rule.onAllNodesWithText("카드 넘기기 (A-1)").fetchSemanticsNodes().isEmpty()) { rule.onNodeWithText("자산 화면").performScrollTo().performClick(); settle() }
         shot("$prefix-more")
         rule.onNodeWithContentDescription("자산").performClick()
         settle()

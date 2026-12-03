@@ -51,6 +51,14 @@ class ScreenshotTest {
         dao.moveAccount("신용카드", "생활 신용카드"); dao.moveAccount("은행", "생활비통장"); dao.moveToAccount("은행", "생활비통장")
     }
 
+    /** 더보기 항목: 스크롤해서 보이게 한 뒤 누르기 (항목이 늘어도 되게) */
+    private fun tapMore(text: String) {
+        rule.onNodeWithText(text).performScrollTo()
+        settle()
+        rule.onNodeWithText(text).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle()
+    }
+
     private fun settle() {
         rule.waitForIdle()
         org.robolectric.shadows.ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -115,7 +123,7 @@ class ScreenshotTest {
         // 이전 테스트 설정이 남아 있을 수 있어 목록형으로 맞춤
         rule.onNodeWithContentDescription("더보기").performClick()
         settle()
-        if (rule.onAllNodesWithText("목록형 (A-2)").fetchSemanticsNodes().isEmpty()) { rule.onNodeWithText("자산 화면").performScrollTo().performClick(); settle() }
+        if (rule.onAllNodesWithText("목록형 (A-2)").fetchSemanticsNodes().isEmpty()) { tapMore("자산 화면"); settle() }
         rule.onNodeWithContentDescription("자산").performClick()
         settle()
         shot("$prefix-assets-list")
@@ -132,9 +140,9 @@ class ScreenshotTest {
         settle()
         rule.onNodeWithContentDescription("더보기").performClick()
         settle()
-        rule.onNodeWithText("자산 화면").performScrollTo().performClick()
+        tapMore("자산 화면")
         settle()
-        if (rule.onAllNodesWithText("카드 넘기기 (A-1)").fetchSemanticsNodes().isEmpty()) { rule.onNodeWithText("자산 화면").performScrollTo().performClick(); settle() }
+        if (rule.onAllNodesWithText("카드 넘기기 (A-1)").fetchSemanticsNodes().isEmpty()) { tapMore("자산 화면"); settle() }
         shot("$prefix-more")
         rule.onNodeWithContentDescription("자산").performClick()
         settle()

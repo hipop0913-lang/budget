@@ -15,7 +15,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * 카드번호 · CVC 보관함.
+ * 카드번호 · CVC · 유효기간 보관함.
  *
  * - 휴대폰 보안 칩(Android Keystore)의 AES-GCM 키로 암호화해 이 앱 안에만 저장한다. 키는 밖으로 꺼낼 수 없다.
  * - 키는 "지문·얼굴 또는 화면 잠금으로 인증한 뒤 10초 동안"만 쓸 수 있다. 그래서 저장·보기 둘 다 인증이 필요하다.
@@ -24,7 +24,7 @@ import javax.crypto.spec.GCMParameterSpec
  * - 화면 잠금을 바꾸거나 지우면 키가 무효가 되고, 저장한 값도 모두 지운다.
  */
 class CardVault(context: Context) {
-    enum class Secret(val prefix: String, val label: String) { NUMBER("num_", "카드번호"), CVC("cvc_", "CVC") }
+    enum class Secret(val prefix: String, val label: String) { NUMBER("num_", "카드번호"), CVC("cvc_", "CVC"), EXPIRY("exp_", "유효기간") }
 
     private val app = context.applicationContext
     // 0.2.0 에서 쓰던 파일 이름 그대로 (이미 넣은 CVC 유지)
@@ -38,21 +38,24 @@ class CardVault(context: Context) {
     fun has(assetId: Long, s: Secret): Boolean = prefs.contains(s.prefix + assetId)
     fun hasAny(assetId: Long): Boolean = Secret.entries.any { has(assetId, it) }
 
-    /** 이 카드의 카드번호·CVC 모두 지움 */
+    /** 이 카드의 카드번호·CVC·유효기간 모두 지움 */
     fun remove(assetId: Long) { prefs.edit().apply { Secret.entries.forEach { remove(it.prefix + assetId) } }.apply() }
 
     /** 백업을 불러오면 자산 번호가 바뀌므로 모두 지운다 */
     fun clearAll() { prefs.edit().clear().apply() }
 
     /** 인증 직후에 부른다. 빈 값은 건드리지 않는다 */
-    fun save(assetId: Long, number: String, cvc: String): Result<Unit> = guard {
+    fun save(assetId: Long, number: String, cvc: String, expiry: String = ""): Result<Unit> = guard {
         val n = cleanNumber(number)
         if (n.isNotEmpty()) require(validNumber(n)) { "카드번호를 다시 확인해주세요" }
         if (cvc.isNotEmpty()) require(cvc.length in 3..4 && cvc.all { it.isDigit() }) { "CVC는 숫자 3~4자리예요" }
+        val exp = cleanNumber(expiry)
+        if (exp.isNotEmpty()) require(validExpiry(exp)) { "유효기간은 월/년 4자리예요 (예: 08/29)" }
         val key = secretKey()
         val edit = prefs.edit()
         if (n.isNotEmpty()) edit.putString(Secret.NUMBER.prefix + assetId, encrypt(key, n))
         if (cvc.isNotEmpty()) edit.putString(Secret.CVC.prefix + assetId, encrypt(key, cvc))
+        if (exp.isNotEmpty()) edit.putString(Secret.EXPIRY.prefix + assetId, encrypt(key, exp))
         edit.apply()
     }
 
@@ -60,7 +63,7 @@ class CardVault(context: Context) {
     fun read(assetId: Long): Result<Map<Secret, String>> = guard {
         val key = secretKey()
         Secret.entries.mapNotNull { s -> prefs.getString(s.prefix + assetId, null)?.let { s to decrypt(key, it) } }.toMap()
-            .also { if (it.isEmpty()) throw LockedOut("저장한 카드번호·CVC가 없어요") }
+            .also { if (it.isEmpty()) throw LockedOut("저장한 카드 정보가 없어요") }
     }
 
     private fun encrypt(key: SecretKey, plain: String): String {
@@ -77,10 +80,10 @@ class CardVault(context: Context) {
     }
 
     private fun <T> guard(block: () -> T): Result<T> = try {
-        if (!deviceSecure()) throw LockedOut("휴대폰 화면 잠금(PIN·패턴·비밀번호)을 먼저 설정해야 카드번호·CVC를 저장할 수 있어요")
+        if (!deviceSecure()) throw LockedOut("휴대폰 화면 잠금(PIN·패턴·비밀번호)을 먼저 설정해야 카드 정보를 저장할 수 있어요")
         Result.success(block())
     } catch (e: KeyPermanentlyInvalidatedException) {
-        wipe(); Result.failure(LockedOut("화면 잠금이 바뀌어 저장했던 카드번호·CVC를 안전하게 지웠어요. 다시 입력해주세요"))
+        wipe(); Result.failure(LockedOut("화면 잠금이 바뀌어 저장했던 카드 정보를 안전하게 지웠어요. 다시 입력해주세요"))
     } catch (e: UserNotAuthenticatedException) {
         Result.failure(LockedOut("인증이 끝난 지 오래됐어요. 다시 시도해주세요 (지문이 안 되면 화면 잠금 비밀번호로)"))
     } catch (e: LockedOut) {
@@ -135,6 +138,19 @@ class CardVault(context: Context) {
                 sum += d
             }
             return sum % 10 == 0
+        }
+
+        /** 유효기간 MMYY: 월 01~12 */
+        fun validExpiry(e: String): Boolean = e.length == 4 && e.all { it.isDigit() } && e.substring(0, 2).toInt() in 1..12
+
+        /** "0829" → "08/29" */
+        fun formatExpiry(e: String): String = if (e.length >= 3) e.take(2) + "/" + e.drop(2) else e
+
+        /** 이번 달이 지났으면 만료 (카드는 그 달 말일까지 유효) */
+        fun expired(e: String, today: java.time.LocalDate = java.time.LocalDate.now()): Boolean {
+            if (!validExpiry(e)) return false
+            val ym = java.time.YearMonth.of(2000 + e.substring(2).toInt(), e.substring(0, 2).toInt())
+            return java.time.YearMonth.from(today).isAfter(ym)
         }
 
         /** 1234 5678 9012 3456 (15자리 아멕스는 4-6-5) */

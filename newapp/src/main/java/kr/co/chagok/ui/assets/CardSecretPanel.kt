@@ -76,7 +76,7 @@ fun authenticate(activity: FragmentActivity, title: String, onOk: () -> Unit, on
     })
     val authenticators = if (Build.VERSION.SDK_INT >= 30) BIOMETRIC_STRONG or DEVICE_CREDENTIAL else BIOMETRIC_WEAK or DEVICE_CREDENTIAL
     prompt.authenticate(
-        BiometricPrompt.PromptInfo.Builder().setTitle(title).setSubtitle("카드번호·CVC는 본인 확인 후에만 다룰 수 있어요")
+        BiometricPrompt.PromptInfo.Builder().setTitle(title).setSubtitle("카드 정보는 본인 확인 후에만 다룰 수 있어요")
             .setAllowedAuthenticators(authenticators).build(),
     )
 }
@@ -117,7 +117,19 @@ private object CardNumberSpacing : VisualTransformation {
     }
 }
 
-/** 카드 뒷면: 서명란 + CVC, 카드번호 */
+/** 유효기간 입력: 0829 → 08/29 */
+private object ExpirySlash : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val raw = text.text
+        val out = if (raw.length > 2) raw.take(2) + "/" + raw.drop(2) else raw
+        return TransformedText(AnnotatedString(out), object : OffsetMapping {
+            override fun originalToTransformed(offset: Int) = if (offset > 2 && raw.length > 2) offset + 1 else offset
+            override fun transformedToOriginal(offset: Int) = if (offset > 2 && raw.length > 2) offset - 1 else offset.coerceAtMost(raw.length)
+        })
+    }
+}
+
+/** 카드 뒷면: 서명란 + CVC, 카드번호 · 유효기간 */
 @Composable
 fun CardSecretPanel(a: AssetEntity, onLast4: (String) -> Unit = {}) {
     val c = LocalAppColors.current
@@ -126,6 +138,8 @@ fun CardSecretPanel(a: AssetEntity, onLast4: (String) -> Unit = {}) {
     val vault = remember { CardVault(context) }
     var hasNum by remember(a.id) { mutableStateOf(a.id != 0L && vault.has(a.id, Secret.NUMBER)) }
     var hasCvc by remember(a.id) { mutableStateOf(a.id != 0L && vault.has(a.id, Secret.CVC)) }
+    var hasExp by remember(a.id) { mutableStateOf(a.id != 0L && vault.has(a.id, Secret.EXPIRY)) }
+    var expIn by remember { mutableStateOf("") }
     var shown by remember(a.id) { mutableStateOf<Map<Secret, String>?>(null) }
     var left by remember { mutableIntStateOf(0) }
     var entering by remember { mutableStateOf(false) }
@@ -133,7 +147,9 @@ fun CardSecretPanel(a: AssetEntity, onLast4: (String) -> Unit = {}) {
     var cvcIn by remember { mutableStateOf("") }
     val activity = context.findActivity()
     fun toast(m: String) = Toast.makeText(context, m, Toast.LENGTH_LONG).show()
-    fun refresh() { hasNum = vault.has(a.id, Secret.NUMBER); hasCvc = vault.has(a.id, Secret.CVC) }
+    fun refresh() { hasNum = vault.has(a.id, Secret.NUMBER); hasCvc = vault.has(a.id, Secret.CVC); hasExp = vault.has(a.id, Secret.EXPIRY) }
+    fun openInput() { numIn = ""; cvcIn = ""; expIn = ""; entering = true }
+    fun closeInput() { entering = false; numIn = ""; cvcIn = ""; expIn = "" }
 
     SecureWindow(shown != null || entering)
     LaunchedEffect(shown) {
@@ -162,6 +178,8 @@ fun CardSecretPanel(a: AssetEntity, onLast4: (String) -> Unit = {}) {
             }
         }
         val num = revealed?.get(Secret.NUMBER)
+        val exp = revealed?.get(Secret.EXPIRY)
+        Row(Modifier.fillMaxWidth().padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             when {
                 num != null -> CardVault.format(num)
@@ -170,29 +188,41 @@ fun CardSecretPanel(a: AssetEntity, onLast4: (String) -> Unit = {}) {
             },
             color = if (num != null || hasNum) ink else ink.copy(alpha = 0.6f),
             fontSize = if (num != null) 17.sp else 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = if (num != null) 1.5.sp else 1.sp,
-            modifier = Modifier.padding(top = 9.dp).semantics { contentDescription = if (num != null) "카드번호 " + num.toList().joinToString(" ") else if (hasNum) "카드번호 가려짐" else "카드번호 미입력" },
+            modifier = Modifier.weight(1f).semantics { contentDescription = if (num != null) "카드번호 " + num.toList().joinToString(" ") else if (hasNum) "카드번호 가려짐" else "카드번호 미입력" },
+            maxLines = 1,
         )
+        // 유효기간 (월/년)
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp).semantics {
+            contentDescription = if (exp != null) "유효기간 ${exp.take(2)}월 ${exp.drop(2)}년" + (if (CardVault.expired(exp)) ", 만료됨" else "") else if (hasExp) "유효기간 가려짐" else "유효기간 미입력"
+        }) {
+            Text("VALID THRU", color = ink.copy(alpha = 0.6f), fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+            Text(if (exp != null) CardVault.formatExpiry(exp) else if (hasExp) "••/••" else "--/--",
+                color = if (exp != null && CardVault.expired(exp)) Color(0xFFFFD2CC) else if (exp != null || hasExp) ink else ink.copy(alpha = 0.6f),
+                fontSize = if (exp != null) 16.sp else 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+            if (exp != null && CardVault.expired(exp)) Text("만료됨", color = Color(0xFFFFD2CC), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             when {
-                a.id == 0L -> Text("저장한 뒤에 카드번호·CVC를 넣을 수 있어요", color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                a.id == 0L -> Text("저장한 뒤에 카드 정보를 넣을 수 있어요", color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 revealed != null -> {
                     Text("${left}초 뒤 가려요", color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Chip("가리기", ink) { shown = null }
                 }
-                hasNum || hasCvc -> {
+                hasNum || hasCvc || hasExp -> {
                     Text("본인 확인 후 보기", color = ink.copy(alpha = 0.85f), fontSize = 11.sp, modifier = Modifier.weight(1f))
                     Chip("보기", ink) {
                         if (activity == null) return@Chip
-                        authenticate(activity, "카드번호·CVC 보기", onOk = { vault.read(a.id).onSuccess { shown = it }.onFailure { e -> toast(e.message ?: ""); refresh() } }, onFail = ::toast)
+                        authenticate(activity, "카드 정보 보기", onOk = { vault.read(a.id).onSuccess { shown = it }.onFailure { e -> toast(e.message ?: ""); refresh() } }, onFail = ::toast)
                     }
-                    Chip("수정", ink) { numIn = ""; cvcIn = ""; entering = true }
+                    Chip("수정", ink) { openInput() }
                     Chip("지우기", ink) { vault.remove(a.id); refresh(); shown = null }
                 }
                 else -> {
                     Text("기기에만 암호화 저장 · 백업 안 됨", color = ink.copy(alpha = 0.85f), fontSize = 11.sp, modifier = Modifier.weight(1f))
-                    Chip("번호·CVC 넣기", ink) {
-                        if (!vault.deviceSecure()) toast("휴대폰 화면 잠금(PIN·패턴·비밀번호)을 먼저 설정해야 카드번호·CVC를 저장할 수 있어요")
-                        else { numIn = ""; cvcIn = ""; entering = true }
+                    Chip("카드 정보 넣기", ink) {
+                        if (!vault.deviceSecure()) toast("휴대폰 화면 잠금(PIN·패턴·비밀번호)을 먼저 설정해야 카드 정보를 저장할 수 있어요")
+                        else openInput()
                     }
                 }
             }
@@ -200,19 +230,24 @@ fun CardSecretPanel(a: AssetEntity, onLast4: (String) -> Unit = {}) {
     }
 
     if (entering) {
-        val editing = hasNum || hasCvc
+        val editing = hasNum || hasCvc || hasExp
         AlertDialog(
-            onDismissRequest = { entering = false; numIn = ""; cvcIn = "" },
-            title = { Text(if (editing) "카드번호·CVC 수정" else "카드번호·CVC 넣기") },
+            onDismissRequest = { closeInput() },
+            title = { Text(if (editing) "카드 정보 수정" else "카드 정보 넣기") },
             text = {
                 SecureDialog()
                 Column {
                     OutlinedTextField(numIn, { v -> numIn = CardVault.cleanNumber(v).take(19) }, singleLine = true,
                         label = { Text(if (hasNum) "카드번호 (비우면 그대로)" else "카드번호") },
                         visualTransformation = CardNumberSpacing, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    OutlinedTextField(cvcIn, { v -> cvcIn = v.filter { it.isDigit() }.take(4) }, singleLine = true,
-                        label = { Text(if (hasCvc) "CVC (비우면 그대로)" else "CVC 뒷면 3자리") }, modifier = Modifier.padding(top = 8.dp),
-                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(expIn, { v -> expIn = v.filter { it.isDigit() }.take(4) }, singleLine = true, modifier = Modifier.weight(1f),
+                            label = { Text(if (hasExp) "유효기간 (그대로)" else "유효기간 월/년") }, placeholder = { Text("08/29") },
+                            visualTransformation = ExpirySlash, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        OutlinedTextField(cvcIn, { v -> cvcIn = v.filter { it.isDigit() }.take(4) }, singleLine = true, modifier = Modifier.weight(1f),
+                            label = { Text(if (hasCvc) "CVC (그대로)" else "CVC 3자리") },
+                            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                    }
                     Text(
                         "· 휴대폰 보안 칩으로 암호화해 이 폰에만 저장해요\n· 볼 때마다 지문이나 화면 잠금으로 확인하고, 10초 뒤 자동으로 가려요\n· 화면 캡처가 막혀요\n· 백업 파일에는 들어가지 않아 폰을 바꾸면 다시 넣어야 해요\n· 가장 안전한 건 저장하지 않는 거예요",
                         color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp),
@@ -221,20 +256,21 @@ fun CardSecretPanel(a: AssetEntity, onLast4: (String) -> Unit = {}) {
             },
             confirmButton = {
                 TextButton({
-                    val n = numIn; val v = cvcIn
+                    val n = numIn; val v = cvcIn; val e = expIn
                     when {
-                        n.isEmpty() && v.isEmpty() -> { toast("카드번호나 CVC를 넣어주세요"); return@TextButton }
+                        n.isEmpty() && v.isEmpty() && e.isEmpty() -> { toast("카드번호·유효기간·CVC 중 하나는 넣어주세요"); return@TextButton }
                         n.isNotEmpty() && !CardVault.validNumber(n) -> { toast("카드번호를 다시 확인해주세요"); return@TextButton }
+                        e.isNotEmpty() && !CardVault.validExpiry(e) -> { toast("유효기간은 월/년 4자리예요 (예: 08/29)"); return@TextButton }
                         v.isNotEmpty() && v.length < 3 -> { toast("CVC는 숫자 3~4자리예요"); return@TextButton }
                     }
-                    entering = false; numIn = ""; cvcIn = ""
+                    closeInput()
                     if (activity == null) return@TextButton
-                    authenticate(activity, "카드번호·CVC 저장", onOk = {
-                        vault.save(a.id, n, v).onSuccess { refresh(); if (n.isNotEmpty()) onLast4(n.takeLast(4)) }.onFailure { e -> toast(e.message ?: "") }
+                    authenticate(activity, "카드 정보 저장", onOk = {
+                        vault.save(a.id, n, v, e).onSuccess { refresh(); if (n.isNotEmpty()) onLast4(n.takeLast(4)) }.onFailure { e -> toast(e.message ?: "") }
                     }, onFail = ::toast)
                 }) { Text("저장", color = c.pri) }
             },
-            dismissButton = { TextButton({ entering = false; numIn = ""; cvcIn = "" }) { Text("취소") } },
+            dismissButton = { TextButton({ closeInput() }) { Text("취소") } },
         )
     }
 }

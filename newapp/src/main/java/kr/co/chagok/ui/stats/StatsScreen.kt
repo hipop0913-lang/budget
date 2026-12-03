@@ -1,0 +1,274 @@
+package kr.co.chagok.ui.stats
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kr.co.chagok.data.EntryEntity
+import kr.co.chagok.data.Kind
+import kr.co.chagok.ui.LedgerViewModel
+import kr.co.chagok.ui.common.CategoryBadge
+import kr.co.chagok.ui.common.Icon
+import kr.co.chagok.ui.common.Icons
+import kr.co.chagok.ui.common.card
+import kr.co.chagok.ui.common.num
+import kr.co.chagok.ui.common.won
+import kr.co.chagok.ui.theme.LocalAppColors
+import java.time.LocalDate
+import java.time.YearMonth
+
+/*
+ * 분류 색: 늘 같은 순서 5가지 + 기타(회색). 색약에서도 이웃 색이 구분되는지 검사함
+ * (dataviz validate_palette: 라이트·다크 모두 통과). 색만으로 구분하지 않게 이름 · % 를 늘 같이 씀.
+ */
+private val SERIES_LIGHT = listOf(Color(0xFF257DE0), Color(0xFFF47230), Color(0xFF00B894), Color(0xFFF2A600), Color(0xFFEE7FAC))
+private val SERIES_DARK = listOf(Color(0xFF338CED), Color(0xFFE76624), Color(0xFF00A888), Color(0xFFD28E05), Color(0xFFE24D8B))
+
+/** 통계 탭 (시안 T-1 한 장 요약) */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onEdit: (EntryEntity) -> Unit) {
+    val c = LocalAppColors.current
+    val data by vm.data.collectAsStateWithLifecycle()
+    val view by vm.view.collectAsStateWithLifecycle()
+    val month = view.month
+    val now = remember(data.entries, month, vm.periods) { vm.inPeriod(data.entries, month) }
+    val before = remember(data.entries, month, vm.periods) { vm.inPeriod(data.entries, month.minusMonths(1)) }
+    val rows = remember(now) { StatsCalc.byRoot(now) }
+    val prevRows = remember(before) { StatsCalc.byRoot(before).toMap() }
+    val total = rows.sumOf { it.second }
+    val prevTotal = prevRows.values.sum()
+    val icons = remember(data.categories) { data.categories.filter { it.isRoot && !it.income }.associate { it.name to it.icon } }
+    var open by remember { mutableStateOf<String?>(null) }
+    val series = if (c.dark) SERIES_DARK else SERIES_LIGHT
+    val other = if (c.dark) Color(0xFF80868F) else Color(0xFF9AA0AA)
+    val top = StatsCalc.topWithOther(rows)
+    val colorOf = { i: Int, name: String -> if (name == StatsCalc.OTHER && i == top.lastIndex && rows.size > top.size) other else series.getOrElse(i) { other } }
+
+    LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 96.dp)) {
+        item { MonthHeader(vm, month) }
+        // 이번 달 쓴 돈 + 분류 비율
+        item {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp).card(c).padding(16.dp)) {
+                Text("${month.monthValue}월에 쓴 돈", color = c.sub, fontSize = 13.sp)
+                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 2.dp)) {
+                    Text(won(total), color = c.ink, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                    val d = total - prevTotal
+                    if (prevTotal > 0 || total > 0) Text(
+                        when { prevTotal == 0L -> "지난달 기록 없음"; d > 0 -> "지난달보다 ▲ ${num(d)}"; d < 0 -> "지난달보다 ▼ ${num(-d)}"; else -> "지난달과 같아요" },
+                        color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 5.dp),
+                    )
+                }
+                if (total == 0L) Text("이 달에는 지출이 없어요", color = c.mut, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+                else ShareBar(top, colorOf)
+            }
+        }
+        // 분류별
+        if (rows.isNotEmpty()) item {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
+                Text("분류별", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                val max = rows.first().second
+                val pct = StatsCalc.percents(rows.map { it.second })
+                rows.forEachIndexed { i, (name, amount) ->
+                    MeterRow(name, icons[name] ?: "", amount, max, pct[i], StatsCalc.change(amount, prevRows[name] ?: 0)) { open = name }
+                }
+            }
+        }
+        // 최근 6달
+        item {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(16.dp)) {
+                Text("최근 6달", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                val months = (5 downTo 0).map { month.minusMonths(it.toLong()) }
+                val sums = months.map { m -> vm.inPeriod(data.entries, m).sumOf { it.expenseAmount } }
+                MonthBars(months, sums, month) { vm.showMonth(it) }
+                Text("막대를 누르면 그 달 통계로 바뀌어요", color = c.mut, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+    }
+
+    open?.let { root -> CategorySheet(root, icons[root] ?: "", now, before, onDismiss = { open = null }, onEdit = { open = null; onEdit(it) }) }
+}
+
+@Composable
+private fun MonthHeader(vm: LedgerViewModel, month: YearMonth) {
+    val c = LocalAppColors.current
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(44.dp).card(c, 22.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button) { vm.moveMonth(-1) }.semantics { contentDescription = "이전 달" }, contentAlignment = Alignment.Center) { Icon(Icons.Left, c.ink, 19.dp) }
+            Text("${month.year}년 ${month.monthValue}월", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 2.dp))
+            Box(Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button) { vm.moveMonth(1) }.semantics { contentDescription = "다음 달" }, contentAlignment = Alignment.Center) { Icon(Icons.Right, c.ink, 19.dp) }
+        }
+        Spacer(Modifier.weight(1f))
+        if (month != vm.periods.period(LocalDate.now())) Box(Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(c.card).clickable(role = Role.Button) { vm.goToday() }.padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center) { Text("이번 달", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+    }
+}
+
+/** 분류 비율 막대 (칸 사이 2dp 틈) + 이름 · % 범례 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShareBar(top: List<Pair<String, Long>>, colorOf: (Int, String) -> Color) {
+    val c = LocalAppColors.current
+    val pct = StatsCalc.percents(top.map { it.second })
+    val total = top.sumOf { it.second }.toFloat()
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp).height(16.dp).clip(RoundedCornerShape(8.dp)).semantics {
+        contentDescription = "분류 비율 " + top.mapIndexed { i, (n, _) -> "$n ${pct[i]}%" }.joinToString(", ")
+    }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        top.forEachIndexed { i, (name, v) -> Box(Modifier.weight(maxOf(v / total, 0.004f)).fillMaxHeight().background(colorOf(i, name))) }
+    }
+    FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        top.forEachIndexed { i, (name, _) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(colorOf(i, name)))
+                Text(name, color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp))
+                Text(" ${pct[i]}%", color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+    }
+}
+
+/** 이름 · 막대 · 금액 한 줄 (막대는 가장 큰 분류 기준) */
+@Composable
+private fun MeterRow(name: String, icon: String, amount: Long, max: Long, pct: Int, change: Int?, onClick: () -> Unit) {
+    val c = LocalAppColors.current
+    val changeText = when { change == null -> "지난달 없음"; change > 0 -> "지난달 +$change%"; else -> "지난달 $change%" }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 9.dp)
+        .semantics { contentDescription = "$name ${won(amount)}, $pct%, $changeText, 눌러서 자세히" }, verticalAlignment = Alignment.CenterVertically) {
+        CategoryBadge(name, icon, if (name == StatsCalc.FEE) Kind.TRANSFER else Kind.EXPENSE, 38.dp)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(won(amount), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.card2)) {
+                    Box(Modifier.fillMaxWidth((amount.toFloat() / max).coerceIn(0.02f, 1f)).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(c.pri))
+                }
+                Text("$pct% · $changeText", color = c.sub, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+}
+
+/** 최근 6달 막대: 고른 달은 진하게 + 금액, 누르면 그 달로 */
+@Composable
+private fun MonthBars(months: List<YearMonth>, sums: List<Long>, selected: YearMonth, onPick: (YearMonth) -> Unit) {
+    val c = LocalAppColors.current
+    val max = (sums.maxOrNull() ?: 0L).coerceAtLeast(1L)
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(170.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+        months.forEachIndexed { i, m ->
+            val on = m == selected
+            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onPick(m) }
+                .semantics { contentDescription = "${m.monthValue}월 ${won(sums[i])}" + if (on) ", 보고 있는 달" else "" },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                if (on) Text(short(sums[i]), color = c.ink, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.padding(bottom = 4.dp))
+                Box(Modifier.fillMaxWidth(0.7f).height((140f * (sums[i].toFloat() / max)).coerceAtLeast(2f).dp)
+                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(c.pri).alpha(if (on) 1f else 0.35f))
+            }
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        months.forEach { m ->
+            val on = m == selected
+            Text("${m.monthValue}월", color = if (on) c.ink else c.sub, fontSize = 11.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Normal,
+                textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+private fun short(v: Long): String = when {
+    v >= 100_000_000 -> String.format(java.util.Locale.US, "%.1f억", v / 1e8).replace(".0억", "억")
+    v >= 10_000 -> "${v / 10_000}만"
+    else -> num(v)
+}
+
+/** 분류를 누르면: 하위 분류별 + 이 달 내역 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategorySheet(root: String, icon: String, now: List<EntryEntity>, before: List<EntryEntity>, onDismiss: () -> Unit, onEdit: (EntryEntity) -> Unit) {
+    val c = LocalAppColors.current
+    val subs = StatsCalc.bySub(now, root)
+    val total = subs.sumOf { it.second }
+    val prev = StatsCalc.byRoot(before).toMap()[root] ?: 0
+    val list = now.filter { it.expenseAmount > 0 && StatsCalc.rootOf(it) == root }.sortedWith(compareByDescending<EntryEntity> { it.date }.thenByDescending { it.id })
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.card) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CategoryBadge(root, icon, if (root == StatsCalc.FEE) Kind.TRANSFER else Kind.EXPENSE, 44.dp)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(root, color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    val ch = StatsCalc.change(total, prev)
+                    Text(if (ch == null) "지난달엔 없었어요" else if (ch >= 0) "지난달 ${won(prev)}보다 $ch% 늘었어요" else "지난달 ${won(prev)}보다 ${-ch}% 줄었어요", color = c.sub, fontSize = 12.sp)
+                }
+                Text(won(total), color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            }
+            if (subs.size > 1) {
+                Text("하위 분류", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+                val max = subs.first().second
+                val pct = StatsCalc.percents(subs.map { it.second })
+                subs.forEachIndexed { i, (name, v) ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {}) {
+                        Row { Text(name, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("${num(v)}원 · ${pct[i]}%", color = c.sub, fontSize = 13.sp) }
+                        Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.card2)) {
+                            Box(Modifier.fillMaxWidth((v.toFloat() / max).coerceIn(0.02f, 1f)).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(c.pri))
+                        }
+                    }
+                }
+            }
+            Text("내역 ${list.size}건", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+            list.forEach { e ->
+                val d = LocalDate.parse(e.date)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onEdit(e) }.padding(vertical = 10.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${d.monthValue}.${d.dayOfMonth}", color = c.sub, fontSize = 13.sp, modifier = Modifier.width(48.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(e.note.ifBlank { e.counterparty.ifBlank { e.subCategory.ifBlank { if (e.kind == Kind.TRANSFER) "이체 수수료" else root } } }, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (e.subCategory.isNotBlank()) Text(e.subCategory, color = c.sub, fontSize = 12.sp)
+                    }
+                    Text("-" + num(e.expenseAmount), color = c.pri, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+    }
+}

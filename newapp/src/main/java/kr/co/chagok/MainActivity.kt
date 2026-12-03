@@ -50,6 +50,7 @@ import kr.co.chagok.ui.common.FloatingNav
 import kr.co.chagok.ui.common.LocalAssetNames
 import kr.co.chagok.ui.entry.EntryEditor
 import kr.co.chagok.ui.home.HomeScreen
+import kr.co.chagok.ui.stats.StatsScreen
 import kr.co.chagok.ui.inbox.CollectSettings
 import kr.co.chagok.ui.inbox.InboxScreen
 import kr.co.chagok.data.InboxEntity
@@ -143,7 +144,7 @@ fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
             }) {
                 when (page) {
                     0 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }) { editing = it }
-                    1 -> Column(Modifier.fillMaxSize().background(c.bg).padding(top = 24.dp)) { EmptyNote("통계는 다음 업데이트에서", "지금은 가계부 → 결산에서 분류별 지출을 볼 수 있어요.") }
+                    1 -> StatsScreen(vm, bottom) { editing = it }
                     2 -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
                     else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
                 }

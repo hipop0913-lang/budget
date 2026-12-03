@@ -272,6 +272,24 @@ class ScreenshotTest {
         shotOverlay("$prefix-dup")
     }
 
+    /** 통계 탭 (11월 예시 자료) + 분류 눌러 자세히 */
+    private fun statsFlow(prefix: String) {
+        seed()
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
+        rule.runOnIdle { vm.openMonth(java.time.YearMonth.of(2026, 11)) }
+        rule.onNodeWithContentDescription("통계").performClick()
+        settle()
+        shot("$prefix-stats")
+        rule.onAllNodesWithContentDescription("눌러서 자세히", substring = true)[0].performClick()
+        settle()
+        shotOverlay("$prefix-stats-cat")
+    }
+
+    @Test fun stats() = statsFlow("light")
+    @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun statsDark() = statsFlow("dark")
+
     @Test fun inbox() = inboxFlow("light")
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun inboxDark() = inboxFlow("dark")
 

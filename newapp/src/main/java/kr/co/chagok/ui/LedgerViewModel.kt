@@ -83,6 +83,12 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         view.value = v.copy(month = m, selected = sel)
     }
 
+    /** 통계에서 막대를 눌러 그 달 보기 (가계부 탭 종류는 그대로) */
+    fun showMonth(m: YearMonth) {
+        val sel = if (m == periods.period(today)) today else periods.start(m)
+        view.value = view.value.copy(month = m, selected = sel)
+    }
+
     fun moveYear(delta: Long) = moveMonth(12 * delta)
     fun goToday() { view.value = view.value.copy(month = periods.period(today), selected = today) }
     fun setTab(t: Int) { view.value = view.value.copy(tab = t) }

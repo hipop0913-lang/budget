@@ -27,6 +27,9 @@ data class ImportResult(
  * 기존 백업의 아직 지원하지 않는 표(정기지출·할부·즐겨찾기 등)는 원본을 파일로 보관해 두었다가
  * 해당 기능이 생기면 다시 묻지 않고 옮긴다.
  */
+/** 새 앱 백업에 더한 표 */
+private val NEW_TABLES = setOf("schedules", "schedule_runs", "installments_v2", "installment_parts", "favorites_v2")
+
 class Backup(private val context: Context, private val db: AppDatabase) {
     private val dao = db.dao()
 
@@ -93,13 +96,17 @@ class Backup(private val context: Context, private val db: AppDatabase) {
 
         db.withTransaction {
             dao.clearEntries(); dao.clearCategories(); dao.clearAssets(); dao.clearAssetGroups(); dao.clearBudgets(); dao.clearNotes()
+            dao.clearSchedules(); dao.clearScheduleRuns(); dao.clearInstallments(); dao.clearInstallmentParts(); dao.clearFavorites()
             dao.insertCategories(categories.ifEmpty { Defaults.categories() })
             dao.insertAssetGroups(groups.ifEmpty { Defaults.assetGroups() })
             dao.insertAssets(assets.ifEmpty { Defaults.assets() })
             dao.insertEntries(entries)
             dao.saveBudgets(budgets)
             dao.insertNotes(notes)
+            if (!legacy) restoreRecur(tables)
         }
+        // 기존 앱 반복 · 정기지출 · 할부 · 즐겨찾기 옮기기
+        if (legacy) { LegacyRecur(dao).adopt(tables); settings.recurAdopted = true } else settings.recurAdopted = true
 
         // 기간 설정 옮기기
         root.optJSONObject("settings")?.let { s ->
@@ -107,7 +114,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
             if (s.has("week_start")) settings.weekStart = s.optInt("week_start", 0)
         }
 
-        val supported = setOf("entries", "categories", "asset_groups", "assets", "budgets", "notes")
+        val supported = setOf("entries", "categories", "asset_groups", "assets", "budgets", "notes") + LegacyRecur.TABLES + NEW_TABLES
         val later = linkedMapOf<String, Int>()
         for (key in tables.keys()) {
             val n = tables.getJSONArray(key).length()
@@ -154,6 +161,21 @@ class Backup(private val context: Context, private val db: AppDatabase) {
         }))
         tables.put("budgets", JSONArray(dao.allBudgets().map { JSONObject().put("month", it.month).put("category", it.category).put("amount", it.amount) }))
         tables.put("notes", JSONArray(dao.allNotes().map { JSONObject().put("month", it.month).put("body", it.body) }))
+        tables.put("schedules", JSONArray(dao.allSchedules().map {
+            JSONObject().put("id", it.id).put("name", it.name).put("kind", it.kind).put("amount", it.amount).put("category", it.category).put("account", it.account)
+                .put("toAccount", it.toAccount).put("note", it.note).put("counterparty", it.counterparty).put("fee", it.fee).put("freq", it.freq).put("anchor", it.anchor)
+                .put("startDate", it.startDate).put("nextDate", it.nextDate).put("mode", it.mode).put("enabled", it.enabled).put("position", it.position)
+        }))
+        tables.put("schedule_runs", JSONArray(dao.allScheduleRuns().map { JSONObject().put("scheduleId", it.scheduleId).put("date", it.date).put("entryId", it.entryId) }))
+        tables.put("installments_v2", JSONArray(dao.allInstallments().map {
+            JSONObject().put("id", it.id).put("name", it.name).put("total", it.total).put("months", it.months).put("startDate", it.startDate).put("category", it.category)
+                .put("account", it.account).put("note", it.note).put("counterparty", it.counterparty).put("closed", it.closed)
+        }))
+        tables.put("installment_parts", JSONArray(dao.allInstallmentParts().map { JSONObject().put("installmentId", it.installmentId).put("number", it.number).put("entryId", it.entryId).put("date", it.date) }))
+        tables.put("favorites_v2", JSONArray(dao.allFavorites().map {
+            JSONObject().put("name", it.name).put("kind", it.kind).put("amount", it.amount).put("category", it.category).put("account", it.account)
+                .put("toAccount", it.toAccount).put("note", it.note).put("counterparty", it.counterparty).put("fee", it.fee).put("position", it.position)
+        }))
         val legacyExtra = if (legacyFile().exists()) JSONObject(legacyFile().readText()).optJSONObject("tables") else null
         return JSONObject()
             .put("format", "chagok").put("version", 1)
@@ -170,6 +192,37 @@ class Backup(private val context: Context, private val db: AppDatabase) {
         BANK_WORDS.any { name.contains(it) } -> AssetKind.BANK
         group == "현금" || name == "미지정" || name == "현금" || name == "기타" -> AssetKind.CASH
         else -> AssetKind.BANK
+    }
+
+    /** 새 앱 백업의 정기 · 할부 · 즐겨찾기 되살리기 */
+    private suspend fun restoreRecur(tables: JSONObject) {
+        for (o in rows(tables, "schedules")) dao.saveSchedule(ScheduleEntity(
+            id = o.optLong("id"), name = o.getString("name"), kind = o.optInt("kind"), amount = o.getLong("amount"), category = o.optString("category"),
+            account = o.optString("account", "미지정"), toAccount = o.optString("toAccount"), note = o.optString("note"), counterparty = o.optString("counterparty"),
+            fee = o.optLong("fee"), freq = o.optString("freq", Freq.MONTHLY), anchor = o.optInt("anchor", 1), startDate = o.getString("startDate"),
+            nextDate = o.getString("nextDate"), mode = o.optString("mode", ScheduleMode.AUTO), enabled = o.optBoolean("enabled", true), position = o.optInt("position"),
+        ))
+        for (o in rows(tables, "schedule_runs")) dao.saveRun(ScheduleRunEntity(o.getLong("scheduleId"), o.getString("date"), o.optLong("entryId")))
+        for (o in rows(tables, "installments_v2")) dao.saveInstallment(InstallmentEntity(
+            id = o.optLong("id"), name = o.getString("name"), total = o.getLong("total"), months = o.getInt("months"), startDate = o.getString("startDate"),
+            category = o.optString("category"), account = o.optString("account", "미지정"), note = o.optString("note"), counterparty = o.optString("counterparty"), closed = o.optBoolean("closed"),
+        ))
+        for (o in rows(tables, "installment_parts")) dao.addPart(InstallmentPartEntity(o.getLong("installmentId"), o.getInt("number"), o.optLong("entryId"), o.getString("date")))
+        for (o in rows(tables, "favorites_v2")) dao.saveFavorite(FavoriteEntity(
+            name = o.getString("name"), kind = o.optInt("kind"), amount = o.optLong("amount"), category = o.optString("category"), account = o.optString("account"),
+            toAccount = o.optString("toAccount"), note = o.optString("note"), counterparty = o.optString("counterparty"), fee = o.optLong("fee"), position = o.optInt("position"),
+        ))
+    }
+
+    /** 이미 기존 백업을 불러온 폰: 보관해 둔 원본에서 정기 · 할부 · 즐겨찾기를 한 번 옮김 */
+    suspend fun adoptLegacyRecurOnce(settings: Settings): LegacyRecur.Result? {
+        if (settings.recurAdopted) return null
+        settings.recurAdopted = true
+        val f = legacyFile()
+        if (!f.exists()) return null
+        if (dao.allSchedules().isNotEmpty() || dao.allInstallments().isNotEmpty() || dao.allFavorites().isNotEmpty()) return null
+        val tables = runCatching { JSONObject(f.readText()).getJSONObject("tables") }.getOrNull() ?: return null
+        return LegacyRecur(dao).adopt(tables)
     }
 
     private fun rows(tables: JSONObject, name: String): List<JSONObject> {
@@ -204,6 +257,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
     }
 
     private fun newEntry(o: JSONObject): EntryEntity = EntryEntity(
+        id = o.optLong("id", 0), // 할부 회차 · 일정 기록이 내역 번호로 이어져 있어 그대로 둠
         kind = o.getInt("kind"),
         amount = o.getLong("amount"),
         category = o.optString("category", ""),

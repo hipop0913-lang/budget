@@ -7,6 +7,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,6 +107,11 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
     var picker by remember { mutableStateOf("") } // "category" | "account" | "to" | "date"
     var error by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
+    val recurData by vm.recur.collectAsStateWithLifecycle()
+    val fresh = original == null && draft == null
+    var months by rememberSaveable { mutableStateOf(1) } // 할부 개월 (1 = 일시불)
+    var askMonths by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     var typing by remember { mutableStateOf("") } // 지금 글자 입력 중인 칸: "note" | "party"
     var offer by remember { mutableStateOf<EntryEntity?>(null) } // S-3 지난번 기록
     val assetNames = data.assets.associate { it.name to it.display }
@@ -142,6 +148,26 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Segmented(listOf("지출", "수입", "이체"), kind, { k -> if (k != kind) { kind = k; category = "" } }, Modifier.padding(top = 4.dp),
                 colors = listOf(c.pri, c.inc, c.transfer))
+            // 즐겨찾기: 누르면 한 번에 채움
+            if (fresh && recurData.favorites.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Star, c.sub, 16.dp)
+                    recurData.favorites.forEach { f ->
+                        val root = f.category.substringBefore(" › ")
+                        val ic = data.categories.firstOrNull { it.isRoot && it.name == root && it.income == (f.kind == Kind.INCOME) }?.icon ?: ""
+                        Row(Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(c.card).clickable {
+                            kind = f.kind; if (f.amount > 0) amount = f.amount.toString(); category = f.category
+                            if (f.account.isNotBlank() && data.assets.any { it.name == f.account }) account = f.account
+                            toAccount = f.toAccount; note = f.note; party = f.counterparty; fee = f.fee.takeIf { it > 0 }?.toString() ?: ""; months = 1; error = ""
+                            active = if (f.amount > 0) Field.NONE else Field.AMOUNT
+                        }.padding(horizontal = 12.dp).semantics { contentDescription = "즐겨찾기 ${f.name}" }, verticalAlignment = Alignment.CenterVertically) {
+                            if (ic.isNotEmpty()) Text(ic, fontSize = 14.sp, modifier = Modifier.padding(end = 4.dp))
+                            Text(f.name, color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            if (f.amount > 0) Text(" " + num(f.amount), color = c.mut, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Column(Modifier.fillMaxWidth().card(c)) {
                 Row1("일시", onClick = { focus.clearFocus(); active = Field.NONE; picker = "date" }) {
@@ -168,6 +194,25 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                     Text(assetNames[account] ?: account.ifBlank { "미지정" }, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Divider()
+                // 카드 지출이면 할부
+                val isCard = data.assets.firstOrNull { it.name == account }?.kind == kr.co.chagok.data.AssetKind.CARD
+                if (fresh && kind == Kind.EXPENSE && isCard) {
+                    Row(Modifier.fillMaxWidth().height(50.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("할부", color = c.sub, fontSize = 13.sp, modifier = Modifier.width(58.dp))
+                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(1, 3, 6, 12, 0).forEach { m ->
+                                val on = if (m == 0) months !in listOf(1, 3, 6, 12) else months == m
+                                Box(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).background(if (on) c.pri else c.card2)
+                                    .clickable(role = Role.RadioButton) { if (m == 0) askMonths = true else months = m }.padding(horizontal = 10.dp)
+                                    .semantics { contentDescription = (if (m == 1) "일시불" else if (m == 0) "할부 개월 직접 입력" else "${m}개월") + if (on) ", 선택됨" else "" },
+                                    contentAlignment = Alignment.Center) {
+                                    Text(when { m == 1 -> "일시불"; m == 0 -> if (on) "${months}개월" else "직접"; else -> "${m}개월" }, color = if (on) c.onPri else c.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    Divider()
+                }
                 if (kind == Kind.TRANSFER) {
                     Row1("입금", onClick = { focus.clearFocus(); active = Field.NONE; picker = "to" }, trailing = {
                         IconButton(Icons.Swap, "출금 입금 바꾸기", { val t = account; account = toAccount; toAccount = t }, tint = c.sub, size = 36.dp)
@@ -209,6 +254,17 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                     },
                     onDismiss = { offer = null })
             }
+            // 할부 미리보기
+            val total = Calc.eval(amount) ?: 0
+            if (fresh && months > 1 && kind == Kind.EXPENSE && total > 0) {
+                val d0 = LocalDate.parse(date)
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(16.dp)).background(c.priSoft).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Text("매월 ${num(kr.co.chagok.data.Recur.partAmount(total, months, 2))}원 × ${months}회 · ${d0.year}년 ${d0.monthValue}월 ~ " +
+                        kr.co.chagok.data.Recur.partDate(d0, months).let { "${it.year}년 ${it.monthValue}월" }, color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("매달 이날 그 달 몫이 자동으로 들어가요" + if (total % months != 0L) " (첫 달 ${num(kr.co.chagok.data.Recur.partAmount(total, months, 1))}원)" else "",
+                        color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Column(Modifier.fillMaxWidth().card(c, 18.dp)) {
                 TextRow("메모", memo, { memo = it }, "메모 남기기", onFocus = { if (it) active = Field.NONE }, single = false)
@@ -216,15 +272,36 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             if (error.isNotEmpty()) Text(error, color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(3f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(accent)
-                    .clickable(role = Role.Button) { build()?.let { vm.save(it) { id -> onSaved(id) }; onClose() } }, contentAlignment = Alignment.Center) {
+                    .clickable(role = Role.Button) {
+                        build()?.let { e ->
+                            if (fresh && months > 1 && e.kind == Kind.EXPENSE) vm.createInstallment(e, months) else vm.save(e) { id -> onSaved(id) }
+                            onClose()
+                        }
+                    }, contentAlignment = Alignment.Center) {
                     Text("저장하기", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 if (original == null && draft == null) {
                     Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(c.card)
                         .clickable(role = Role.Button) {
-                            build()?.let { vm.save(it); amount = ""; fee = ""; note = ""; party = ""; memo = ""; error = ""; active = Field.AMOUNT }
+                            build()?.let { e ->
+                                if (months > 1 && e.kind == Kind.EXPENSE) vm.createInstallment(e, months) else vm.save(e)
+                                amount = ""; fee = ""; note = ""; party = ""; memo = ""; error = ""; months = 1; active = Field.AMOUNT
+                            }
                         }.semantics { contentDescription = "저장하고 이어서 입력" }, contentAlignment = Alignment.Center) {
                         Text("계속", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                    // 지금 내용을 즐겨찾기로
+                    Box(Modifier.width(52.dp).height(52.dp).clip(RoundedCornerShape(16.dp)).background(c.card)
+                        .clickable(role = Role.Button) {
+                            val a = Calc.eval(amount) ?: 0
+                            if (kind != Kind.TRANSFER && category.isBlank()) { error = "분류를 고른 뒤 즐겨찾기에 넣을 수 있어요"; return@clickable }
+                            val nm = note.ifBlank { party.ifBlank { category.substringAfterLast(" › ").ifBlank { "이체" } } }
+                            vm.saveFavorite(kr.co.chagok.data.FavoriteEntity(name = nm.take(20), kind = kind, amount = a, category = if (kind == Kind.TRANSFER) "" else category,
+                                account = account, toAccount = if (kind == Kind.TRANSFER) toAccount else "", note = note.trim(), counterparty = party.trim(), fee = if (kind == Kind.TRANSFER) Calc.eval(fee) ?: 0 else 0)) { ok ->
+                                android.widget.Toast.makeText(context, if (ok) "즐겨찾기에 \"$nm\"을 넣었어요" else "이미 같은 즐겨찾기가 있어요", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }.semantics { contentDescription = "지금 내용을 즐겨찾기에 추가" }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Star, c.ink, 22.dp)
                     }
                 }
             }
@@ -265,6 +342,14 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                 if (picker == "to") toAccount = it else account = it; picker = ""
             }
         }
+    }
+    if (askMonths) {
+        var v by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { askMonths = false }, title = { Text("할부 개월") }, text = {
+            androidx.compose.material3.OutlinedTextField(v, { x -> v = x.filter { it.isDigit() }.take(3) }, singleLine = true, label = { Text("2 ~ 60개월") },
+                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+        }, confirmButton = { TextButton({ v.toIntOrNull()?.takeIf { it in 2..60 }?.let { months = it }; askMonths = false }) { Text("확인", color = c.pri) } },
+            dismissButton = { TextButton({ askMonths = false }) { Text("취소") } })
     }
     if (confirmDelete && original != null) {
         AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("이 내역을 삭제할까요?") }, text = { Text("삭제한 내역은 되돌릴 수 없어요.") },
@@ -475,7 +560,7 @@ private fun NumberPad(title: String, accent: Color, onKey: (String) -> Unit, onD
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CategoryPicker(list: List<CategoryEntity>, kind: Int, onPick: (String) -> Unit) {
+internal fun CategoryPicker(list: List<CategoryEntity>, kind: Int, onPick: (String) -> Unit) {
     val c = LocalAppColors.current
     var root by remember { mutableStateOf<CategoryEntity?>(null) }
     val roots = list.filter { it.isRoot }.sortedBy { it.position }
@@ -519,7 +604,7 @@ private fun Chip(label: String, strong: Boolean, onClick: () -> Unit) {
 
 /** 자산 고르기 (시안 P-1): 앞에 아이콘(카드는 카드 모양, 은행은 은행 이름, 현금은 "현금"), 오른쪽에 지금 잔액 */
 @Composable
-private fun AssetPicker(list: List<AssetEntity>, balances: Map<Long, Long>, groupOrder: List<String>, current: String, onPick: (String) -> Unit) {
+internal fun AssetPicker(list: List<AssetEntity>, balances: Map<Long, Long>, groupOrder: List<String>, current: String, onPick: (String) -> Unit) {
     val c = LocalAppColors.current
     Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
         Text("자산", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(bottom = 8.dp, start = 4.dp))

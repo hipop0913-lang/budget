@@ -155,3 +155,82 @@ object InboxStatus {
     const val SAVED = "saved"
     const val IGNORED = "ignored"
 }
+
+/** 정기지출 · 반복 내역 (그날이 오면 자동 입력 또는 확인하고 입력) */
+@Entity(tableName = "schedules")
+data class ScheduleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val kind: Int = Kind.EXPENSE,
+    val amount: Long,
+    val category: String = "",
+    val account: String = "미지정",
+    val toAccount: String = "",
+    val note: String = "",
+    val counterparty: String = "",
+    val fee: Long = 0,
+    /** daily · weekly · monthly · yearly */
+    val freq: String = Freq.MONTHLY,
+    /** 매월: 1~31(없는 달은 말일) · 매주: 1(월)~7(일) · 매년: MMDD */
+    val anchor: Int = 1,
+    val startDate: String,
+    /** 다음에 돌아올 날 */
+    val nextDate: String,
+    /** auto: 자동으로 입력 · confirm: 확인하고 입력(금액이 바뀌는 요금) */
+    val mode: String = ScheduleMode.AUTO,
+    val enabled: Boolean = true,
+    val position: Int = 0,
+)
+
+object Freq { const val DAILY = "daily"; const val WEEKLY = "weekly"; const val MONTHLY = "monthly"; const val YEARLY = "yearly" }
+object ScheduleMode { const val AUTO = "auto"; const val CONFIRM = "confirm" }
+
+/** 일정이 돌아온 날의 기록. entryId 0 = 확인 대기, -1 = 건너뜀 */
+@Entity(tableName = "schedule_runs", primaryKeys = ["scheduleId", "date"])
+data class ScheduleRunEntity(
+    val scheduleId: Long,
+    val date: String,
+    val entryId: Long = 0,
+)
+
+/** 할부: 총액을 개월 수로 나눠 달마다 그 달 몫을 입력 (첫 달에 나머지 원 단위) */
+@Entity(tableName = "installments")
+data class InstallmentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val total: Long,
+    val months: Int,
+    /** 첫 회 날짜 (매달 같은 날, 없는 달은 말일) */
+    val startDate: String,
+    val category: String = "",
+    val account: String = "미지정",
+    val note: String = "",
+    val counterparty: String = "",
+    /** 다 갚았거나 멈춤 */
+    val closed: Boolean = false,
+)
+
+/** 할부 회차 ↔ 입력된 내역 (entryId 0 = 예전 앱에서 이미 입력해 연결만 못 한 회차) */
+@Entity(tableName = "installment_parts", primaryKeys = ["installmentId", "number"])
+data class InstallmentPartEntity(
+    val installmentId: Long,
+    val number: Int,
+    val entryId: Long,
+    val date: String,
+)
+
+/** 즐겨찾기: 자주 쓰는 내역을 한 번에 채움 */
+@Entity(tableName = "favorites")
+data class FavoriteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val kind: Int = Kind.EXPENSE,
+    val amount: Long = 0,
+    val category: String = "",
+    val account: String = "",
+    val toAccount: String = "",
+    val note: String = "",
+    val counterparty: String = "",
+    val fee: Long = 0,
+    val position: Int = 0,
+)

@@ -68,6 +68,8 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         // 알림 모으기: 끊긴 채 "모으는 중"으로 남지 않게 매번 다시 연결 요청
         kr.co.chagok.collect.Collector.ensureBound(this)
+        // 그날이 온 정기 · 반복 · 할부 회차 입력
+        vm.processDue()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -101,6 +103,11 @@ fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
     var inboxOpen by rememberSaveable { mutableStateOf(false) }
     var collectOpen by rememberSaveable { mutableStateOf(false) }
     var inboxDraft by remember { mutableStateOf<Pair<InboxEntity, EntryEntity>?>(null) }
+    var recurOpen by rememberSaveable { mutableStateOf(false) }
+    var scheduleEdit by remember { mutableStateOf<kr.co.chagok.data.ScheduleEntity?>(null) }
+    var scheduleNew by rememberSaveable { mutableStateOf(false) }
+    var installmentId by rememberSaveable { mutableStateOf(0L) }
+    var confirmRun by remember { mutableStateOf<Pair<kr.co.chagok.data.ScheduleEntity, java.time.LocalDate>?>(null) }
     var assetView by remember { mutableStateOf(vm.settings.assetView) }
     if (!started) { Welcome(vm); return }
     if (assetCreating || assetEditing != null) {
@@ -111,6 +118,18 @@ fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
     inboxDraft?.let { (item, draft) ->
         // 알림을 고쳐서 저장: 미리 채운 입력 화면, 저장하면 알림을 "저장됨"으로
         EntryEditor(vm, null, java.time.LocalDate.parse(draft.date), draft = draft, onSaved = { id -> vm.markInboxSaved(item, id) }) { inboxDraft = null }
+        return
+    }
+    confirmRun?.let { (s, d) ->
+        // 확인하고 입력: 일정으로 채운 입력 화면, 저장하면 그날 기록에 연결
+        EntryEditor(vm, null, d, draft = kr.co.chagok.data.Recur.entryOf(s, d), onSaved = { id -> vm.markRun(s.id, d.toString(), id) }) { confirmRun = null }
+        return
+    }
+    if (scheduleNew || scheduleEdit != null) { kr.co.chagok.ui.recur.ScheduleEditor(vm, scheduleEdit) { scheduleNew = false; scheduleEdit = null }; return }
+    if (installmentId != 0L && editing == null) { kr.co.chagok.ui.recur.InstallmentDetail(vm, installmentId, onClose = { installmentId = 0L }, onEdit = { editing = it }); return }
+    if (recurOpen && !creating && editing == null) {
+        kr.co.chagok.ui.recur.RecurScreen(vm, onBack = { recurOpen = false }, onSchedule = { s -> if (s == null) scheduleNew = true else scheduleEdit = s },
+            onInstallment = { installmentId = it.id }, onConfirm = { s, d -> confirmRun = s to d }, onNewEntry = { creating = true })
         return
     }
     if (collectOpen) { CollectSettings(vm, onBack = { collectOpen = false }, onHistory = { collectOpen = false; inboxOpen = true }); return }
@@ -146,7 +165,7 @@ fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
                     0 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }) { editing = it }
                     1 -> StatsScreen(vm, bottom) { editing = it }
                     2 -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
-                    else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
+                    else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onRecur = { recurOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
                 }
             }
         }

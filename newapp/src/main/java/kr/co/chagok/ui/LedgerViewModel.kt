@@ -11,6 +11,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kr.co.chagok.ChagokApp
 import kr.co.chagok.data.AssetEntity
+import kr.co.chagok.data.FavoriteEntity
+import kr.co.chagok.data.InstallmentEntity
+import kr.co.chagok.data.InstallmentPartEntity
+import kr.co.chagok.data.Recur
+import kr.co.chagok.data.RecurRunner
+import kr.co.chagok.data.ScheduleEntity
+import kr.co.chagok.data.ScheduleRunEntity
 import kr.co.chagok.data.InboxEntity
 import kr.co.chagok.data.InboxStatus
 import kr.co.chagok.collect.Collector
@@ -47,6 +54,14 @@ data class LedgerData(
     val assets: List<AssetEntity> = emptyList(),
     val groups: List<AssetGroupEntity> = emptyList(),
     val budgets: List<BudgetEntity> = emptyList(),
+)
+
+data class RecurData(
+    val schedules: List<ScheduleEntity> = emptyList(),
+    val runs: List<ScheduleRunEntity> = emptyList(),
+    val installments: List<InstallmentEntity> = emptyList(),
+    val parts: List<InstallmentPartEntity> = emptyList(),
+    val favorites: List<FavoriteEntity> = emptyList(),
 )
 
 data class ViewState(
@@ -131,6 +146,68 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(entry: EntryEntity) = viewModelScope.launch { dao.deleteEntry(entry) }
+
+    // ---------- 정기 · 할부 · 즐겨찾기 ----------
+    val recur: StateFlow<RecurData> = combine(
+        dao.schedules(), dao.scheduleRuns(), dao.installments(), dao.installmentParts(), dao.favorites(),
+    ) { s, r, i, p, f -> RecurData(s, r, i, p, f) }.stateIn(viewModelScope, SharingStarted.Eagerly, RecurData())
+
+    /** 그날이 온 일정 · 할부 회차 입력 (앱을 열 때마다). 기존 앱 자료는 처음 한 번 옮김 */
+    fun processDue() = viewModelScope.launch {
+        if (!settings.started) return@launch
+        runCatching { chagok.backup.adoptLegacyRecurOnce(settings) }
+        RecurRunner(dao).run()
+    }
+
+    fun saveSchedule(s: ScheduleEntity, done: () -> Unit = {}) = viewModelScope.launch {
+        val start = LocalDate.parse(s.startDate)
+        // 시작일 · 반복을 바꾸면 다음 날짜를 다시 계산 (오늘 이전이면 오늘부터)
+        val next = Recur.firstOnOrAfter(maxOf(start, if (s.id == 0L) start else LocalDate.now()), s.freq, s.anchor)
+        dao.saveSchedule(s.copy(nextDate = next.toString(), position = if (s.id == 0L) (recur.value.schedules.maxOfOrNull { it.position } ?: 0) + 1 else s.position))
+        RecurRunner(dao).run()
+        done()
+    }
+
+    fun deleteSchedule(s: ScheduleEntity) = viewModelScope.launch { dao.deleteRunsOf(s.id); dao.deleteSchedule(s) }
+
+    /** 확인하고 입력: 저장한 내역 번호를 그날 기록에 */
+    fun markRun(scheduleId: Long, date: String, entryId: Long) = viewModelScope.launch { dao.saveRun(ScheduleRunEntity(scheduleId, date, entryId)) }
+
+    /** 할부 등록: 첫 회 = 고른 날짜, 지난 회차는 바로 입력 */
+    fun createInstallment(entry: EntryEntity, months: Int, done: () -> Unit = {}) = viewModelScope.launch {
+        dao.saveInstallment(InstallmentEntity(
+            name = entry.note.ifBlank { entry.counterparty.ifBlank { entry.subCategory.ifBlank { entry.rootCategory.ifBlank { "할부" } } } },
+            total = entry.amount, months = months, startDate = entry.date, category = entry.category, account = entry.account,
+            note = entry.note.ifBlank { entry.counterparty }, counterparty = entry.counterparty,
+        ))
+        RecurRunner(dao).run()
+        done()
+    }
+
+    /** 남은 금액 한 번에 정리 */
+    fun payOffInstallment(i: InstallmentEntity, remaining: Long) = viewModelScope.launch {
+        if (remaining > 0) dao.saveEntry(EntryEntity(kind = Kind.EXPENSE, amount = remaining, category = i.category, note = "${i.note.ifBlank { i.name }} (남은 금액)",
+            date = LocalDate.now().toString(), account = i.account, counterparty = i.counterparty, createdAt = System.currentTimeMillis()))
+        dao.saveInstallment(i.copy(closed = true))
+    }
+
+    /** 앞으로 회차 멈춤 (입력된 내역은 그대로) */
+    fun stopInstallment(i: InstallmentEntity) = viewModelScope.launch { dao.saveInstallment(i.copy(closed = true)) }
+
+    /** 할부와 입력된 회차 내역까지 삭제 */
+    fun deleteInstallment(i: InstallmentEntity, withEntries: Boolean) = viewModelScope.launch {
+        if (withEntries) dao.deleteEntriesById(recur.value.parts.filter { it.installmentId == i.id && it.entryId > 0 }.map { it.entryId })
+        dao.deletePartsOf(i.id); dao.deleteInstallment(i)
+    }
+
+    fun saveFavorite(f: FavoriteEntity, done: (Boolean) -> Unit = {}) = viewModelScope.launch {
+        val same = recur.value.favorites.any { it.id != f.id && it.kind == f.kind && it.amount == f.amount && it.category == f.category && it.note == f.note && it.counterparty == f.counterparty && it.account == f.account }
+        if (same) { done(false); return@launch }
+        dao.saveFavorite(if (f.id == 0L) f.copy(position = (recur.value.favorites.maxOfOrNull { it.position } ?: 0) + 1) else f)
+        done(true)
+    }
+
+    fun deleteFavorite(f: FavoriteEntity) = viewModelScope.launch { dao.deleteFavorite(f) }
 
     // ---------- 은행·카드 알림 보관함 ----------
     val pendingInbox: StateFlow<List<InboxEntity>> = dao.pendingInbox().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -325,7 +402,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun importBackup(text: String, done: (Result<ImportResult>) -> Unit) = viewModelScope.launch {
         val r = runCatching { chagok.backup.import(text, settings) }
-        if (r.isSuccess) { started.value = true; refreshPeriods(); CardVault(getApplication()).clearAll() }
+        if (r.isSuccess) { started.value = true; refreshPeriods(); CardVault(getApplication()).clearAll(); processDue() }
         done(r)
     }
 

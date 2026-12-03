@@ -28,6 +28,11 @@ class Settings(context: Context) {
         get() = prefs.getString("asset_view", "list") ?: "list"
         set(v) = prefs.edit().putString("asset_view", v).apply()
 
+    /** 기존 앱 반복 · 정기지출 · 할부 · 즐겨찾기를 옮겼는지 */
+    var recurAdopted: Boolean
+        get() = prefs.getBoolean("recur_adopted", false)
+        set(v) = prefs.edit().putBoolean("recur_adopted", v).apply()
+
     var importedAt: String
         get() = prefs.getString("imported_at", "") ?: ""
         set(v) = prefs.edit().putString("imported_at", v).apply()

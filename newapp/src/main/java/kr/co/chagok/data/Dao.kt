@@ -10,6 +10,40 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LedgerDao {
+    // 정기 · 반복
+    @Query("SELECT * FROM schedules ORDER BY position, id") fun schedules(): Flow<List<ScheduleEntity>>
+    @Query("SELECT * FROM schedules ORDER BY position, id") suspend fun allSchedules(): List<ScheduleEntity>
+    @Upsert suspend fun saveSchedule(s: ScheduleEntity): Long
+    @Delete suspend fun deleteSchedule(s: ScheduleEntity)
+    @Query("SELECT * FROM schedule_runs") fun scheduleRuns(): Flow<List<ScheduleRunEntity>>
+    @Query("SELECT * FROM schedule_runs") suspend fun allScheduleRuns(): List<ScheduleRunEntity>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addRun(r: ScheduleRunEntity): Long
+    @Upsert suspend fun saveRun(r: ScheduleRunEntity)
+    @Query("DELETE FROM schedule_runs WHERE scheduleId = :id") suspend fun deleteRunsOf(id: Long)
+
+    // 할부
+    @Query("SELECT * FROM installments ORDER BY closed, startDate DESC, id DESC") fun installments(): Flow<List<InstallmentEntity>>
+    @Query("SELECT * FROM installments") suspend fun allInstallments(): List<InstallmentEntity>
+    @Upsert suspend fun saveInstallment(i: InstallmentEntity): Long
+    @Delete suspend fun deleteInstallment(i: InstallmentEntity)
+    @Query("SELECT * FROM installment_parts") fun installmentParts(): Flow<List<InstallmentPartEntity>>
+    @Query("SELECT * FROM installment_parts") suspend fun allInstallmentParts(): List<InstallmentPartEntity>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addPart(p: InstallmentPartEntity): Long
+    @Query("DELETE FROM installment_parts WHERE installmentId = :id") suspend fun deletePartsOf(id: Long)
+    @Query("DELETE FROM entries WHERE id IN (:ids)") suspend fun deleteEntriesById(ids: List<Long>)
+
+    // 즐겨찾기
+    @Query("SELECT * FROM favorites ORDER BY position, id") fun favorites(): Flow<List<FavoriteEntity>>
+    @Query("SELECT * FROM favorites ORDER BY position, id") suspend fun allFavorites(): List<FavoriteEntity>
+    @Upsert suspend fun saveFavorite(f: FavoriteEntity): Long
+    @Delete suspend fun deleteFavorite(f: FavoriteEntity)
+
+    @Query("DELETE FROM schedules") suspend fun clearSchedules()
+    @Query("DELETE FROM schedule_runs") suspend fun clearScheduleRuns()
+    @Query("DELETE FROM installments") suspend fun clearInstallments()
+    @Query("DELETE FROM installment_parts") suspend fun clearInstallmentParts()
+    @Query("DELETE FROM favorites") suspend fun clearFavorites()
+
     // 알림 보관함
     @Query("SELECT * FROM inbox WHERE status = 'pending' ORDER BY postedAt DESC, id DESC")
     fun pendingInbox(): Flow<List<InboxEntity>>

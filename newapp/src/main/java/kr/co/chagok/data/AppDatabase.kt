@@ -34,9 +34,21 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+/** 3 → 4: 정기·반복 일정, 할부, 즐겨찾기 표 추가 (기존 자료 그대로) */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `schedules` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `kind` INTEGER NOT NULL, `amount` INTEGER NOT NULL, `category` TEXT NOT NULL, `account` TEXT NOT NULL, `toAccount` TEXT NOT NULL, `note` TEXT NOT NULL, `counterparty` TEXT NOT NULL, `fee` INTEGER NOT NULL, `freq` TEXT NOT NULL, `anchor` INTEGER NOT NULL, `startDate` TEXT NOT NULL, `nextDate` TEXT NOT NULL, `mode` TEXT NOT NULL, `enabled` INTEGER NOT NULL, `position` INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `schedule_runs` (`scheduleId` INTEGER NOT NULL, `date` TEXT NOT NULL, `entryId` INTEGER NOT NULL, PRIMARY KEY(`scheduleId`, `date`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `installments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `total` INTEGER NOT NULL, `months` INTEGER NOT NULL, `startDate` TEXT NOT NULL, `category` TEXT NOT NULL, `account` TEXT NOT NULL, `note` TEXT NOT NULL, `counterparty` TEXT NOT NULL, `closed` INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `installment_parts` (`installmentId` INTEGER NOT NULL, `number` INTEGER NOT NULL, `entryId` INTEGER NOT NULL, `date` TEXT NOT NULL, PRIMARY KEY(`installmentId`, `number`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `favorites` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `kind` INTEGER NOT NULL, `amount` INTEGER NOT NULL, `category` TEXT NOT NULL, `account` TEXT NOT NULL, `toAccount` TEXT NOT NULL, `note` TEXT NOT NULL, `counterparty` TEXT NOT NULL, `fee` INTEGER NOT NULL, `position` INTEGER NOT NULL)")
+    }
+}
+
 @Database(
-    entities = [EntryEntity::class, CategoryEntity::class, AssetEntity::class, AssetGroupEntity::class, BudgetEntity::class, NoteEntity::class, InboxEntity::class],
-    version = 3,
+    entities = [EntryEntity::class, CategoryEntity::class, AssetEntity::class, AssetGroupEntity::class, BudgetEntity::class, NoteEntity::class, InboxEntity::class,
+        ScheduleEntity::class, ScheduleRunEntity::class, InstallmentEntity::class, InstallmentPartEntity::class, FavoriteEntity::class],
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -47,7 +59,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "chagok.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build().also { instance = it }
         }
     }

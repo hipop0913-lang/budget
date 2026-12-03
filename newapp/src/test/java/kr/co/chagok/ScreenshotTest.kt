@@ -287,6 +287,65 @@ class ScreenshotTest {
         shotOverlay("$prefix-stats-cat")
     }
 
+    /** 정기 · 할부 (R-1) + 할부 자세히 + 정기지출 추가 + 입력 화면 즐겨찾기 · 할부 */
+    private fun recurFlow(prefix: String) {
+        seed()
+        runBlocking {
+            val app = RuntimeEnvironment.getApplication() as ChagokApp
+            val dao = app.db.dao()
+            val w = app.db.openHelper.writableDatabase
+            listOf("schedules", "schedule_runs", "installments", "installment_parts", "favorites").forEach { w.execSQL("DELETE FROM $it") }
+            val today = java.time.LocalDate.now()
+            val ym = java.time.YearMonth.from(today)
+            fun day(n: Int) = kr.co.chagok.data.Recur.dayIn(ym, n).toString()
+            val prev = ym.minusMonths(1)
+            dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "적금", kind = kr.co.chagok.data.Kind.TRANSFER, amount = 500_000, account = "생활비통장", toAccount = "저축통장", freq = "monthly", anchor = 1, startDate = prev.atDay(1).toString(), nextDate = prev.atDay(1).toString()))
+            dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "넷플릭스", amount = 17_000, category = "문화/여가", account = "생활 신용카드", freq = "monthly", anchor = today.dayOfMonth, startDate = day(today.dayOfMonth), nextDate = day(today.dayOfMonth)))
+            dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "통신비", amount = 55_000, category = "고정지출 › 통신료", account = "생활비통장", freq = "monthly", anchor = 25, startDate = day(25), nextDate = day(25)))
+            dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "관리비", amount = 180_000, category = "고정지출 › 관리비", account = "생활비통장", freq = "monthly", anchor = 31, startDate = prev.atEndOfMonth().toString(), nextDate = prev.atEndOfMonth().toString(), mode = "confirm"))
+            dao.saveInstallment(kr.co.chagok.data.InstallmentEntity(name = "노트북", total = 2_390_000, months = 12, startDate = kr.co.chagok.data.Recur.dayIn(ym.minusMonths(2), 10).toString(), category = "문화/여가", account = "생활 신용카드", note = "노트북"))
+            dao.saveFavorite(kr.co.chagok.data.FavoriteEntity(name = "점심", amount = 9_500, category = "식비 › 점심식대", account = "체크카드", note = "점심"))
+            dao.saveFavorite(kr.co.chagok.data.FavoriteEntity(name = "지하철", amount = 1_450, category = "교통/차량", account = "체크카드", note = "지하철"))
+            kr.co.chagok.data.RecurRunner(dao).run()
+        }
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("더보기").performClick()
+        settle()
+        rule.onNodeWithText("정기·할부").performClick()
+        settle()
+        shot("$prefix-recur")
+        rule.onNodeWithContentDescription("노트북 할부", substring = true).performScrollTo().performClick()
+        settle()
+        shot("$prefix-installment")
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        settle()
+        rule.onNodeWithContentDescription("정기·할부 추가").performClick()
+        settle()
+        rule.onNodeWithText("정기지출 · 반복 내역").performClick()
+        settle()
+        rule.onNodeWithContentDescription("일정 이름").performTextInput("통신비")
+        settle()
+        shot("$prefix-schedule")
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        settle()
+        rule.onNodeWithContentDescription("정기·할부 추가").performClick()
+        settle()
+        rule.onNodeWithText("할부").performClick()
+        settle()
+        rule.onNodeWithContentDescription("즐겨찾기 점심").performClick()
+        rule.onNodeWithContentDescription("자산").performClick()
+        settle()
+        rule.onNodeWithContentDescription("생활 신용카드", substring = true).performClick()
+        settle()
+        rule.onNodeWithContentDescription("12개월").performClick()
+        settle()
+        shot("$prefix-entry-fav")
+    }
+
+    @Test fun recur() = recurFlow("light")
+    @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun recurDark() = recurFlow("dark")
+
     @Test fun stats() = statsFlow("light")
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun statsDark() = statsFlow("dark")
 

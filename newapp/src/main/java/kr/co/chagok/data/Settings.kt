@@ -57,6 +57,31 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("hide_recent", false)
         set(v) = prefs.edit().putBoolean("hide_recent", v).apply()
 
+    /** 앱 잠금 중에도 홈 화면 위젯에 금액 보이기 */
+    var widgetShowLocked: Boolean
+        get() = prefs.getBoolean("widget_show_locked", false)
+        set(v) = prefs.edit().putBoolean("widget_show_locked", v).apply()
+
+    /** 매일 기록 알림 */
+    var reminderOn: Boolean
+        get() = prefs.getBoolean("reminder_on", false)
+        set(v) = prefs.edit().putBoolean("reminder_on", v).apply()
+
+    /** 알림 시각 (자정부터 분). 기본 오후 9시 */
+    var reminderMinutes: Int
+        get() = prefs.getInt("reminder_minutes", 21 * 60).coerceIn(0, 24 * 60 - 1)
+        set(v) = prefs.edit().putInt("reminder_minutes", v).apply()
+
+    /** 알림 요일 (비트 0=일요일 … 6=토요일). 기본 매일 */
+    var reminderDays: Int
+        get() = prefs.getInt("reminder_days", 0b1111111)
+        set(v) = prefs.edit().putInt("reminder_days", v).apply()
+
+    /** 이미 기록한 날은 안 보내기 */
+    var reminderSkipRecorded: Boolean
+        get() = prefs.getBoolean("reminder_skip_recorded", true)
+        set(v) = prefs.edit().putBoolean("reminder_skip_recorded", v).apply()
+
     /** 최근 찾은 말 (최근 것 먼저, 최대 8개) */
     var recentSearches: List<String>
         get() = (prefs.getString("recent_searches", "") ?: "").split('\n').filter { it.isNotBlank() }

@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">차곡</string>
+    <string name="widget_summary_label">차곡 이번 달</string>
+    <string name="widget_summary_desc">이번 달 쓴 돈 · 예산 · 오늘 지출, 바로 입력</string>
+    <string name="widget_quick_label">차곡 바로 입력</string>
+    <string name="widget_quick_desc">오늘 쓴 돈과 바로 입력 버튼</string>
 </resources>

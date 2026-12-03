@@ -87,6 +87,20 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     /** 검색 조건 (내역 고치고 돌아와도 남게) */
     val search = MutableStateFlow(kr.co.chagok.ui.search.SearchQuery())
 
+    /** 위젯 · 알림에서 "바로 입력"으로 열었을 때 */
+    val requestNew = MutableStateFlow(false)
+
+    // ---------- 월 메모 ----------
+    val notes: StateFlow<List<kr.co.chagok.data.NoteEntity>> = dao.notes().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun saveNote(month: YearMonth, id: Long, body: String) = viewModelScope.launch {
+        val b = body.trim()
+        if (b.isEmpty()) { if (id != 0L) dao.deleteNote(kr.co.chagok.data.NoteEntity(id, month.toString(), "")); return@launch }
+        dao.saveNote(kr.co.chagok.data.NoteEntity(id, month.toString(), b))
+    }
+
+    fun deleteNote(n: kr.co.chagok.data.NoteEntity) = viewModelScope.launch { dao.deleteNote(n) }
+
     /** 앱 잠금 중인지. 앱을 처음 켤 때 잠금이 켜져 있으면 잠긴 채로 시작 */
     val locked = MutableStateFlow(settings.lockOn && kr.co.chagok.ui.lock.AppLock.deviceSecure(app))
     val view = MutableStateFlow(ViewState(month = periods.period(today), selected = today))
@@ -418,6 +432,15 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         // 저장된 자료가 있으면(백업을 불러왔거나 이미 쓰던 중) 처음 화면을 건너뛴다
         viewModelScope.launch {
             data.collect { if (it.loaded && it.categories.isNotEmpty() && !started.value) { settings.started = true; started.value = true } }
+        }
+        // 내역 · 예산이 바뀌면 홈 화면 위젯도 (잠깐 모아서) 새로 그림
+        viewModelScope.launch {
+            var job: kotlinx.coroutines.Job? = null
+            data.collect { d ->
+                if (!d.loaded) return@collect
+                job?.cancel()
+                job = launch { kotlinx.coroutines.delay(700); kr.co.chagok.widget.Widgets.refresh(getApplication()) }
+            }
         }
     }
 

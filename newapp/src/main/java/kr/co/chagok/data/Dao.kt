@@ -192,6 +192,25 @@ interface LedgerDao {
     @Query("SELECT * FROM notes")
     suspend fun allNotes(): List<NoteEntity>
 
+    @Query("SELECT * FROM notes ORDER BY id DESC")
+    fun notes(): Flow<List<NoteEntity>>
+
+    @Upsert
+    suspend fun saveNote(n: NoteEntity)
+
+    @Delete
+    suspend fun deleteNote(n: NoteEntity)
+
+    // 위젯 · 기록 알림
+    @Query("SELECT * FROM entries WHERE date >= :from AND date <= :to")
+    suspend fun entriesBetween(from: String, to: String): List<EntryEntity>
+
+    @Query("SELECT COUNT(*) FROM entries WHERE date = :date")
+    suspend fun countOn(date: String): Int
+
+    @Query("SELECT COUNT(*) FROM inbox WHERE status = 'pending'")
+    suspend fun pendingInboxCount(): Int
+
     @Insert
     suspend fun insertNotes(items: List<NoteEntity>)
 

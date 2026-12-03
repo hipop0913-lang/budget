@@ -110,9 +110,13 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
                     item { Spacer(Modifier.height(10.dp)) }
                     if (dayList.isEmpty()) item { EmptyNote("${view.selected.monthValue}월 ${view.selected.dayOfMonth}일", "이 날은 기록이 없어요.") }
                     else item { DayCard(view.selected, dayList, iconOf, pick) }
+                    if (!selecting) item { MonthNotes(vm, month) }
                 }
                 2 -> item { Spacer(Modifier.height(10.dp)); YearList(vm, month.year, data.entries) }
-                3 -> item { Spacer(Modifier.height(10.dp)); Settlement(periodEntries, data.categories, sum) }
+                3 -> {
+                    item { Spacer(Modifier.height(10.dp)); Settlement(periodEntries, data.categories, sum) }
+                    item { MonthNotes(vm, month) }
+                }
             }
         }
     }

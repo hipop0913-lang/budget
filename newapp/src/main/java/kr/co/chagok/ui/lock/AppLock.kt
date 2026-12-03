@@ -132,6 +132,7 @@ fun LockSettings(vm: LedgerViewModel, onBack: () -> Unit, onHideRecent: (Boolean
     var on by remember { mutableStateOf(s.lockOn) }
     var delay by remember { mutableStateOf(s.lockDelay) }
     var hide by remember { mutableStateOf(s.hideRecent) }
+    var widget by remember { mutableStateOf(s.widgetShowLocked) }
     var needLock by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
     fun toggleLock() {
@@ -142,6 +143,7 @@ fun LockSettings(vm: LedgerViewModel, onBack: () -> Unit, onHideRecent: (Boolean
             onOk = {
                 AppLock.authenticating = false; AppLock.lastAuthAt = SystemClock.elapsedRealtime()
                 on = !on; s.lockOn = on
+                kr.co.chagok.widget.Widgets.refresh(context)
                 Toast.makeText(context, if (on) "앱 잠금을 켰어요" else "앱 잠금을 껐어요", Toast.LENGTH_SHORT).show()
             },
             onFail = { AppLock.authenticating = false; Toast.makeText(context, it, Toast.LENGTH_LONG).show() },
@@ -169,6 +171,9 @@ fun LockSettings(vm: LedgerViewModel, onBack: () -> Unit, onHideRecent: (Boolean
         }
         ToggleCard("최근 앱 화면 가리기", "최근 앱 목록 · 화면 캡처에서 금액이 안 보이게", hide) {
             hide = !hide; s.hideRecent = hide; onHideRecent(hide)
+        }
+        if (on) ToggleCard("위젯에 금액 보이기", "잠금 중에도 홈 화면 위젯에 쓴 돈 표시 (끄면 가려요)", widget) {
+            widget = !widget; s.widgetShowLocked = widget; kr.co.chagok.widget.Widgets.refresh(context)
         }
         Text("알림 모으기 · 정기 입력은 잠겨 있어도 그대로 동작해요", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp))
         Spacer(Modifier.height(24.dp))

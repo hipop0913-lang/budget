@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 홈 화면 위젯 -->
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_ink">#222428</color>
+    <color name="widget_sub">#666C76</color>
+    <color name="widget_track">#F1F2F6</color>
+    <color name="widget_coral">#F25B50</color>
+    <color name="widget_coral_ink">#D94136</color>
+    <color name="widget_coral_soft">#FFECEA</color>
+</resources>

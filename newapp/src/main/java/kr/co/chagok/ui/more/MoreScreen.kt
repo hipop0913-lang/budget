@@ -97,7 +97,7 @@ fun rememberImport(vm: LedgerViewModel, onDone: () -> Unit = {}): () -> Unit {
 fun MoreScreen(
     vm: LedgerViewModel, bottom: PaddingValues, onThemeChange: (String) -> Unit,
     onAssetView: (String) -> Unit = {}, onCategories: () -> Unit = {}, onAssets: () -> Unit = {}, onCollect: () -> Unit = {}, onRecur: () -> Unit = {},
-    onBudget: () -> Unit = {}, onLock: () -> Unit = {},
+    onBudget: () -> Unit = {}, onLock: () -> Unit = {}, onRemind: () -> Unit = {},
 ) {
     val c = LocalAppColors.current
     val context = LocalContext.current
@@ -123,6 +123,7 @@ fun MoreScreen(
             Item("정기·할부", "정기지출 · 반복 내역 · 할부 · 즐겨찾기") { onRecur() }
         }
         Section("알림") {
+            Item("매일 기록 알림", if (vm.settings.reminderOn) kr.co.chagok.remind.Reminder.daysLabel(vm.settings.reminderDays) + " " + kr.co.chagok.remind.Reminder.timeLabel(vm.settings.reminderMinutes) else "꺼짐 · 정한 시간에 오늘 기록 알려주기") { onRemind() }
             Item("은행·카드 알림 모으기", if (kr.co.chagok.collect.Collector.enabled(context)) "모으는 중 · 앱 ${kr.co.chagok.collect.Collector.apps(context).size}개" else "꺼짐 · 눌러서 설정") { onCollect() }
         }
         Section("보안") {

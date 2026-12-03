@@ -367,6 +367,10 @@ class ScreenshotTest {
             dao.saveBudgets(listOf("" to 2_000_000L, "식비" to 400_000L, "고정지출" to 300_000L, "교통/차량" to 100_000L, "문화/여가" to 50_000L)
                 .map { (c, a) -> kr.co.chagok.data.BudgetEntity("2026-11", c, a) })
             app.settings.recentSearches = listOf("스타벅스", "관리비", "택시")
+            app.db.openHelper.writableDatabase.execSQL("DELETE FROM notes")
+            dao.insertNotes(listOf(kr.co.chagok.data.NoteEntity(month = "2026-11", body = "카드 혜택: 현대카드 마트 5% (월 1만원까지)"),
+                kr.co.chagok.data.NoteEntity(month = "2026-11", body = "자동차 보험 갱신 12/10, 견적 받아두기"),
+                kr.co.chagok.data.NoteEntity(month = "2026-11", body = "이번 달 경조사 2번 — 다음 달은 식비 줄이기")))
         }
         rule.activityRule.scenario.recreate()
         rule.waitForIdle()
@@ -389,9 +393,25 @@ class ScreenshotTest {
         settle()
         rule.onNodeWithContentDescription("더보기").performClick()
         settle()
-        rule.onNodeWithText("앱 잠금").performClick()
-        settle()
+        tapMore("앱 잠금")
         shot("$prefix-lock-settings")
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        settle()
+        tapMore("매일 기록 알림")
+        shot("$prefix-remind")
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        settle()
+        // 월 메모: 결산 탭 아래
+        rule.onNodeWithContentDescription("가계부").performClick()
+        settle()
+        rule.runOnIdle { vm.setTab(3) }
+        settle()
+        rule.onNodeWithContentDescription("11월 메모 쓰기").performScrollTo()
+        settle()
+        shot("$prefix-notes")
+        rule.onNodeWithContentDescription("11월 메모 쓰기").performClick()
+        settle()
+        shotOverlay("$prefix-note-edit")
     }
 
     @Test fun extras() = extrasFlow("light")

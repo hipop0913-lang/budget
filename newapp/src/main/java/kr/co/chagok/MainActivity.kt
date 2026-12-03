@@ -70,6 +70,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        kr.co.chagok.widget.Widgets.refresh(this)
         if (isChangingConfigurations || AppLock.ignore()) return
         stoppedAt = android.os.SystemClock.elapsedRealtime()
         // "바로"는 나가는 순간 잠가서 최근 앱 미리보기에도 잠금 화면이 보이게
@@ -84,6 +85,20 @@ class MainActivity : FragmentActivity() {
         stoppedAt = 0
     }
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    /** 위젯 · 알림의 "바로 입력" */
+    private fun handle(intent: android.content.Intent?) {
+        if (intent?.action == kr.co.chagok.widget.Widgets.ACTION_NEW) {
+            vm.requestNew.value = true
+            intent.action = android.content.Intent.ACTION_MAIN // 화면 돌려도 다시 열리지 않게
+            androidx.core.app.NotificationManagerCompat.from(this).cancel(kr.co.chagok.remind.Reminder.NOTIFICATION_ID)
+        }
+    }
+
     fun applyHideRecent(on: Boolean) {
         if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
     }
@@ -94,12 +109,15 @@ class MainActivity : FragmentActivity() {
         kr.co.chagok.collect.Collector.ensureBound(this)
         // 그날이 온 정기 · 반복 · 할부 회차 입력
         vm.processDue()
+        // 기록 알림 · 자정 위젯 알람 다시 맞춤
+        kr.co.chagok.remind.Reminder.schedule(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         applyHideRecent(vm.settings.hideRecent)
+        handle(intent)
         setContent {
             var theme by remember { mutableStateOf(vm.settings.theme) }
             var intro by rememberSaveable { mutableStateOf(true) }
@@ -144,6 +162,18 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     var budgetOpen by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var lockOpen by rememberSaveable { mutableStateOf(false) }
+    var remindOpen by rememberSaveable { mutableStateOf(false) }
+    val requestNew by vm.requestNew.collectAsStateWithLifecycle()
+    // 위젯 · 알림 "바로 입력": 열려 있던 화면을 닫고 입력 화면
+    LaunchedEffect(requestNew) {
+        if (requestNew && started) {
+            vm.requestNew.value = false
+            budgetOpen = false; lockOpen = false; remindOpen = false; searchOpen = false; managingCategories = false; collectOpen = false; inboxOpen = false
+            recurOpen = false; scheduleNew = false; scheduleEdit = null; installmentId = 0L; assetCreating = false; assetEditing = null
+            inboxDraft = null; confirmRun = null; editing = null
+            vm.goToday(); creating = true
+        }
+    }
     if (!started) { Welcome(vm); return }
     if (assetCreating || assetEditing != null) {
         AssetEditor(vm, assetEditing) { assetCreating = false; assetEditing = null }
@@ -170,6 +200,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     if (collectOpen) { CollectSettings(vm, onBack = { collectOpen = false }, onHistory = { collectOpen = false; inboxOpen = true }); return }
     if (inboxOpen) { InboxScreen(vm, onBack = { inboxOpen = false }, onSettings = { collectOpen = true }, onEdit = { item, e -> inboxDraft = item to e }); return }
     if (budgetOpen) { kr.co.chagok.ui.budget.BudgetScreen(vm) { budgetOpen = false }; return }
+    if (remindOpen) { kr.co.chagok.ui.remind.ReminderSettings(vm) { remindOpen = false }; return }
     if (lockOpen) { kr.co.chagok.ui.lock.LockSettings(vm, onBack = { lockOpen = false }, onHideRecent = onHideRecent); return }
     if (searchOpen && !creating && editing == null) { kr.co.chagok.ui.search.SearchScreen(vm, onBack = { searchOpen = false }) { editing = it }; return }
     if (creating || editing != null) {
@@ -203,7 +234,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
                     0 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true }, onBudget = { budgetOpen = true }) { editing = it }
                     1 -> StatsScreen(vm, bottom) { editing = it }
                     2 -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
-                    else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onRecur = { recurOpen = true }, onBudget = { budgetOpen = true }, onLock = { lockOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
+                    else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onRecur = { recurOpen = true }, onBudget = { budgetOpen = true }, onLock = { lockOpen = true }, onRemind = { remindOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
                 }
             }
         }

@@ -124,6 +124,7 @@ object Icons {
     }
     val Handle = line("handle") { moveTo(5f, 8f); horizontalLineTo(19f); moveTo(5f, 12f); horizontalLineTo(19f); moveTo(5f, 16f); horizontalLineTo(19f) }
     val Pen = line("pen") { moveTo(4f, 20f); horizontalLineTo(8f); lineTo(19f, 9f); lineTo(15f, 5f); lineTo(4f, 16f); close(); moveTo(13.5f, 6.5f); lineTo(17.5f, 10.5f) }
+    val Note = line("note") { moveTo(6f, 4f); horizontalLineTo(15f); lineTo(18f, 7f); verticalLineTo(20f); horizontalLineTo(6f); close(); moveTo(9f, 11f); horizontalLineTo(15f); moveTo(9f, 15f); horizontalLineTo(15f) }
     val Lock = line("lock") {
         moveTo(6f, 11f); horizontalLineTo(18f); arcTo(1.5f, 1.5f, 0f, false, true, 19.5f, 12.5f); verticalLineTo(19f); arcTo(1.5f, 1.5f, 0f, false, true, 18f, 20.5f)
         horizontalLineTo(6f); arcTo(1.5f, 1.5f, 0f, false, true, 4.5f, 19f); verticalLineTo(12.5f); arcTo(1.5f, 1.5f, 0f, false, true, 6f, 11f); close()

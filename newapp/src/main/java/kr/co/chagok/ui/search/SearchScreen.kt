@@ -304,7 +304,7 @@ private fun Start(recent: List<String>, onPick: (String) -> Unit, onRemove: (Str
                 "#회의" to "태그 · 메모",
             ).forEach { (ex, what) ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(ex) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(ex, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(118.dp))
+                    Text(ex, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(132.dp))
                     Text(what, color = c.sub, fontSize = 13.sp)
                 }
             }

@@ -1,6 +1,7 @@
 package kr.co.chagok.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,29 +30,37 @@ import kr.co.chagok.ui.common.Icons
 import kr.co.chagok.ui.common.signed
 import kr.co.chagok.ui.theme.LocalAppColors
 
-/** D-2 아래쪽: 합계 · 복사 · 삭제 n건 (하단 탭 자리) */
+/** D-2 아래쪽 (시안 B-1 두 줄 카드): 위 줄 "n건 선택 · 합계", 아래 줄 [오늘로 복사] [삭제 n건] */
 @Composable
 fun SelectionBar(selected: List<EntryEntity>, onCopy: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalAppColors.current
     val net = selected.sumOf { it.incomeAmount } - selected.sumOf { it.expenseAmount }
-    Row(
-        modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-            .shadow(if (c.dark) 16.dp else 10.dp, RoundedCornerShape(32.dp))
-            .clip(RoundedCornerShape(32.dp)).background(c.navBg).height(64.dp).padding(start = 18.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(
+        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 14.dp)
+            .shadow(if (c.dark) 18.dp else 12.dp, RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(26.dp)).background(if (c.dark) c.card2 else c.card).padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 12.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text("합계", color = c.sub, fontSize = 11.sp)
-            Text(signed(net) + "원", color = when { net > 0 -> c.inc; net < 0 -> c.pri; else -> c.ink }, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.Bottom) {
+            Text("${selected.size}건 선택", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            Text("합계", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp, bottom = 2.dp))
+            Text(signed(net) + "원", color = when { net > 0 -> c.inc; net < 0 -> c.pri; else -> c.ink }, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
-        Row(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(c.card2).clickable(role = Role.Button, onClick = onCopy)
-            .padding(horizontal = 16.dp).semantics { contentDescription = "오늘 날짜로 복사" }, verticalAlignment = Alignment.CenterVertically) {
-            Text("복사", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        }
-        Row(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(c.pri).clickable(role = Role.Button, onClick = onDelete)
-            .padding(horizontal = 18.dp).semantics { contentDescription = "${selected.size}건 삭제" }, verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Trash, Color.White, 18.dp)
-            Text("삭제 ${selected.size}건", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 5.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 복사: 테두리 버튼 (바와 다른 바탕 + 테두리로 다크에서도 잘 보이게)
+            Row(Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(if (c.dark) c.card else c.card2)
+                .border(1.5.dp, if (c.dark) Color(0xFF3A3F49) else c.line, RoundedCornerShape(16.dp))
+                .clickable(role = Role.Button, onClick = onCopy).semantics { contentDescription = "오늘 날짜로 복사" },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Copy, c.ink, 18.dp)
+                Text("오늘로 복사", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
+            }
+            // 삭제: 꽉 찬 코랄
+            Row(Modifier.weight(1.2f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(c.pri)
+                .clickable(role = Role.Button, onClick = onDelete).semantics { contentDescription = "${selected.size}건 삭제" },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Trash, Color.White, 18.dp)
+                Text("삭제 ${selected.size}건", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp))
+            }
         }
     }
 }

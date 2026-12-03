@@ -121,3 +121,37 @@ data class NoteEntity(
     val month: String,
     val body: String,
 )
+
+/**
+ * 은행·카드 알림 보관함 (확인 대기 → 저장/무시).
+ * 백업 파일에는 넣지 않는다 (기존 앱과 같음).
+ */
+@Entity(tableName = "inbox", indices = [Index(value = ["fingerprint"], unique = true), Index(value = ["status", "postedAt"])])
+data class InboxEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 같은 알림이 두 번 들어오지 않게 (앱 · 제목 · 내용 · 받은 시각) */
+    val fingerprint: String,
+    val pkg: String,
+    val appName: String,
+    val title: String,
+    val body: String,
+    val postedAt: Long,
+    /** expense · income · transfer · cancel · card_bill · unknown */
+    val kind: String,
+    val amount: Long = 0,
+    val party: String = "",
+    val date: String,
+    val time: String = "",
+    /** 날짜를 알림 글에서 찾았는지 (못 찾으면 받은 날) */
+    val dateFromText: Boolean = false,
+    /** pending · saved · ignored */
+    val status: String = InboxStatus.PENDING,
+    val entryId: Long = 0,
+    val handledAt: Long = 0,
+)
+
+object InboxStatus {
+    const val PENDING = "pending"
+    const val SAVED = "saved"
+    const val IGNORED = "ignored"
+}

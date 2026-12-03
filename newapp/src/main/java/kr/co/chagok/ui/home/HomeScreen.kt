@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -67,7 +68,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 @Composable
-fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onEdit: (EntryEntity) -> Unit) {
+fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit = {}, onEdit: (EntryEntity) -> Unit) {
     val c = LocalAppColors.current
     val data by vm.data.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
@@ -82,6 +83,7 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onEdit: (EntryEntity)
     val iconOf = { e: EntryEntity -> icons[(if (e.kind == Kind.INCOME) "1:" else "0:") + e.rootCategory] ?: "" }
     val budget = if (yearly) 0L else vm.wholeBudget(data.budgets, month)
     val selection by vm.selection.collectAsStateWithLifecycle()
+    val pending by vm.pendingInbox.collectAsStateWithLifecycle()
     val selecting = selection.isNotEmpty()
     val pick = Pick(selection, { vm.toggleSelect(it.id) }, { ids -> vm.toggleGroup(ids) }, onEdit)
 
@@ -93,6 +95,8 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onEdit: (EntryEntity)
             else item { Header(label = if (yearly) "${month.year}년" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now())) }
             item { Segmented(listOf("목록", "달력", "월별", "결산"), view.tab, vm::setTab, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) }
             item { SummaryCard(sum, budget, if (yearly) "올해 잔액" else "잔액") }
+            // 확인할 알림이 있을 때만 배너
+            if (pending.isNotEmpty() && !selecting) item { InboxBanner(pending, onInbox) }
             when (view.tab) {
                 0 -> {
                     val groups = vm.groups(periodEntries)
@@ -111,6 +115,29 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onEdit: (EntryEntity)
                 3 -> item { Spacer(Modifier.height(10.dp)); Settlement(periodEntries, data.categories, sum) }
             }
         }
+    }
+}
+
+/** 확인할 알림 배너 (대기 알림 있을 때만) */
+@Composable
+private fun InboxBanner(pending: List<kr.co.chagok.data.InboxEntity>, onClick: () -> Unit) {
+    val c = LocalAppColors.current
+    val first = pending.first()
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).clip(RoundedCornerShape(20.dp)).background(c.ink)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp)
+        .semantics { contentDescription = "확인할 알림 ${pending.size}건, 눌러서 확인" }, verticalAlignment = Alignment.CenterVertically) {
+        Box {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.pri), contentAlignment = Alignment.Center) { Icon(Icons.Bell, Color.White, 20.dp) }
+            Box(Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp).size(20.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                Text("${pending.size}", color = c.pri, fontSize = 11.sp, fontWeight = FontWeight.Black)
+            }
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text("확인할 알림 ${pending.size}건", color = c.bg, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Text(first.party.ifBlank { first.appName } + (if (first.amount > 0) " ${num(first.amount)}원" else "") + (if (pending.size > 1) " 외 ${pending.size - 1}건" else ""),
+                color = c.bg.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+        }
+        Icon(Icons.Chevron, c.bg, 18.dp)
     }
 }
 

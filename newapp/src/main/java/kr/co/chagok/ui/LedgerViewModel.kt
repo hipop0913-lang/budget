@@ -11,6 +11,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kr.co.chagok.ChagokApp
 import kr.co.chagok.data.AssetEntity
+import kr.co.chagok.data.InboxEntity
+import kr.co.chagok.data.InboxStatus
+import kr.co.chagok.collect.Collector
+import kr.co.chagok.collect.Suggest
+import kr.co.chagok.collect.Suggestion
 import kr.co.chagok.data.AssetGroupEntity
 import kr.co.chagok.data.AssetKind
 import kr.co.chagok.data.CardVault
@@ -120,6 +125,47 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(entry: EntryEntity) = viewModelScope.launch { dao.deleteEntry(entry) }
+
+    // ---------- 은행·카드 알림 보관함 ----------
+    val pendingInbox: StateFlow<List<InboxEntity>> = dao.pendingInbox().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val handledInbox: StateFlow<List<InboxEntity>> = dao.handledInbox().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    fun suggest(item: InboxEntity, d: LedgerData = data.value): Suggestion =
+        Suggest.of(item, d.entries, d.categories, d.assets, Collector.assetFor(getApplication(), item.pkg))
+
+    fun duplicateOf(entry: EntryEntity): EntryEntity? = Suggest.duplicate(entry, data.value.entries)
+
+    /** 알림을 내역으로 저장 */
+    fun saveInbox(item: InboxEntity, entry: EntryEntity, done: () -> Unit = {}) = viewModelScope.launch {
+        val id = dao.saveEntry(entry.copy(id = 0, createdAt = System.currentTimeMillis()))
+        dao.markInbox(item.id, InboxStatus.SAVED, id, System.currentTimeMillis())
+        done()
+    }
+
+    /** 이미 다른 화면(입력 화면)에서 저장한 경우 표시만 */
+    fun markInboxSaved(item: InboxEntity, entryId: Long) = viewModelScope.launch { dao.markInbox(item.id, InboxStatus.SAVED, entryId, System.currentTimeMillis()) }
+    fun ignoreInbox(item: InboxEntity) = viewModelScope.launch { dao.markInbox(item.id, InboxStatus.IGNORED, 0, System.currentTimeMillis()) }
+    fun restoreInbox(item: InboxEntity) = viewModelScope.launch { dao.markInbox(item.id, InboxStatus.PENDING, 0, 0) }
+    fun clearInboxHistory() = viewModelScope.launch { dao.clearHandledInbox() }
+
+    /** 추천대로 모두 저장 (확실한 것만, 중복 의심은 남김). 결과: 저장 수 to 남긴 수 */
+    fun saveAllSuggested(done: (Int, Int) -> Unit) = viewModelScope.launch {
+        val d = data.value
+        var saved = 0; var left = 0
+        val added = ArrayList<EntryEntity>()
+        for (item in pendingInbox.value) {
+            val sg = suggest(item, d)
+            if (!sg.quick) { left++; continue }
+            if (Suggest.duplicate(sg.entry, d.entries + added) != null) { left++; continue }
+            val id = dao.saveEntry(sg.entry.copy(createdAt = System.currentTimeMillis()))
+            dao.markInbox(item.id, InboxStatus.SAVED, id, System.currentTimeMillis())
+            added += sg.entry
+            saved++
+        }
+        done(saved, left)
+    }
+
+    fun pasteToInbox(text: String, done: (String?) -> Unit) = viewModelScope.launch { done(Collector.paste(dao, text)) }
 
     // ---------- 여러 건 선택 (D-2) ----------
     val selection = MutableStateFlow<Set<Long>>(emptySet())

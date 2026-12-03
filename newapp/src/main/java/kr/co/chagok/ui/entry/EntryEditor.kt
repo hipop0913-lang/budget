@@ -86,19 +86,21 @@ private enum class Field { NONE, AMOUNT, FEE }
 /** 내역 입력 · 수정 (시안 E-1 폼 카드) */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalDate, onClose: () -> Unit) {
+fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalDate, draft: EntryEntity? = null, onSaved: (Long) -> Unit = {}, onClose: () -> Unit) {
+    // draft: 알림 등에서 미리 채운 새 내역 (저장하면 onSaved 로 새 번호)
+    val seed = original ?: draft
     val c = LocalAppColors.current
     val data by vm.data.collectAsStateWithLifecycle()
-    var kind by rememberSaveable { mutableStateOf(original?.kind ?: Kind.EXPENSE) }
-    var amount by rememberSaveable { mutableStateOf(original?.amount?.toString() ?: "") }
-    var fee by rememberSaveable { mutableStateOf(original?.fee?.takeIf { it > 0 }?.toString() ?: "") }
-    var date by rememberSaveable { mutableStateOf(original?.date ?: defaultDate.toString()) }
-    var category by rememberSaveable { mutableStateOf(original?.category ?: "") }
-    var account by rememberSaveable { mutableStateOf(original?.account ?: lastAccount(data.entries)) }
-    var toAccount by rememberSaveable { mutableStateOf(original?.toAccount ?: "") }
-    var note by rememberSaveable { mutableStateOf(original?.note ?: "") }
-    var party by rememberSaveable { mutableStateOf(original?.counterparty ?: "") }
-    var memo by rememberSaveable { mutableStateOf(original?.memo ?: "") }
+    var kind by rememberSaveable { mutableStateOf(seed?.kind ?: Kind.EXPENSE) }
+    var amount by rememberSaveable { mutableStateOf(seed?.amount?.takeIf { it > 0 }?.toString() ?: "") }
+    var fee by rememberSaveable { mutableStateOf(seed?.fee?.takeIf { it > 0 }?.toString() ?: "") }
+    var date by rememberSaveable { mutableStateOf(seed?.date ?: defaultDate.toString()) }
+    var category by rememberSaveable { mutableStateOf(seed?.category ?: "") }
+    var account by rememberSaveable { mutableStateOf(seed?.account ?: lastAccount(data.entries)) }
+    var toAccount by rememberSaveable { mutableStateOf(seed?.toAccount ?: "") }
+    var note by rememberSaveable { mutableStateOf(seed?.note ?: "") }
+    var party by rememberSaveable { mutableStateOf(seed?.counterparty ?: "") }
+    var memo by rememberSaveable { mutableStateOf(seed?.memo ?: "") }
     var active by remember { mutableStateOf(if (original == null) Field.AMOUNT else Field.NONE) }
     var picker by remember { mutableStateOf("") } // "category" | "account" | "to" | "date"
     var error by remember { mutableStateOf("") }
@@ -122,7 +124,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             counterparty = if (kind == Kind.TRANSFER) "" else party.trim(),
             fee = if (kind == Kind.TRANSFER) Calc.eval(fee) ?: 0 else 0,
             memo = memo.trim(), remark = original?.remark ?: "", photoUri = original?.photoUri ?: "",
-            time = original?.time ?: "", tags = original?.tags ?: "", autoDebit = original?.autoDebit ?: false,
+            time = seed?.time ?: "", tags = original?.tags ?: "", autoDebit = original?.autoDebit ?: false,
             createdAt = original?.createdAt ?: System.currentTimeMillis(),
         )
     }
@@ -132,7 +134,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icons.Close, "입력 닫기", onClose)
-            Text(if (original == null) "내역 추가" else "내역 수정", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            Text(if (original != null) "내역 수정" else if (draft != null) "알림 내역 저장" else "내역 추가", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 4.dp))
             if (original != null) IconButton(Icons.Trash, "내역 삭제", { confirmDelete = true }, tint = c.sub)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -212,10 +214,10 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             if (error.isNotEmpty()) Text(error, color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(3f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(accent)
-                    .clickable(role = Role.Button) { build()?.let { vm.save(it); onClose() } }, contentAlignment = Alignment.Center) {
+                    .clickable(role = Role.Button) { build()?.let { vm.save(it) { id -> onSaved(id) }; onClose() } }, contentAlignment = Alignment.Center) {
                     Text("저장하기", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 }
-                if (original == null) {
+                if (original == null && draft == null) {
                     Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(c.card)
                         .clickable(role = Role.Button) {
                             build()?.let { vm.save(it); amount = ""; fee = ""; note = ""; party = ""; memo = ""; error = ""; active = Field.AMOUNT }

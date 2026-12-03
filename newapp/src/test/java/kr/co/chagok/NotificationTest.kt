@@ -1,0 +1,107 @@
+package kr.co.chagok
+
+import android.content.Context
+import kotlinx.coroutines.runBlocking
+import kr.co.chagok.collect.Collector
+import kr.co.chagok.collect.Suggest
+import kr.co.chagok.data.AssetEntity
+import kr.co.chagok.data.CategoryEntity
+import kr.co.chagok.data.EntryEntity
+import kr.co.chagok.data.Kind
+import kr.co.chagok.data.NotificationParser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class NotificationTest {
+    private val zone = ZoneId.of("Asia/Seoul")
+    private val at = LocalDateTime.of(2026, 12, 3, 12, 45).atZone(zone).toInstant().toEpochMilli()
+    private fun p(title: String, body: String) = NotificationParser.parse(title, body, at, zone)
+
+    @Test fun cardApproval() {
+        val r = p("KB국민카드", "[KB국민체크] 12,800원 승인\n홍*동\n12/03 12:41\n스타벅스 강남점\n누적 1,203,400원")!!
+        assertEquals("expense", r.kind); assertEquals(12_800L, r.amount)
+        assertEquals("스타벅스 강남점", r.party); assertEquals("2026-12-03", r.date); assertEquals("12:41", r.time); assertTrue(r.dateFromText)
+    }
+
+    @Test fun depositIgnoresBalance() {
+        val r = p("NH농협", "입금 3,200,000원 12/01 09:02\n입금자 (주)회사급여\n잔액 4,655,837원")!!
+        assertEquals("income", r.kind); assertEquals(3_200_000L, r.amount); assertEquals("(주)회사급여", r.party); assertEquals("2026-12-01", r.date)
+    }
+
+    @Test fun ampmTimeFixed() {
+        // 기존 앱은 오전/오후가 붙으면 시각을 비웠음
+        assertEquals("14:05", NotificationParser.clock("오후 2:05 결제"))
+        assertEquals("00:30", NotificationParser.clock("오전 12:30"))
+        assertEquals("13:20", NotificationParser.clock("12/02 13:20 승인"))
+        assertEquals("09:07", NotificationParser.clock("9:07 AM"))
+    }
+
+    @Test fun cancelTransferAndIgnored() {
+        assertEquals("cancel", p("현대카드", "[현대카드] 54,320원 승인취소 이마트 성수점")!!.kind)
+        assertEquals("transfer", p("토스", "300,000원 이체 완료 · 받는 분 홍길동")!!.kind)
+        assertEquals("card_bill", p("농협", "카드대금 출금 412,300원")!!.kind)
+        assertNull(p("은행", "인증번호 [123456]을 입력해주세요"))
+        assertNull(p("카드", "[결제 거절] 잔액 부족 12,000원"))
+        assertNull(p("광고", "이번 주 특가 소식")) // 거래 말이 없음
+        assertEquals("unknown", p("카드", "결제 예정 금액 안내 30,000원")!!.kind)
+    }
+
+    @Test fun pastedSms() {
+        val r = NotificationParser.parsePasted("[Web발신]\n신한카드(1234)승인 김*수 9,500원(일시불)12/03 12:10 김밥천국", at, zone)!!
+        assertEquals(9_500L, r.amount); assertEquals("expense", r.kind)
+    }
+
+    @Test fun collectorFilters() = runBlocking {
+        val app = RuntimeEnvironment.getApplication() as ChagokApp
+        val dao = app.db.dao()
+        val prefs = app.getSharedPreferences("collect", Context.MODE_PRIVATE)
+        val body = "12,800원 승인 스타벅스"
+        // 꺼져 있으면 안 모음
+        assertFalse(Collector.receive(app, dao, "com.kb.card", "KB국민카드", "KB국민카드", body, at, false))
+        prefs.edit().putBoolean("enabled", true).putStringSet("apps", setOf("com.kb.card")).putLong("since", at - 60_000).apply()
+        // 켜기 전 알림(지난 알림)은 안 가져옴
+        assertFalse(Collector.receive(app, dao, "com.kb.card", "KB국민카드", "KB국민카드", body, at - 120_000, false))
+        // 고르지 않은 앱 · 묶음 요약 알림은 안 모음
+        assertFalse(Collector.receive(app, dao, "com.other", "다른앱", "다른앱", body, at, false))
+        assertFalse(Collector.receive(app, dao, "com.kb.card", "KB국민카드", "KB국민카드", body, at, true))
+        // 모음
+        assertTrue(Collector.receive(app, dao, "com.kb.card", "KB국민카드", "KB국민카드", body, at, false))
+        // 같은 알림이 다시 와도 한 번만
+        assertFalse(Collector.receive(app, dao, "com.kb.card", "KB국민카드", "KB국민카드", body, at, false))
+        assertEquals(1, dao.allInbox().size)
+        // 시작 시각이 비어 있어도 버리지 않음 (기존 앱 버그 1)
+        prefs.edit().remove("since").remove("since_com.kb.card").apply()
+        assertTrue(Collector.receive(app, dao, "com.kb.card", "KB국민카드", "KB국민카드", "9,000원 승인 김밥", at + 1000, false))
+    }
+
+    @Test fun suggestions() {
+        val cats = listOf(CategoryEntity(income = false, name = "간식,음료"), CategoryEntity(income = true, name = "급여"))
+        val assets = listOf(AssetEntity(name = "체크카드", groupName = "카드"), AssetEntity(name = "월급통장", groupName = "은행"), AssetEntity(name = "미지정", groupName = "현금"))
+        val past = listOf(EntryEntity(kind = Kind.EXPENSE, amount = 5000, category = "간식,음료", note = "", date = "2026-11-20", account = "체크카드", counterparty = "스타벅스 강남점"))
+        val item = Collector.item("com.kb", "KB", "KB", "12,800원 승인 스타벅스 강남점", at, p("KB", "[KB] 12,800원 승인\n스타벅스 강남점")!!)
+        val s = Suggest.of(item, past, cats, assets, "")
+        assertTrue(s.quick); assertEquals("간식,음료", s.entry.category); assertEquals("체크카드", s.entry.account); assertEquals(12_800L, s.entry.amount)
+        // 앱에 연결한 자산이 우선
+        assertEquals("월급통장", Suggest.of(item, past, cats, assets, "월급통장").entry.account)
+        // 급여 입금은 말로 짐작
+        val pay = Collector.item("nh", "NH", "NH", "", at, p("NH농협", "입금 3,200,000원\n입금자 (주)회사급여")!!)
+        assertEquals("급여", Suggest.of(pay, past, cats, assets, "").entry.category)
+        // 취소는 바로 저장하지 않음
+        val cancel = Collector.item("hd", "현대", "현대", "", at, p("현대카드", "54,320원 승인취소 이마트")!!)
+        assertFalse(Suggest.of(cancel, past, cats, assets, "").quick)
+        // 같은 날짜·금액은 중복 의심
+        val dupe = past.first().copy(amount = 12_800, date = "2026-12-02")
+        assertEquals(dupe, Suggest.duplicate(s.entry, listOf(dupe)))
+    }
+}

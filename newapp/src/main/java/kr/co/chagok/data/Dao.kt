@@ -10,6 +10,29 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LedgerDao {
+    // 알림 보관함
+    @Query("SELECT * FROM inbox WHERE status = 'pending' ORDER BY postedAt DESC, id DESC")
+    fun pendingInbox(): Flow<List<InboxEntity>>
+
+    @Query("SELECT * FROM inbox WHERE status <> 'pending' ORDER BY handledAt DESC, id DESC LIMIT 200")
+    fun handledInbox(): Flow<List<InboxEntity>>
+
+    @Query("SELECT COUNT(*) FROM inbox WHERE status <> 'pending'")
+    fun handledCount(): Flow<Int>
+
+    /** 같은 알림(fingerprint)이 이미 있으면 무시하고 -1 */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun offerInbox(item: InboxEntity): Long
+
+    @Query("UPDATE inbox SET status = :status, entryId = :entryId, handledAt = :at WHERE id = :id")
+    suspend fun markInbox(id: Long, status: String, entryId: Long, at: Long)
+
+    @Query("DELETE FROM inbox WHERE status <> 'pending'")
+    suspend fun clearHandledInbox()
+
+    @Query("SELECT * FROM inbox")
+    suspend fun allInbox(): List<InboxEntity>
+
     // 내역
     @Query("SELECT * FROM entries ORDER BY date DESC, time DESC, id DESC")
     fun entries(): Flow<List<EntryEntity>>

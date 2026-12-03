@@ -25,9 +25,18 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+/** 2 → 3: 은행·카드 알림 보관함 표 추가 (기존 자료 그대로) */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `inbox` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `fingerprint` TEXT NOT NULL, `pkg` TEXT NOT NULL, `appName` TEXT NOT NULL, `title` TEXT NOT NULL, `body` TEXT NOT NULL, `postedAt` INTEGER NOT NULL, `kind` TEXT NOT NULL, `amount` INTEGER NOT NULL, `party` TEXT NOT NULL, `date` TEXT NOT NULL, `time` TEXT NOT NULL, `dateFromText` INTEGER NOT NULL, `status` TEXT NOT NULL, `entryId` INTEGER NOT NULL, `handledAt` INTEGER NOT NULL)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_inbox_fingerprint` ON `inbox` (`fingerprint`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_inbox_status_postedAt` ON `inbox` (`status`, `postedAt`)")
+    }
+}
+
 @Database(
-    entities = [EntryEntity::class, CategoryEntity::class, AssetEntity::class, AssetGroupEntity::class, BudgetEntity::class, NoteEntity::class],
-    version = 2,
+    entities = [EntryEntity::class, CategoryEntity::class, AssetEntity::class, AssetGroupEntity::class, BudgetEntity::class, NoteEntity::class, InboxEntity::class],
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -38,7 +47,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "chagok.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build().also { instance = it }
         }
     }

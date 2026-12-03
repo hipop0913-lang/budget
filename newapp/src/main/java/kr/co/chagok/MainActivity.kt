@@ -50,6 +50,9 @@ import kr.co.chagok.ui.common.FloatingNav
 import kr.co.chagok.ui.common.LocalAssetNames
 import kr.co.chagok.ui.entry.EntryEditor
 import kr.co.chagok.ui.home.HomeScreen
+import kr.co.chagok.ui.inbox.CollectSettings
+import kr.co.chagok.ui.inbox.InboxScreen
+import kr.co.chagok.data.InboxEntity
 import kr.co.chagok.ui.home.SelectionBar
 import kr.co.chagok.ui.home.UndoBar
 import kr.co.chagok.ui.more.MoreScreen
@@ -59,6 +62,12 @@ import kr.co.chagok.ui.theme.LocalAppColors
 /** FragmentActivity: CVC 본인 확인(BiometricPrompt)에 필요 */
 class MainActivity : FragmentActivity() {
     private val vm: LedgerViewModel by viewModels()
+
+    override fun onResume() {
+        super.onResume()
+        // 알림 모으기: 끊긴 채 "모으는 중"으로 남지 않게 매번 다시 연결 요청
+        kr.co.chagok.collect.Collector.ensureBound(this)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -88,6 +97,9 @@ fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
     var assetEditing by remember { mutableStateOf<AssetEntity?>(null) }
     var assetCreating by rememberSaveable { mutableStateOf(false) }
     var managingCategories by rememberSaveable { mutableStateOf(false) }
+    var inboxOpen by rememberSaveable { mutableStateOf(false) }
+    var collectOpen by rememberSaveable { mutableStateOf(false) }
+    var inboxDraft by remember { mutableStateOf<Pair<InboxEntity, EntryEntity>?>(null) }
     var assetView by remember { mutableStateOf(vm.settings.assetView) }
     if (!started) { Welcome(vm); return }
     if (assetCreating || assetEditing != null) {
@@ -95,6 +107,13 @@ fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
         return
     }
     if (managingCategories) { CategoryManager(vm) { managingCategories = false }; return }
+    inboxDraft?.let { (item, draft) ->
+        // 알림을 고쳐서 저장: 미리 채운 입력 화면, 저장하면 알림을 "저장됨"으로
+        EntryEditor(vm, null, java.time.LocalDate.parse(draft.date), draft = draft, onSaved = { id -> vm.markInboxSaved(item, id) }) { inboxDraft = null }
+        return
+    }
+    if (collectOpen) { CollectSettings(vm, onBack = { collectOpen = false }, onHistory = { collectOpen = false; inboxOpen = true }); return }
+    if (inboxOpen) { InboxScreen(vm, onBack = { inboxOpen = false }, onSettings = { collectOpen = true }, onEdit = { item, e -> inboxDraft = item to e }); return }
     if (creating || editing != null) {
         EntryEditor(vm, editing, if (view.tab == 1) view.selected else java.time.LocalDate.now()) { creating = false; editing = null }
         return
@@ -123,10 +142,10 @@ fun AppRoot(vm: LedgerViewModel, onThemeChange: (String) -> Unit) {
                 scaleX = s; scaleY = s; alpha = 1f - 0.35f * off
             }) {
                 when (page) {
-                    0 -> HomeScreen(vm, bottom) { editing = it }
+                    0 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }) { editing = it }
                     1 -> Column(Modifier.fillMaxSize().background(c.bg).padding(top = 24.dp)) { EmptyNote("통계는 다음 업데이트에서", "지금은 가계부 → 결산에서 분류별 지출을 볼 수 있어요.") }
                     2 -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
-                    else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
+                    else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
                 }
             }
         }

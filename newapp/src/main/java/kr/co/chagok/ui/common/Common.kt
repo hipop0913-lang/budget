@@ -109,6 +109,12 @@ object Icons {
     val Swap = line("swap") { moveTo(7f, 4f); verticalLineTo(20f); moveTo(4f, 7f); lineTo(7f, 4f); lineTo(10f, 7f); moveTo(17f, 20f); verticalLineTo(4f); moveTo(14f, 17f); lineTo(17f, 20f); lineTo(20f, 17f) }
     val Trash = line("trash") { moveTo(4f, 7f); horizontalLineTo(20f); moveTo(10f, 11f); verticalLineTo(17f); moveTo(14f, 11f); verticalLineTo(17f); moveTo(6f, 7f); lineTo(7f, 20f); horizontalLineTo(17f); lineTo(18f, 7f); moveTo(9f, 7f); verticalLineTo(4f); horizontalLineTo(15f); verticalLineTo(7f) }
     val Chevron = Right
+    val Gear = line("gear") {
+        moveTo(15f, 12f); arcTo(3f, 3f, 0f, true, true, 9f, 12f); arcTo(3f, 3f, 0f, true, true, 15f, 12f)
+        moveTo(12f, 2.5f); verticalLineTo(5f); moveTo(12f, 19f); verticalLineTo(21.5f); moveTo(2.5f, 12f); horizontalLineTo(5f); moveTo(19f, 12f); horizontalLineTo(21.5f)
+        moveTo(5.3f, 5.3f); lineTo(7f, 7f); moveTo(17f, 17f); lineTo(18.7f, 18.7f); moveTo(5.3f, 18.7f); lineTo(7f, 17f); moveTo(17f, 7f); lineTo(18.7f, 5.3f)
+    }
+    val Bell = line("bell") { moveTo(6f, 16f); verticalLineTo(11f); arcTo(6f, 6f, 0f, false, true, 18f, 11f); verticalLineTo(16f); lineTo(20f, 18f); horizontalLineTo(4f); close(); moveTo(10f, 20f); arcTo(2f, 2f, 0f, false, false, 14f, 20f) }
     val Copy = line("copy") {
         moveTo(10f, 8f); horizontalLineTo(18f); arcTo(2f, 2f, 0f, false, true, 20f, 10f); verticalLineTo(18f); arcTo(2f, 2f, 0f, false, true, 18f, 20f)
         horizontalLineTo(10f); arcTo(2f, 2f, 0f, false, true, 8f, 18f); verticalLineTo(10f); arcTo(2f, 2f, 0f, false, true, 10f, 8f); close()

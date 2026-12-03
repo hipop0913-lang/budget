@@ -6,6 +6,7 @@ import kotlinx.coroutines.runBlocking
 import kr.co.chagok.data.AppDatabase
 import kr.co.chagok.data.AssetKind
 import kr.co.chagok.data.MIGRATION_1_2
+import kr.co.chagok.data.MIGRATION_2_3
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -37,7 +38,7 @@ class MigrationTest {
             db.execSQL("INSERT INTO assets(name, groupName, openingBalance, memo, position, hidden, archived) VALUES ('현금','현금',1000,'',1,0,0), ('체크카드','카드',0,'',2,0,0), ('저축통장','현금',50000,'',3,0,0), ('미지정','현금',0,'',4,0,0)")
             db.version = 1
         }
-        val room = Room.databaseBuilder(ctx, AppDatabase::class.java, file.absolutePath).addMigrations(MIGRATION_1_2).allowMainThreadQueries().build()
+        val room = Room.databaseBuilder(ctx, AppDatabase::class.java, file.absolutePath).addMigrations(MIGRATION_1_2, MIGRATION_2_3).allowMainThreadQueries().build()
         val assets = room.dao().allAssets().associateBy { it.name }
         assertEquals(AssetKind.CASH, assets.getValue("현금").kind)
         assertEquals(AssetKind.CARD, assets.getValue("체크카드").kind)
@@ -45,6 +46,8 @@ class MigrationTest {
         assertEquals(AssetKind.CASH, assets.getValue("미지정").kind)
         assertEquals(50000L, assets.getValue("저축통장").openingBalance)
         assertEquals("", assets.getValue("저축통장").bankName)
+        // 2 → 3: 알림 보관함 표가 생기고 비어 있음
+        assertEquals(0, room.dao().allInbox().size)
         room.close()
     }
 }

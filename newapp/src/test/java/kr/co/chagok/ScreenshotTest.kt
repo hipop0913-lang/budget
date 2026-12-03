@@ -224,6 +224,45 @@ class ScreenshotTest {
         FileOutputStream(File(dir, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** 알림 보관함: 배너 → 확인할 알림 → 중복 경고, 모으기 설정 */
+    private fun inboxFlow(prefix: String) {
+        seed()
+        runBlocking {
+            val app = RuntimeEnvironment.getApplication() as ChagokApp
+            val dao = app.db.dao()
+            val now = System.currentTimeMillis()
+            app.db.openHelper.writableDatabase.execSQL("DELETE FROM inbox") // 앞 테스트 자료 지우기
+            suspend fun add(pkg: String, name: String, body: String, at: Long, party: String, kind: String, amount: Long, date: String) =
+                dao.offerInbox(kr.co.chagok.data.InboxEntity(fingerprint = "$pkg$at", pkg = pkg, appName = name, title = name, body = body, postedAt = at,
+                    kind = kind, amount = amount, party = party, date = date, time = "12:41", dateFromText = true))
+            add("com.kb", "KB국민카드", "[KB국민체크] 8,000원 승인\n점심\n12/03 12:41", now - 60_000, "점심", "expense", 8_000, java.time.LocalDate.now().toString())
+            add("com.nh", "NH농협", "입금 3,200,000원\n입금자 (주)회사급여", now - 3_600_000, "(주)회사급여", "income", 3_200_000, java.time.LocalDate.now().toString())
+            add("com.hd", "현대카드", "[현대카드] 54,320원 일시불 승인\n장보기\n11/08 19:20", now - 86_400_000, "장보기", "expense", 54_320, "2026-11-08")
+            add("com.hd", "현대카드", "[현대카드] 12,000원 승인취소 이마트 성수점", now - 90_000_000, "이마트 성수점", "cancel", 12_000, "2026-11-07")
+        }
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
+        rule.runOnIdle { vm.openMonth(java.time.YearMonth.now()) }
+        settle()
+        shot("$prefix-banner")
+        rule.onNodeWithContentDescription("확인할 알림", substring = true).performClick()
+        settle()
+        shot("$prefix-inbox")
+        rule.onNodeWithContentDescription("알림 모으기 설정").performClick()
+        settle()
+        shot("$prefix-collect")
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        settle()
+        // 장보기: 11월 8일 같은 금액 내역이 있어 중복 경고
+        rule.onAllNodesWithContentDescription("바로 저장")[2].performScrollTo().performClick()
+        settle()
+        shotOverlay("$prefix-dup")
+    }
+
+    @Test fun inbox() = inboxFlow("light")
+    @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun inboxDark() = inboxFlow("dark")
+
     /** 시작 모션 장면 (처음 실행) */
     @Test fun intro() {
         val app = RuntimeEnvironment.getApplication() as ChagokApp

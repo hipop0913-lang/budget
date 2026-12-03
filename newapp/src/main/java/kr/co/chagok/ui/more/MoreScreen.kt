@@ -96,7 +96,7 @@ fun rememberImport(vm: LedgerViewModel, onDone: () -> Unit = {}): () -> Unit {
 @Composable
 fun MoreScreen(
     vm: LedgerViewModel, bottom: PaddingValues, onThemeChange: (String) -> Unit,
-    onAssetView: (String) -> Unit = {}, onCategories: () -> Unit = {}, onAssets: () -> Unit = {},
+    onAssetView: (String) -> Unit = {}, onCategories: () -> Unit = {}, onAssets: () -> Unit = {}, onCollect: () -> Unit = {},
 ) {
     val c = LocalAppColors.current
     val context = LocalContext.current
@@ -115,6 +115,9 @@ fun MoreScreen(
     }
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(bottom = bottom.calculateBottomPadding() + 96.dp)) {
         Text("더보기", color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 8.dp))
+        Section("알림") {
+            Item("은행·카드 알림 모으기", if (kr.co.chagok.collect.Collector.enabled(context)) "모으는 중 · 앱 ${kr.co.chagok.collect.Collector.apps(context).size}개" else "꺼짐 · 눌러서 설정") { onCollect() }
+        }
         Section("관리") {
             Item("분류 관리", "추가 · 이름 바꾸기 · 아이콘 · 순서 · 숨기기 · 삭제") { onCategories() }
             Item("자산 관리", "통장 · 카드 추가와 꾸미기") { onAssets() }

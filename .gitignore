@@ -8,3 +8,4 @@ local.properties
 captures/
 keystore.properties
 *.p12
+.kotlin/

@@ -56,14 +56,14 @@ class WidgetShotTest {
 
     @Test fun widgets() {
         val ctx = RuntimeEnvironment.getApplication()
-        draw("widget-summary", Widgets.summaryViews(ctx, sample), 340, 150)
-        draw("widget-summary-locked", Widgets.summaryViews(ctx, sample.copy(hidden = true)), 340, 150)
+        draw("widget-summary", Widgets.summaryViews(ctx, sample), 340, 120)
+        draw("widget-summary-locked", Widgets.summaryViews(ctx, sample.copy(hidden = true)), 340, 120)
         draw("widget-quick", Widgets.quickViews(ctx, sample), 160, 160)
     }
 
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun widgetsDark() {
         val ctx = RuntimeEnvironment.getApplication()
-        draw("widget-summary-dark", Widgets.summaryViews(ctx, sample), 340, 150)
+        draw("widget-summary-dark", Widgets.summaryViews(ctx, sample), 340, 120)
         draw("widget-quick-dark", Widgets.quickViews(ctx, sample), 160, 160)
     }
 

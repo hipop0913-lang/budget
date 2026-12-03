@@ -103,7 +103,7 @@ object Widgets {
 
     fun summaryViews(context: Context, s: WidgetSnapshot, preview: Boolean = false): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_summary).apply {
-            setTextViewText(R.id.w_title, "차곡 · ${s.month.monthValue}월")
+            setTextViewText(R.id.w_title, "차곡 · ${s.month.monthValue}월 쓴 돈")
             setTextViewText(R.id.w_amount, if (s.hidden) "••••••원" else "${num(s.spent)}원")
             setProgressBar(R.id.w_bar, 100, if (s.hidden) 0 else s.percent.coerceIn(0, 100), false)
             setTextViewText(R.id.w_budget, WidgetCalc.budgetLine(s))

@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,6 +88,7 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
     val pending by vm.pendingInbox.collectAsStateWithLifecycle()
     val selecting = selection.isNotEmpty()
     val pick = Pick(selection, { vm.toggleSelect(it.id) }, { ids -> vm.toggleGroup(ids) }, onEdit)
+    var weekMode by remember { mutableStateOf(vm.settings.calendarView == "week") }
 
     Column(
         Modifier.fillMaxSize().background(c.bg),
@@ -105,8 +108,12 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
                     items(groups, key = { it.date.toString() }) { g -> DayCard(g.date, g.entries, iconOf, pick) }
                 }
                 1 -> {
-                    item { Spacer(Modifier.height(10.dp)); MonthCalendar(vm, month, view.selected, periodEntries) }
-                    val dayList = periodEntries.filter { it.date == view.selected.toString() }
+                    if (!selecting) item { CalendarModeToggle(weekMode) { weekMode = it; vm.settings.calendarView = if (it) "week" else "month" } }
+                    item {
+                        Spacer(Modifier.height(10.dp))
+                        if (weekMode) WeekCard(vm, data.entries, view.selected) else MonthCalendar(vm, month, view.selected, periodEntries)
+                    }
+                    val dayList = data.entries.filter { it.date == view.selected.toString() }
                     item { Spacer(Modifier.height(10.dp)) }
                     if (dayList.isEmpty()) item { EmptyNote("${view.selected.monthValue}월 ${view.selected.dayOfMonth}일", "이 날은 기록이 없어요.") }
                     else item { DayCard(view.selected, dayList, iconOf, pick) }
@@ -260,7 +267,7 @@ private fun EntryRow(e: EntryEntity, icon: String, pick: Pick) {
                 onLongClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); pick.onToggle(e) },
                 onLongClickLabel = "여러 건 선택",
             ).padding(horizontal = 16.dp, vertical = 9.dp)
-            .semantics { contentDescription = "$title ${won(e.amount)}" + if (selecting) (if (on) ", 선택됨" else ", 선택 안 됨") else ", 수정" },
+            .semantics { contentDescription = "$title ${won(e.amount)}" + (if (e.photoUri.isNotBlank()) ", 사진 있음" else "") + if (selecting) (if (on) ", 선택됨" else ", 선택 안 됨") else ", 수정" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         androidx.compose.animation.AnimatedVisibility(selecting) {
@@ -271,7 +278,10 @@ private fun EntryRow(e: EntryEntity, icon: String, pick: Pick) {
         }
         CategoryBadge(e.rootCategory, icon, e.kind)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (e.photoUri.isNotBlank()) Box(Modifier.padding(start = 5.dp)) { Icon(Icons.Camera, c.mut, 14.dp) }
+            }
             Text(meta, color = c.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             if (e.memo.isNotBlank()) Text(e.memo, color = c.mut, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }

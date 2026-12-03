@@ -39,6 +39,7 @@ class ScreenshotTest {
         val app = RuntimeEnvironment.getApplication() as ChagokApp
         app.backup.import(File(dir.parentFile, "legacy-sample.json").readText(), app.settings)
         app.settings.assetView = "list"
+        app.settings.calendarView = "month"
         // 꾸민 자산 예시
         val dao = app.db.dao()
         val a = dao.allAssets().associateBy { it.name }
@@ -413,6 +414,79 @@ class ScreenshotTest {
         settle()
         shotOverlay("$prefix-note-edit")
     }
+
+    /** 영수증처럼 보이는 사진 한 장 (테스트용) */
+    private fun fakeReceipt(app: ChagokApp, name: String, lines: List<Pair<String, String>>, total: String) {
+        val w = 900; val h = 1500
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(bmp)
+        cv.drawColor(0xFF8A8F98.toInt())
+        val paper = android.graphics.Paint().apply { color = 0xFFFDFCF8.toInt() }
+        cv.drawRect(110f, 60f, 790f, 1440f, paper)
+        val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF222222.toInt(); textSize = 46f; typeface = android.graphics.Typeface.MONOSPACE }
+        val big = android.graphics.Paint(ink).apply { textSize = 64f; isFakeBoldText = true; textAlign = android.graphics.Paint.Align.CENTER }
+        cv.drawText("E-MART", 450f, 190f, big)
+        ink.textSize = 34f; ink.color = 0xFF666666.toInt()
+        cv.drawText("2026-11-08 12:30   POS 03", 170f, 260f, ink)
+        val dash = android.graphics.Paint().apply { color = 0xFF999999.toInt(); strokeWidth = 3f; pathEffect = android.graphics.DashPathEffect(floatArrayOf(14f, 10f), 0f) }
+        cv.drawLine(160f, 300f, 740f, 300f, dash)
+        ink.textSize = 40f; ink.color = 0xFF222222.toInt()
+        var y = 380f
+        val right = android.graphics.Paint(ink).apply { textAlign = android.graphics.Paint.Align.RIGHT }
+        lines.forEach { (a, b) -> cv.drawText(a, 170f, y, ink); cv.drawText(b, 730f, y, right); y += 70f }
+        cv.drawLine(160f, y - 20f, 740f, y - 20f, dash)
+        val tot = android.graphics.Paint(ink).apply { textSize = 52f; isFakeBoldText = true }
+        cv.drawText("TOTAL", 170f, y + 60f, tot); cv.drawText(total, 730f, y + 60f, android.graphics.Paint(tot).apply { textAlign = android.graphics.Paint.Align.RIGHT })
+        val bar = android.graphics.Paint().apply { color = 0xFF222222.toInt() }
+        var x = 200f; var i = 0
+        while (x < 700f) { val bw = if (i % 3 == 0) 9f else 4f; cv.drawRect(x, 1250f, x + bw, 1370f, bar); x += bw + 7f; i++ }
+        FileOutputStream(File(kr.co.chagok.data.Receipts.dir(app), name)).use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+    }
+
+    private fun photoWeekFlow(prefix: String) {
+        seed()
+        val r1 = "aaaaaaaa-1111-2222-3333-444444444444.jpg"; val r2 = "bbbbbbbb-1111-2222-3333-444444444444.jpg"
+        runBlocking {
+            val app = RuntimeEnvironment.getApplication() as ChagokApp
+            val dao = app.db.dao()
+            fakeReceipt(app, r1, listOf("MILK 1L" to "2,980", "EGGS 30" to "8,900", "APPLE" to "12,800", "PORK 600G" to "15,840", "RICE 4KG" to "13,800"), "54,320")
+            fakeReceipt(app, r2, listOf("BREAD" to "4,500", "COFFEE" to "3,200"), "7,700")
+            val shop = dao.allEntries().single { it.note == "장보기" }
+            dao.saveEntry(shop.copy(photoUri = "receipt:$r1\nreceipt:$r2"))
+            fun ex(d: String, amt: Long, note: String, cat: String) = kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = amt, category = cat, note = note, date = d, account = "현금")
+            dao.insertEntries(listOf(ex("2026-11-09", 8_000, "점심", "식비 › 점심식대"), ex("2026-11-09", 12_400, "택시", "교통/차량"),
+                ex("2026-11-10", 4_500, "커피", "식비 › 간식,음료"), ex("2026-11-11", 6_200, "편의점", "식비 › 간식,음료"),
+                ex("2026-11-12", 38_000, "저녁 모임", "식비"), ex("2026-11-13", 60_000, "주유", "교통/차량"),
+                ex("2026-11-05", 72_000, "마트", "생활비 › 식료품"), ex("2026-11-06", 28_000, "영화", "문화/여가")))
+            app.settings.calendarView = "week"
+        }
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
+        rule.runOnIdle { vm.setTab(1); vm.select(java.time.LocalDate.of(2026, 11, 8)) }
+        settle()
+        shot("$prefix-week")
+        rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = bottom * 0.35f) }
+        settle()
+        shot("$prefix-week-day")
+        rule.onNodeWithContentDescription("장보기", substring = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle()
+        rule.onNodeWithContentDescription("영수증 사진 1, 눌러서 크게 보기").performScrollTo()
+        settle(); Thread.sleep(600); settle()
+        shot("$prefix-editor-photos")
+        rule.onNodeWithContentDescription("영수증 사진 1, 눌러서 크게 보기").performClick()
+        settle(); Thread.sleep(600); settle()
+        shotOverlay("$prefix-photo-view")
+        rule.onNodeWithContentDescription("크게 보기 닫기").performClick()
+        settle()
+        rule.onNodeWithContentDescription("영수증 사진 넣기").performClick()
+        settle()
+        shotOverlay("$prefix-photo-add")
+        (RuntimeEnvironment.getApplication() as ChagokApp).settings.calendarView = "month"
+    }
+
+    @Test fun photoWeek() = photoWeekFlow("light")
+    @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun photoWeekDark() = photoWeekFlow("dark")
 
     @Test fun extras() = extrasFlow("light")
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun extrasDark() = extrasFlow("dark")

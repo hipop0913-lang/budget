@@ -28,7 +28,7 @@ data class ImportResult(
  * 해당 기능이 생기면 다시 묻지 않고 옮긴다.
  */
 /** 새 앱 백업에 더한 표 */
-private val NEW_TABLES = setOf("schedules", "schedule_runs", "installments_v2", "installment_parts", "favorites_v2")
+private val NEW_TABLES = setOf("schedules", "schedule_runs", "installments_v2", "installment_parts", "favorites_v2", "receipts")
 
 class Backup(private val context: Context, private val db: AppDatabase) {
     private val dao = db.dao()
@@ -105,6 +105,10 @@ class Backup(private val context: Context, private val db: AppDatabase) {
             dao.insertNotes(notes)
             if (!legacy) restoreRecur(tables)
         }
+        // 영수증 사진 (새 앱 백업에 넣었을 때만)
+        if (!legacy) for (o in rows(tables, "receipts")) runCatching {
+            Receipts.restore(context, o.getString("name"), android.util.Base64.decode(o.getString("data"), android.util.Base64.NO_WRAP))
+        }
         // 기존 앱 반복 · 정기지출 · 할부 · 즐겨찾기 옮기기
         if (legacy) { LegacyRecur(dao).adopt(tables); settings.recurAdopted = true } else settings.recurAdopted = true
 
@@ -176,6 +180,13 @@ class Backup(private val context: Context, private val db: AppDatabase) {
             JSONObject().put("name", it.name).put("kind", it.kind).put("amount", it.amount).put("category", it.category).put("account", it.account)
                 .put("toAccount", it.toAccount).put("note", it.note).put("counterparty", it.counterparty).put("fee", it.fee).put("position", it.position)
         }))
+        if (settings.backupPhotos) {
+            val names = Receipts.referenced(dao.allEntries())
+            tables.put("receipts", JSONArray(names.sorted().mapNotNull { n ->
+                val f = File(Receipts.dir(context), n)
+                if (!f.exists()) null else JSONObject().put("name", n).put("data", android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP))
+            }))
+        }
         val legacyExtra = if (legacyFile().exists()) JSONObject(legacyFile().readText()).optJSONObject("tables") else null
         return JSONObject()
             .put("format", "chagok").put("version", 1)

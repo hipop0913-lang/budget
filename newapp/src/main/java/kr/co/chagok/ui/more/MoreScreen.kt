@@ -20,6 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ val TABLE_NAMES = mapOf(
     "entries" to "내역", "categories" to "분류", "assets" to "자산", "asset_groups" to "자산 그룹", "budgets" to "예산", "notes" to "메모",
     "recurring" to "반복 내역", "favorites" to "즐겨찾기", "auto_debit_plans" to "정기지출 일정", "auto_debit_links" to "정기지출 연결",
     "installments" to "할부", "installment_entries" to "할부 회차", "entry_originals" to "알림 원문", "entry_original_links" to "알림 원문 연결",
+    "schedules" to "정기 일정", "schedule_runs" to "정기 기록", "installments_v2" to "할부", "installment_parts" to "할부 회차", "favorites_v2" to "즐겨찾기", "receipts" to "영수증 사진",
 )
 
 /** 백업 불러오기 버튼 + 확인 창 (처음 화면과 더보기에서 같이 씀) */
@@ -105,6 +107,9 @@ fun MoreScreen(
     var theme by remember { mutableStateOf(vm.settings.theme) }
     var assetView by remember { mutableStateOf(vm.settings.assetView) }
     var monthStart by remember { mutableStateOf(vm.settings.monthStart) }
+    var backupPhotos by remember { mutableStateOf(vm.settings.backupPhotos) }
+    val ledger by vm.data.collectAsStateWithLifecycle()
+    val photoCount = remember(ledger.entries) { kr.co.chagok.data.Receipts.referenced(ledger.entries).size }
     var askMonth by remember { mutableStateOf(false) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -136,6 +141,9 @@ fun MoreScreen(
         Section("백업") {
             Item("백업 파일로 저장", "새 앱의 모든 자료를 파일 하나로 저장") { kr.co.chagok.ui.lock.AppLock.skipNext(); exporter.launch("chagok-backup-${LocalDate.now()}.json") }
             Item("백업 불러오기", "기존 차곡 가계부 백업이나 새 앱 백업") { import() }
+            Item("백업에 영수증 사진 넣기", if (backupPhotos) "넣음 · 사진 ${photoCount}장 (파일이 커질 수 있어요)" else "안 넣음 · 사진은 이 폰에만 남아요") {
+                backupPhotos = !backupPhotos; vm.settings.backupPhotos = backupPhotos
+            }
             if (vm.settings.importedAt.isNotEmpty()) Text("마지막 불러오기 ${vm.settings.importedAt.take(16).replace('T', ' ')}", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 18.dp, bottom = 10.dp))
         }
         Section("화면") {

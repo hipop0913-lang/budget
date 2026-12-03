@@ -433,6 +433,10 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             data.collect { if (it.loaded && it.categories.isNotEmpty() && !started.value) { settings.started = true; started.value = true } }
         }
+        // 어느 내역에도 안 쓰는 영수증 사진 정리 (앱을 열 때 한 번)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { kr.co.chagok.data.Receipts.cleanup(getApplication(), kr.co.chagok.data.Receipts.referenced(dao.allEntries())) }
+        }
         // 내역 · 예산이 바뀌면 홈 화면 위젯도 (잠깐 모아서) 새로 그림
         viewModelScope.launch {
             var job: kotlinx.coroutines.Job? = null

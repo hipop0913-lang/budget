@@ -104,6 +104,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
     var note by rememberSaveable { mutableStateOf(seed?.note ?: "") }
     var party by rememberSaveable { mutableStateOf(seed?.counterparty ?: "") }
     var memo by rememberSaveable { mutableStateOf(seed?.memo ?: "") }
+    var photos by rememberSaveable { mutableStateOf(seed?.photoUri ?: "") } // 영수증 사진 (줄바꿈으로 여러 장)
     var active by remember { mutableStateOf(if (original == null) Field.AMOUNT else Field.NONE) }
     var picker by remember { mutableStateOf("") } // "category" | "account" | "to" | "date"
     var error by remember { mutableStateOf("") }
@@ -139,7 +140,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             toAccount = if (kind == Kind.TRANSFER) toAccount else "",
             counterparty = if (kind == Kind.TRANSFER) "" else party.trim(),
             fee = if (kind == Kind.TRANSFER) Calc.eval(fee) ?: 0 else 0,
-            memo = memo.trim(), remark = original?.remark ?: "", photoUri = original?.photoUri ?: "",
+            memo = memo.trim(), remark = original?.remark ?: "", photoUri = photos,
             time = seed?.time ?: "", tags = original?.tags ?: "", autoDebit = original?.autoDebit ?: false,
             createdAt = original?.createdAt ?: System.currentTimeMillis(),
         )
@@ -277,6 +278,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             Column(Modifier.fillMaxWidth().card(c, 18.dp)) {
                 TextRow("메모", memo, { memo = it }, "메모 남기기", onFocus = { if (it) active = Field.NONE }, single = false)
             }
+            ReceiptSection(kr.co.chagok.data.Receipts.list(photos)) { photos = kr.co.chagok.data.Receipts.join(it) }
             if (error.isNotEmpty()) Text(error, color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(3f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(accent)
@@ -293,7 +295,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                         .clickable(role = Role.Button) {
                             build()?.let { e ->
                                 if (months > 1 && e.kind == Kind.EXPENSE) vm.createInstallment(e, months) else vm.save(e)
-                                amount = ""; fee = ""; note = ""; party = ""; memo = ""; error = ""; months = 1; active = Field.AMOUNT
+                                amount = ""; fee = ""; note = ""; party = ""; memo = ""; photos = ""; error = ""; months = 1; active = Field.AMOUNT
                             }
                         }.semantics { contentDescription = "저장하고 이어서 입력" }, contentAlignment = Alignment.Center) {
                         Text("계속", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)

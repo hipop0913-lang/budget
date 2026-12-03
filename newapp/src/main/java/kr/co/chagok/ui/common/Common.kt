@@ -136,6 +136,15 @@ object Icons {
         moveTo(5.2f, 15.5f); curveTo(5.8f, 14.6f, 6f, 13.6f, 6f, 12.5f); arcTo(6f, 6f, 0f, false, true, 18f, 12.5f); curveTo(18f, 14.4f, 17.8f, 16.2f, 17.3f, 18f)
         moveTo(6.2f, 7.2f); arcTo(8.5f, 8.5f, 0f, false, true, 17.8f, 7.2f)
     }
+    val Camera = line("camera") {
+        moveTo(4f, 8f); horizontalLineTo(7.5f); lineTo(9f, 5.5f); horizontalLineTo(15f); lineTo(16.5f, 8f); horizontalLineTo(20f); verticalLineTo(19f); horizontalLineTo(4f); close()
+        moveTo(15.5f, 13f); arcTo(3.5f, 3.5f, 0f, true, true, 8.5f, 13f); arcTo(3.5f, 3.5f, 0f, true, true, 15.5f, 13f)
+    }
+    val Photo = line("photo") {
+        moveTo(4f, 5f); horizontalLineTo(20f); verticalLineTo(19f); horizontalLineTo(4f); close()
+        moveTo(4f, 16f); lineTo(9f, 11f); lineTo(13f, 15f); lineTo(15.5f, 12.5f); lineTo(20f, 17f)
+        moveTo(16.5f, 8.5f); arcTo(1f, 1f, 0f, true, true, 14.5f, 8.5f); arcTo(1f, 1f, 0f, true, true, 16.5f, 8.5f)
+    }
     val Eye = line("eye") {
         moveTo(2f, 12f); curveTo(4f, 8f, 7.5f, 5f, 12f, 5f); curveTo(16.5f, 5f, 20f, 8f, 22f, 12f); curveTo(20f, 16f, 16.5f, 19f, 12f, 19f); curveTo(7.5f, 19f, 4f, 16f, 2f, 12f); close()
         moveTo(15f, 12f); arcTo(3f, 3f, 0f, true, true, 9f, 12f); arcTo(3f, 3f, 0f, true, true, 15f, 12f)

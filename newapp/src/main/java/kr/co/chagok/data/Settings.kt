@@ -87,6 +87,16 @@ class Settings(context: Context) {
         get() = (prefs.getString("recent_searches", "") ?: "").split('\n').filter { it.isNotBlank() }
         set(v) = prefs.edit().putString("recent_searches", v.take(8).joinToString("\n")).apply()
 
+    /** 백업 파일에 영수증 사진도 넣기 */
+    var backupPhotos: Boolean
+        get() = prefs.getBoolean("backup_photos", true)
+        set(v) = prefs.edit().putBoolean("backup_photos", v).apply()
+
+    /** 달력 탭: "month" 달력 · "week" 주간 */
+    var calendarView: String
+        get() = prefs.getString("calendar_view", "month") ?: "month"
+        set(v) = prefs.edit().putString("calendar_view", v).apply()
+
     var started: Boolean
         get() = prefs.getBoolean("started", false)
         set(v) = prefs.edit().putBoolean("started", v).apply()

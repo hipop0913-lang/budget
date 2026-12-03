@@ -230,8 +230,8 @@ class ScreenshotTest {
         app.settings.introSeen = false
         rule.mainClock.autoAdvance = false
         rule.activityRule.scenario.recreate()
-        for (ms in listOf(0L, 300L, 650L, 1000L, 1250L)) {
-            if (ms > 0) rule.mainClock.advanceTimeBy(if (ms == 300L) 300L else ms - listOf(0L, 300L, 650L, 1000L, 1250L).let { it[it.indexOf(ms) - 1] })
+        for (ms in listOf(0L, 450L, 900L, 1350L, 2050L)) {
+            if (ms > 0) rule.mainClock.advanceTimeBy(if (ms == 450L) 450L else ms - listOf(0L, 450L, 900L, 1350L, 2050L).let { it[it.indexOf(ms) - 1] })
             val root = rule.activity.window.decorView
             val w = root.resources.displayMetrics.widthPixels; val h = root.resources.displayMetrics.heightPixels
             root.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))

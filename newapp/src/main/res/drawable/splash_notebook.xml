@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 시스템 시작 화면 수첩: Intro.kt 첫 장면과 같은 자리·크기 (288dp 칸 가운데, 앱 그림 184dp) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="288dp" android:height="288dp" android:viewportWidth="288" android:viewportHeight="288">
+    <path android:pathData="M114.53,77.88H177.06A15.09,15.09 0 0 1 192.16,92.97V187.84A15.09,15.09 0 0 1 177.06,202.94H114.53A15.09,15.09 0 0 1 99.44,187.84V92.97A15.09,15.09 0 0 1 114.53,77.88Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="99.44" android:startY="77.88" android:endX="99.44" android:endY="202.94" android:startColor="#FFFFE8D0" android:endColor="#FFF7CCAD" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M108.06,73.56H171.31A15.09,15.09 0 0 1 186.41,88.66V183.53A15.09,15.09 0 0 1 171.31,198.62H108.06A15.09,15.09 0 0 1 92.97,183.53V88.66A15.09,15.09 0 0 1 108.06,73.56Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="92.97" android:startY="73.56" android:endX="186.41" android:endY="198.62" android:startColor="#FFFFFDF6" android:endColor="#FFFFF0DF" />
+        </aapt:attr>
+    </path>
+    <path android:strokeColor="#FFF6B8A3" android:strokeWidth="2.88" android:strokeLineCap="round" android:pathData="M120.28,88.66L120.28,184.25" />
+    <path android:strokeColor="#FFF5B8A5" android:strokeWidth="3.59" android:strokeLineCap="round" android:pathData="M131.78,99.44L170.59,99.44" />
+    <path android:strokeColor="#FFF5B8A5" android:strokeWidth="3.59" android:strokeLineCap="round" android:pathData="M131.78,119.56L170.59,119.56" />
+    <path android:strokeColor="#FFF5B8A5" android:strokeWidth="3.59" android:strokeLineCap="round" android:pathData="M131.78,139.69L159.09,139.69" />
+    <path android:strokeColor="#FFF5B8A5" android:strokeWidth="3.59" android:strokeLineCap="round" android:pathData="M131.78,159.81L154.06,159.81" />
+    <path android:fillColor="#FFC66D52" android:pathData="M95.12,98.72a7.19,7.19 0 1 0 14.38,0a7.19,7.19 0 1 0 -14.38,0Z" />
+    <path android:fillColor="#FFFFF9ED" android:strokeColor="#FFFFFDF7" android:strokeWidth="1.08" android:pathData="M84.70,94.41H99.08A3.95,3.95 0 0 1 103.03,98.36V98.36A3.95,3.95 0 0 1 99.08,102.31H84.70A3.95,3.95 0 0 1 80.75,98.36V98.36A3.95,3.95 0 0 1 84.70,94.41Z" />
+    <path android:fillColor="#FFC66D52" android:pathData="M95.12,131.78a7.19,7.19 0 1 0 14.38,0a7.19,7.19 0 1 0 -14.38,0Z" />
+    <path android:fillColor="#FFFFF9ED" android:strokeColor="#FFFFFDF7" android:strokeWidth="1.08" android:pathData="M84.70,127.47H99.08A3.95,3.95 0 0 1 103.03,131.42V131.42A3.95,3.95 0 0 1 99.08,135.38H84.70A3.95,3.95 0 0 1 80.75,131.42V131.42A3.95,3.95 0 0 1 84.70,127.47Z" />
+    <path android:fillColor="#FFC66D52" android:pathData="M95.12,164.84a7.19,7.19 0 1 0 14.38,0a7.19,7.19 0 1 0 -14.38,0Z" />
+    <path android:fillColor="#FFFFF9ED" android:strokeColor="#FFFFFDF7" android:strokeWidth="1.08" android:pathData="M84.70,160.53H99.08A3.95,3.95 0 0 1 103.03,164.48V164.48A3.95,3.95 0 0 1 99.08,168.44H84.70A3.95,3.95 0 0 1 80.75,164.48V164.48A3.95,3.95 0 0 1 84.70,160.53Z" />
+</vector>

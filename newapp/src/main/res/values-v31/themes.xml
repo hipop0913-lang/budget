@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 안드로이드 12+ 시스템 시작 화면: 코랄 + 막대 3개 → 앱의 시작 모션으로 이어짐 -->
+    <!-- 안드로이드 12+ 시스템 시작 화면: 코랄 + 수첩 → 앱의 시작 모션으로 이어짐 -->
     <style name="Theme.Chagok" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#F25B50</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowSplashScreenBackground">#F25B50</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_bars</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_notebook</item>
     </style>
 </resources>

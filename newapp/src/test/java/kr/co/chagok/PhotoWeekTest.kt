@@ -100,6 +100,7 @@ class PhotoWeekTest {
         val app = RuntimeEnvironment.getApplication() as ChagokApp
         val dao = app.db.dao()
         Receipts.dir(app).listFiles()?.forEach { it.delete() }
+        dao.clearEntries() // 다른 시험이 남긴 내역 지움
         val name = "11111111-2222-3333-4444-555555555555.jpg"
         File(Receipts.dir(app), name).writeBytes(byteArrayOf(9, 8, 7, 6))
         File(Receipts.dir(app), "99999999-2222-3333-4444-555555555555.jpg").writeBytes(byteArrayOf(1)) // 안 쓰는 사진은 안 넣음

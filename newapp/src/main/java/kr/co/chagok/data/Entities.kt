@@ -1,5 +1,6 @@
 package kr.co.chagok.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -15,9 +16,11 @@ object Kind {
  * 내역 한 건. 분류는 기존 앱처럼 "식비 › 점심식대" 형태의 전체 경로 문자열.
  * 이체는 account(출금) → toAccount(입금), fee는 지출로 잡는다.
  */
-@Entity(tableName = "entries", indices = [Index("date")])
+@Entity(tableName = "entries", indices = [Index("date"), Index(value = ["uid"], unique = true)])
 data class EntryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 가족 가계부에서 쓰는 전역 id. 비워 두면 DB 가 채움(트리거), 고칠 때 비워도 원래 값이 유지됨 */
+    @ColumnInfo(defaultValue = "") val uid: String = "",
     val kind: Int,
     val amount: Long,
     val category: String,
@@ -34,6 +37,9 @@ data class EntryEntity(
     val tags: String = "",
     val autoDebit: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
+    /** 가족 가계부: 쓴 사람 · 마지막으로 고친 사람 uid (가족 연결 전 내역은 "") */
+    @ColumnInfo(defaultValue = "") val createdBy: String = "",
+    @ColumnInfo(defaultValue = "") val updatedBy: String = "",
 ) {
     /** 지출로 집계되는 금액 (이체는 수수료만) */
     val expenseAmount: Long get() = when (kind) {
@@ -46,9 +52,11 @@ data class EntryEntity(
     val subCategory: String get() = if (category.contains(" › ")) category.substringAfter(" › ") else ""
 }
 
-@Entity(tableName = "categories", indices = [Index(value = ["income", "name"], unique = true)])
+@Entity(tableName = "categories", indices = [Index(value = ["income", "name"], unique = true), Index(value = ["uid"], unique = true)])
 data class CategoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 가족 가계부에서 쓰는 전역 id. 비워 두면 DB 가 채움(트리거), 고칠 때 비워도 원래 값이 유지됨 */
+    @ColumnInfo(defaultValue = "") val uid: String = "",
     val income: Boolean,
     /** 전체 경로. 하위 분류는 "식비 › 점심식대" */
     val name: String,
@@ -61,9 +69,11 @@ data class CategoryEntity(
     val leaf: String get() = name.substringAfterLast(" › ")
 }
 
-@Entity(tableName = "asset_groups", indices = [Index(value = ["name"], unique = true)])
+@Entity(tableName = "asset_groups", indices = [Index(value = ["name"], unique = true), Index(value = ["uid"], unique = true)])
 data class AssetGroupEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 가족 가계부에서 쓰는 전역 id. 비워 두면 DB 가 채움(트리거), 고칠 때 비워도 원래 값이 유지됨 */
+    @ColumnInfo(defaultValue = "") val uid: String = "",
     val name: String,
     val isCard: Boolean = false,
     val position: Int = 0,
@@ -79,9 +89,11 @@ object AssetKind {
 /** 이름에 이 말이 있으면 통장으로 짐작 */
 val BANK_WORDS = listOf("은행", "통장", "계좌", "저축", "적금", "예금", "뱅크", "증권", "CMA")
 
-@Entity(tableName = "assets", indices = [Index(value = ["name"], unique = true)])
+@Entity(tableName = "assets", indices = [Index(value = ["name"], unique = true), Index(value = ["uid"], unique = true)])
 data class AssetEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 가족 가계부에서 쓰는 전역 id. 비워 두면 DB 가 채움(트리거), 고칠 때 비워도 원래 값이 유지됨 */
+    @ColumnInfo(defaultValue = "") val uid: String = "",
     val name: String,
     val groupName: String,
     val openingBalance: Long = 0,
@@ -115,11 +127,13 @@ data class BudgetEntity(
     val amount: Long,
 )
 
-@Entity(tableName = "notes")
+@Entity(tableName = "notes", indices = [Index(value = ["uid"], unique = true)])
 data class NoteEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val month: String,
     val body: String,
+    /** 가족 가계부에서 쓰는 전역 id. 비워 두면 DB 가 채움(트리거), 고칠 때 비워도 원래 값이 유지됨 */
+    @ColumnInfo(defaultValue = "") val uid: String = "",
 )
 
 /**
@@ -157,9 +171,11 @@ object InboxStatus {
 }
 
 /** 정기지출 · 반복 내역 (그날이 오면 자동 입력 또는 확인하고 입력) */
-@Entity(tableName = "schedules")
+@Entity(tableName = "schedules", indices = [Index(value = ["uid"], unique = true)])
 data class ScheduleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 가족 가계부에서 쓰는 전역 id. 비워 두면 DB 가 채움(트리거), 고칠 때 비워도 원래 값이 유지됨 */
+    @ColumnInfo(defaultValue = "") val uid: String = "",
     val name: String,
     val kind: Int = Kind.EXPENSE,
     val amount: Long,
@@ -194,9 +210,11 @@ data class ScheduleRunEntity(
 )
 
 /** 할부: 총액을 개월 수로 나눠 달마다 그 달 몫을 입력 (첫 달에 나머지 원 단위) */
-@Entity(tableName = "installments")
+@Entity(tableName = "installments", indices = [Index(value = ["uid"], unique = true)])
 data class InstallmentEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 가족 가계부에서 쓰는 전역 id. 비워 두면 DB 가 채움(트리거), 고칠 때 비워도 원래 값이 유지됨 */
+    @ColumnInfo(defaultValue = "") val uid: String = "",
     val name: String,
     val total: Long,
     val months: Int,
@@ -220,9 +238,11 @@ data class InstallmentPartEntity(
 )
 
 /** 즐겨찾기: 자주 쓰는 내역을 한 번에 채움 */
-@Entity(tableName = "favorites")
+@Entity(tableName = "favorites", indices = [Index(value = ["uid"], unique = true)])
 data class FavoriteEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 가족 가계부에서 쓰는 전역 id. 비워 두면 DB 가 채움(트리거), 고칠 때 비워도 원래 값이 유지됨 */
+    @ColumnInfo(defaultValue = "") val uid: String = "",
     val name: String,
     val kind: Int = Kind.EXPENSE,
     val amount: Long = 0,
@@ -233,4 +253,23 @@ data class FavoriteEntity(
     val counterparty: String = "",
     val fee: Long = 0,
     val position: Int = 0,
+)
+
+/**
+ * 가족 가계부로 올릴 것 (SQLite 트리거가 채움, docs/family-sync.md 4절).
+ * docId 는 Firestore 문서 id (= 행의 uid). deleted 1 이면 지운 행 → deleted: true 로 올림
+ */
+@Entity(tableName = "sync_outbox", primaryKeys = ["collection", "docId"])
+data class SyncOutboxEntity(
+    val collection: String,
+    val docId: String,
+    val deleted: Boolean = false,
+    val at: Long = 0,
+)
+
+/** 동기화 상태 값 ("active" 1 = 트리거 켬, "pulled:<표>" = 마지막으로 받은 서버 시각 ms 등) */
+@Entity(tableName = "sync_state")
+data class SyncStateEntity(
+    @PrimaryKey val key: String,
+    val value: Long,
 )

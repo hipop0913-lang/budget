@@ -1,6 +1,6 @@
 # 가족 가계부 (Firebase 동기화) 설계
 
-상태: **1단계 — 설계·시안 (확인 대기)** · 2026-12-04
+상태: **2단계 끝 (0.13.0) — 실기기·콘솔 확인 대기** · 2026-12-04
 
 차곡을 Firebase(Firestore)에 연결해 가족이 함께 쓰는 가계부로 만든다. 같은 프로젝트(`calendar-41ed7`)를 쓰는
 일정 앱 cal.은 가족 가계부의 **정기지출(schedules)** 을 읽어 브리핑에 보여 준다.
@@ -38,7 +38,7 @@ households/{hid}/installment_parts/{iid}_{n}
 households/{hid}/favorites/{uid}
 households/{hid}/notes/{uid}
 households/{hid}/config/ledger           ★ 달 시작일·주 시작 요일 (가족이 같은 기준으로 봐야 함)
-invites/{code}                           { hid, createdBy, expiresAt }
+invites/{code}                           { hid, createdBy, expiresAt, householdName, inviterName, memberCount }  (뒤 셋은 참여 전 미리 보기용)
 users/{uid}/meta/chagok                  { householdId, updatedAt }   ← cal. 이 hid 를 찾는 곳
 ```
 
@@ -97,6 +97,13 @@ cal. 브리핑이 "오늘 통신비 빠져나감"을 보여 주려면 오늘이 
 - 날이 바뀌면 다시 계산해 올림: 앱을 열 때 + **하루 한 번 WorkManager** (앱을 안 열어도)
 - 가족 폰이 모두 꺼져 있으면 늦을 수 있으므로 **cal. 쪽 안전장치**: `nextDate < 오늘` 이면
   freq·anchor 로 오늘 이후 첫 날을 직접 계산(차곡 `Recur.next` 와 같은 규칙: 없는 날짜는 그달 말일) — cal. 문서에 함께 전달
+
+### cal. 쪽에서 챙길 것
+
+1. `users/{uid}/meta/chagok.householdId` 가 없으면(가족 없음·나감) 정기지출을 보여 주지 않는다.
+2. `households/{hid}` 를 읽다 권한 오류(PERMISSION_DENIED)가 나면 가족에서 빠졌거나 가족이 삭제된 것 → 없음으로 처리.
+3. `deleted == true` 또는 `enabled == false` 는 건너뛴다.
+4. `nextDate < 오늘` 이면 위 안전장치로 계산한다.
 
 ## 4. 기기 안 (Room 4 → 5)
 
@@ -215,10 +222,21 @@ cd firebase && npm i && npm test     # Firestore 에뮬레이터로 firebase/tes
 | 단계 | 내용 | 끝나면 |
 |---|---|---|
 | 1 | 이 문서 · 시안 · 규칙 초안과 시험 | **사용자 확인** |
-| 2 | Firebase 연결(파일 있을 때만) · Google 로그인 · 가족 만들기/참여/나가기 · 초대 코드 · Room 4→5 + MigrationTest · outbox 트리거 · **schedules (+schedule_runs) 동기화** · `users/{uid}/meta/chagok` · nextDate 하루 한 번 갱신 | cal. 작업 시작 가능 |
-| 3 | 나머지 표(내역·분류·자산·묶음·예산·할부·즐겨찾기·메모·config) · 쓴 사람 표시 | |
+| 2 ✅ | Firebase 연결(파일 있을 때만) · Google 로그인 · 가족 만들기/참여/나가기 · 초대 코드 · Room 4→5 + MigrationTest · outbox 트리거 · **schedules 동기화** · `users/{uid}/meta/chagok` · nextDate 하루 한 번 갱신 | cal. 작업 시작 가능 |
+| 3 | 나머지 표(내역·분류·자산·묶음·예산·할부·즐겨찾기·메모·config) + **schedule_runs** · 쓴 사람 표시 | |
 | 4 | 처음 연결(올리기·새로 시작·들어갈 때 백업) · 충돌·오프라인 시나리오 시험 | |
 | 5 | **아이폰용 웹 차곡** (12절) | 아내 폰에서 사용 |
+
+### 2단계에서 한 것 (0.13.0)
+
+- `family/` : `Remote`(Firestore 창구) · `FirebaseRemote` · `GoogleAuth`(Credential Manager) · `FamilySync`(outbox 올리기 → 받기) · `Family`(화면 상태 · 만들기/참여/초대/나가기/삭제) · `SyncWorker`(하루 한 번 + 인터넷 연결되면 다시)
+- `data/SyncTriggers.kt` : uid 자동 채움 + schedules 변경을 `sync_outbox` 에 쌓는 SQLite 트리거
+- 화면 `ui/family/FamilyScreen.kt` (더보기 › 가족 › 가족 가계부)
+- 백업 파일에 `uid` (내역은 `createdBy`·`updatedBy` 도) 를 넣어, 백업을 되살려도 가족 가계부에서 같은 문서로 이어짐
+- **schedule_runs 는 3단계로 미룸**: 2단계에서는 내역이 동기화되지 않아, 처리 기록만 공유하면 다른 폰이 자기 자동 입력을 건너뛰게 됨.
+  대신 자동 입력 내역 id 를 `sch_{일정uid}_{yyyyMMdd}` · `ins_{할부uid}_{회차}` 로 정해, 3단계에서 두 폰이 같은 날을 입력해도 하나로 합쳐짐
+- 가족 만들 때는 이 폰의 정기지출을 바로 올림(올리기/새로 시작 시트는 내역 동기화와 함께 3·4단계)
+- 들어갈 때 백업 파일은 앱 안 `files/family-backups/` 에 저장(되살리기 화면은 4단계)
 
 시험 방법: Firestore 를 직접 부르는 부분은 `Remote` 인터페이스 뒤에 두고, 동기화 엔진은 가짜 Remote 로 Robolectric 시험
 (올리기·받기·충돌·중복 id·사진 칸 보존·로그에 금액 없음). 규칙은 에뮬레이터 시험. 실제 Firebase 연결은 실기기 확인.

@@ -77,6 +77,23 @@ interface LedgerDao {
     @Query("SELECT * FROM entries WHERE id = :id")
     suspend fun entry(id: Long): EntryEntity?
 
+    @Query("SELECT id FROM entries WHERE uid = :uid")
+    suspend fun entryIdByUid(uid: String): Long?
+
+    // 가족 가계부 동기화
+    @Query("SELECT * FROM schedules WHERE uid = :uid") suspend fun scheduleByUid(uid: String): ScheduleEntity?
+    @Query("SELECT * FROM sync_outbox WHERE collection = :collection ORDER BY at LIMIT :limit") suspend fun outbox(collection: String, limit: Int = 400): List<SyncOutboxEntity>
+    @Query("SELECT COUNT(*) FROM sync_outbox") fun outboxCount(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM sync_outbox") suspend fun outboxSize(): Int
+    @Query("SELECT docId FROM sync_outbox WHERE collection = :collection") suspend fun pendingIds(collection: String): List<String>
+    /** 올린 것 지우기. 올리는 동안 다시 바뀐 것(at 이 더 큼)은 남김 */
+    @Query("DELETE FROM sync_outbox WHERE collection = :collection AND docId = :docId AND at <= :at") suspend fun outboxDone(collection: String, docId: String, at: Long)
+    @Query("DELETE FROM sync_outbox") suspend fun clearOutbox()
+    @Query("INSERT OR REPLACE INTO sync_outbox(collection, docId, deleted, at) SELECT 'schedules', uid, 0, :at FROM schedules") suspend fun queueAllSchedules(at: Long)
+    @Query("SELECT value FROM sync_state WHERE `key` = :key") suspend fun syncValue(key: String): Long?
+    @Query("INSERT OR REPLACE INTO sync_state(`key`, value) VALUES (:key, :value)") suspend fun setSyncValue(key: String, value: Long)
+    @Query("DELETE FROM sync_state WHERE `key` LIKE 'pulled:%'") suspend fun clearPulled()
+
     @Upsert
     suspend fun saveEntry(entry: EntryEntity): Long
 

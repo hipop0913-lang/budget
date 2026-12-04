@@ -57,6 +57,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
         val entries = rows(tables, "entries").map { if (legacy) legacyEntry(it) else newEntry(it) }
         val categories = rows(tables, "categories").map {
             CategoryEntity(
+                uid = it.optString("uid", ""),
                 income = it.optInt("income", 0) == 1 || it.optBoolean("income", false),
                 name = it.getString("name"),
                 icon = it.optString("icon", ""),
@@ -66,6 +67,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
         }
         val groups = rows(tables, "asset_groups").map {
             AssetGroupEntity(
+                uid = it.optString("uid", ""),
                 name = it.getString("name"),
                 isCard = flag(it, "is_card", "isCard"),
                 position = it.optInt("position", 0),
@@ -75,6 +77,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
         val groupsCard = groups.filter { it.isCard }.map { it.name }.toSet() + "카드"
         val assets = rows(tables, "assets").map {
             AssetEntity(
+                uid = it.optString("uid", ""),
                 name = it.getString("name"),
                 groupName = it.optString("group_name", it.optString("groupName", "현금")),
                 openingBalance = it.optLong("opening_balance", it.optLong("openingBalance", 0)),
@@ -92,7 +95,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
             )
         }
         val budgets = rows(tables, "budgets").map { BudgetEntity(it.getString("month"), it.getString("category"), it.getLong("amount")) }
-        val notes = rows(tables, "notes").map { NoteEntity(month = it.getString("month"), body = it.getString("body")) }
+        val notes = rows(tables, "notes").map { NoteEntity(month = it.getString("month"), body = it.getString("body"), uid = it.optString("uid", "")) }
 
         db.withTransaction {
             dao.clearEntries(); dao.clearCategories(); dao.clearAssets(); dao.clearAssetGroups(); dao.clearBudgets(); dao.clearNotes()
@@ -145,39 +148,39 @@ class Backup(private val context: Context, private val db: AppDatabase) {
     suspend fun export(settings: Settings): String {
         val tables = JSONObject()
         tables.put("entries", JSONArray(dao.allEntries().map {
-            JSONObject().put("id", it.id).put("kind", it.kind).put("amount", it.amount).put("category", it.category)
+            JSONObject().put("id", it.id).put("uid", it.uid).put("createdBy", it.createdBy).put("updatedBy", it.updatedBy).put("kind", it.kind).put("amount", it.amount).put("category", it.category)
                 .put("note", it.note).put("date", it.date).put("account", it.account).put("toAccount", it.toAccount)
                 .put("counterparty", it.counterparty).put("fee", it.fee).put("memo", it.memo).put("remark", it.remark)
                 .put("photoUri", it.photoUri).put("time", it.time).put("tags", it.tags).put("autoDebit", it.autoDebit)
         }))
         tables.put("categories", JSONArray(dao.allCategories().map {
-            JSONObject().put("income", it.income).put("name", it.name).put("icon", it.icon).put("archived", it.archived).put("position", it.position)
+            JSONObject().put("uid", it.uid).put("income", it.income).put("name", it.name).put("icon", it.icon).put("archived", it.archived).put("position", it.position)
         }))
         tables.put("asset_groups", JSONArray(dao.allAssetGroups().map {
-            JSONObject().put("name", it.name).put("isCard", it.isCard).put("position", it.position).put("archived", it.archived)
+            JSONObject().put("uid", it.uid).put("name", it.name).put("isCard", it.isCard).put("position", it.position).put("archived", it.archived)
         }))
         tables.put("assets", JSONArray(dao.allAssets().map {
-            JSONObject().put("name", it.name).put("groupName", it.groupName).put("openingBalance", it.openingBalance)
+            JSONObject().put("uid", it.uid).put("name", it.name).put("groupName", it.groupName).put("openingBalance", it.openingBalance)
                 .put("memo", it.memo).put("position", it.position).put("hidden", it.hidden).put("archived", it.archived)
                 .put("kind", it.kind).put("bankName", it.bankName).put("color", it.color).put("border", it.border)
                 .put("last4", it.last4).put("payDay", it.payDay).put("payAccount", it.payAccount)
             // CVC는 보안상 백업에 넣지 않는다
         }))
         tables.put("budgets", JSONArray(dao.allBudgets().map { JSONObject().put("month", it.month).put("category", it.category).put("amount", it.amount) }))
-        tables.put("notes", JSONArray(dao.allNotes().map { JSONObject().put("month", it.month).put("body", it.body) }))
+        tables.put("notes", JSONArray(dao.allNotes().map { JSONObject().put("uid", it.uid).put("month", it.month).put("body", it.body) }))
         tables.put("schedules", JSONArray(dao.allSchedules().map {
-            JSONObject().put("id", it.id).put("name", it.name).put("kind", it.kind).put("amount", it.amount).put("category", it.category).put("account", it.account)
+            JSONObject().put("id", it.id).put("uid", it.uid).put("name", it.name).put("kind", it.kind).put("amount", it.amount).put("category", it.category).put("account", it.account)
                 .put("toAccount", it.toAccount).put("note", it.note).put("counterparty", it.counterparty).put("fee", it.fee).put("freq", it.freq).put("anchor", it.anchor)
                 .put("startDate", it.startDate).put("nextDate", it.nextDate).put("mode", it.mode).put("enabled", it.enabled).put("position", it.position)
         }))
         tables.put("schedule_runs", JSONArray(dao.allScheduleRuns().map { JSONObject().put("scheduleId", it.scheduleId).put("date", it.date).put("entryId", it.entryId) }))
         tables.put("installments_v2", JSONArray(dao.allInstallments().map {
-            JSONObject().put("id", it.id).put("name", it.name).put("total", it.total).put("months", it.months).put("startDate", it.startDate).put("category", it.category)
+            JSONObject().put("id", it.id).put("uid", it.uid).put("name", it.name).put("total", it.total).put("months", it.months).put("startDate", it.startDate).put("category", it.category)
                 .put("account", it.account).put("note", it.note).put("counterparty", it.counterparty).put("closed", it.closed)
         }))
         tables.put("installment_parts", JSONArray(dao.allInstallmentParts().map { JSONObject().put("installmentId", it.installmentId).put("number", it.number).put("entryId", it.entryId).put("date", it.date) }))
         tables.put("favorites_v2", JSONArray(dao.allFavorites().map {
-            JSONObject().put("name", it.name).put("kind", it.kind).put("amount", it.amount).put("category", it.category).put("account", it.account)
+            JSONObject().put("uid", it.uid).put("name", it.name).put("kind", it.kind).put("amount", it.amount).put("category", it.category).put("account", it.account)
                 .put("toAccount", it.toAccount).put("note", it.note).put("counterparty", it.counterparty).put("fee", it.fee).put("position", it.position)
         }))
         if (settings.backupPhotos) {
@@ -208,19 +211,19 @@ class Backup(private val context: Context, private val db: AppDatabase) {
     /** 새 앱 백업의 정기 · 할부 · 즐겨찾기 되살리기 */
     private suspend fun restoreRecur(tables: JSONObject) {
         for (o in rows(tables, "schedules")) dao.saveSchedule(ScheduleEntity(
-            id = o.optLong("id"), name = o.getString("name"), kind = o.optInt("kind"), amount = o.getLong("amount"), category = o.optString("category"),
+            id = o.optLong("id"), uid = o.optString("uid", ""), name = o.getString("name"), kind = o.optInt("kind"), amount = o.getLong("amount"), category = o.optString("category"),
             account = o.optString("account", "미지정"), toAccount = o.optString("toAccount"), note = o.optString("note"), counterparty = o.optString("counterparty"),
             fee = o.optLong("fee"), freq = o.optString("freq", Freq.MONTHLY), anchor = o.optInt("anchor", 1), startDate = o.getString("startDate"),
             nextDate = o.getString("nextDate"), mode = o.optString("mode", ScheduleMode.AUTO), enabled = o.optBoolean("enabled", true), position = o.optInt("position"),
         ))
         for (o in rows(tables, "schedule_runs")) dao.saveRun(ScheduleRunEntity(o.getLong("scheduleId"), o.getString("date"), o.optLong("entryId")))
         for (o in rows(tables, "installments_v2")) dao.saveInstallment(InstallmentEntity(
-            id = o.optLong("id"), name = o.getString("name"), total = o.getLong("total"), months = o.getInt("months"), startDate = o.getString("startDate"),
+            id = o.optLong("id"), uid = o.optString("uid", ""), name = o.getString("name"), total = o.getLong("total"), months = o.getInt("months"), startDate = o.getString("startDate"),
             category = o.optString("category"), account = o.optString("account", "미지정"), note = o.optString("note"), counterparty = o.optString("counterparty"), closed = o.optBoolean("closed"),
         ))
         for (o in rows(tables, "installment_parts")) dao.addPart(InstallmentPartEntity(o.getLong("installmentId"), o.getInt("number"), o.optLong("entryId"), o.getString("date")))
         for (o in rows(tables, "favorites_v2")) dao.saveFavorite(FavoriteEntity(
-            name = o.getString("name"), kind = o.optInt("kind"), amount = o.optLong("amount"), category = o.optString("category"), account = o.optString("account"),
+            uid = o.optString("uid", ""), name = o.getString("name"), kind = o.optInt("kind"), amount = o.optLong("amount"), category = o.optString("category"), account = o.optString("account"),
             toAccount = o.optString("toAccount"), note = o.optString("note"), counterparty = o.optString("counterparty"), fee = o.optLong("fee"), position = o.optInt("position"),
         ))
     }
@@ -269,6 +272,9 @@ class Backup(private val context: Context, private val db: AppDatabase) {
 
     private fun newEntry(o: JSONObject): EntryEntity = EntryEntity(
         id = o.optLong("id", 0), // 할부 회차 · 일정 기록이 내역 번호로 이어져 있어 그대로 둠
+        uid = o.optString("uid", ""), // 가족 가계부에서 같은 문서로 이어지게 그대로 둠 (없으면 새로 만들어짐)
+        createdBy = o.optString("createdBy", ""),
+        updatedBy = o.optString("updatedBy", ""),
         kind = o.getInt("kind"),
         amount = o.getLong("amount"),
         category = o.optString("category", ""),

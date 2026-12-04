@@ -99,7 +99,7 @@ fun rememberImport(vm: LedgerViewModel, onDone: () -> Unit = {}): () -> Unit {
 fun MoreScreen(
     vm: LedgerViewModel, bottom: PaddingValues, onThemeChange: (String) -> Unit,
     onAssetView: (String) -> Unit = {}, onCategories: () -> Unit = {}, onAssets: () -> Unit = {}, onCollect: () -> Unit = {}, onRecur: () -> Unit = {},
-    onBudget: () -> Unit = {}, onLock: () -> Unit = {}, onRemind: () -> Unit = {},
+    onBudget: () -> Unit = {}, onLock: () -> Unit = {}, onRemind: () -> Unit = {}, onFamily: () -> Unit = {},
 ) {
     val c = LocalAppColors.current
     val context = LocalContext.current
@@ -121,6 +121,14 @@ fun MoreScreen(
     }
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(bottom = bottom.calculateBottomPadding() + 96.dp)) {
         Text("더보기", color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 8.dp))
+        Section("가족") {
+            val fam by (context.applicationContext as kr.co.chagok.ChagokApp).family.ui.collectAsStateWithLifecycle()
+            Item("가족 가계부", when {
+                fam.inFamily -> "${fam.name} · ${fam.members.size}명"
+                fam.user != null -> "가족을 만들거나 초대 코드로 들어가요"
+                else -> "가족과 같이 쓰기 · Google 로그인"
+            }) { onFamily() }
+        }
         Section("돈 관리") {
             Item("예산", "한 달 예산 · 분류별 예산 · 하루에 얼마") { onBudget() }
         }

@@ -58,13 +58,21 @@ object Recur {
         kind = s.kind, amount = amount, category = if (s.kind == Kind.TRANSFER) "" else s.category, note = s.note.ifBlank { s.name },
         date = date.toString(), account = s.account.ifBlank { "미지정" }, toAccount = if (s.kind == Kind.TRANSFER) s.toAccount else "",
         counterparty = if (s.kind == Kind.TRANSFER) "" else s.counterparty, fee = if (s.kind == Kind.TRANSFER) s.fee else 0,
-        createdAt = System.currentTimeMillis(),
+        createdAt = System.currentTimeMillis(), uid = scheduleEntryUid(s.uid, date),
     )
+
+    /** 정기지출이 그날 만든 내역의 전역 id. 가족 폰 여러 대가 각자 입력해도 같은 id 라 한 건으로 합쳐짐 */
+    fun scheduleEntryUid(scheduleUid: String, date: LocalDate) =
+        if (scheduleUid.isBlank()) "" else "sch_${scheduleUid}_${date.toString().replace("-", "")}"
+
+    /** 할부 n회차 내역의 전역 id */
+    fun partEntryUid(installmentUid: String, n: Int) = if (installmentUid.isBlank()) "" else "ins_${installmentUid}_$n"
 
     fun partEntry(i: InstallmentEntity, n: Int) = EntryEntity(
         kind = Kind.EXPENSE, amount = partAmount(i.total, i.months, n), category = i.category,
         note = "${i.note.ifBlank { i.name }} ($n/${i.months})", date = partDate(LocalDate.parse(i.startDate), n).toString(),
         account = i.account.ifBlank { "미지정" }, counterparty = i.counterparty, createdAt = System.currentTimeMillis(),
+        uid = partEntryUid(i.uid, n),
     )
 }
 
@@ -80,8 +88,11 @@ class RecurRunner(private val dao: LedgerDao) {
             while (!d.isAfter(today) && guard++ < 500) {
                 if ((s.id to d.toString()) !in runs) {
                     if (s.mode == ScheduleMode.AUTO) {
-                        val id = dao.saveEntry(Recur.entryOf(s, d))
-                        dao.addRun(ScheduleRunEntity(s.id, d.toString(), id)); made++
+                        val e = Recur.entryOf(s, d)
+                        // 가족 가계부에서 이미 받은 같은 내역이 있으면 새로 넣지 않고 연결만
+                        val had = e.uid.takeIf { it.isNotEmpty() }?.let { dao.entryIdByUid(it) }
+                        val id = had ?: dao.saveEntry(e).also { made++ }
+                        dao.addRun(ScheduleRunEntity(s.id, d.toString(), id))
                     } else dao.addRun(ScheduleRunEntity(s.id, d.toString(), 0))
                 }
                 d = Recur.next(d, s.freq, s.anchor)
@@ -96,8 +107,10 @@ class RecurRunner(private val dao: LedgerDao) {
                 val date = Recur.partDate(start, n)
                 if (date.isAfter(today)) break
                 if ((i.id to n) in parts) continue
-                val id = dao.saveEntry(Recur.partEntry(i, n))
-                dao.addPart(InstallmentPartEntity(i.id, n, id, date.toString())); made++
+                val e = Recur.partEntry(i, n)
+                val had = e.uid.takeIf { it.isNotEmpty() }?.let { dao.entryIdByUid(it) }
+                val id = had ?: dao.saveEntry(e).also { made++ }
+                dao.addPart(InstallmentPartEntity(i.id, n, id, date.toString()))
             }
         }
         return made

@@ -111,6 +111,8 @@ class MainActivity : FragmentActivity() {
         vm.processDue()
         // 기록 알림 · 자정 위젯 알람 다시 맞춤
         kr.co.chagok.remind.Reminder.schedule(this)
+        // 가족 가계부: 오늘 기준으로 정기지출 다음 날 올리고 맞추기 (가족이 아니면 아무것도 안 함)
+        (application as ChagokApp).family.start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -163,17 +165,19 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var lockOpen by rememberSaveable { mutableStateOf(false) }
     var remindOpen by rememberSaveable { mutableStateOf(false) }
+    var familyOpen by rememberSaveable { mutableStateOf(false) }
     val requestNew by vm.requestNew.collectAsStateWithLifecycle()
     // 위젯 · 알림 "바로 입력": 열려 있던 화면을 닫고 입력 화면
     LaunchedEffect(requestNew) {
         if (requestNew && started) {
             vm.requestNew.value = false
-            budgetOpen = false; lockOpen = false; remindOpen = false; searchOpen = false; managingCategories = false; collectOpen = false; inboxOpen = false
+            budgetOpen = false; lockOpen = false; remindOpen = false; familyOpen = false; searchOpen = false; managingCategories = false; collectOpen = false; inboxOpen = false
             recurOpen = false; scheduleNew = false; scheduleEdit = null; installmentId = 0L; assetCreating = false; assetEditing = null
             inboxDraft = null; confirmRun = null; editing = null
             vm.goToday(); creating = true
         }
     }
+    val context0 = androidx.compose.ui.platform.LocalContext.current
     if (!started) { Welcome(vm); return }
     if (assetCreating || assetEditing != null) {
         AssetEditor(vm, assetEditing) { assetCreating = false; assetEditing = null }
@@ -200,6 +204,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     if (collectOpen) { CollectSettings(vm, onBack = { collectOpen = false }, onHistory = { collectOpen = false; inboxOpen = true }); return }
     if (inboxOpen) { InboxScreen(vm, onBack = { inboxOpen = false }, onSettings = { collectOpen = true }, onEdit = { item, e -> inboxDraft = item to e }); return }
     if (budgetOpen) { kr.co.chagok.ui.budget.BudgetScreen(vm) { budgetOpen = false }; return }
+    if (familyOpen) { kr.co.chagok.ui.family.FamilyScreen((context0.applicationContext as ChagokApp).family) { familyOpen = false }; return }
     if (remindOpen) { kr.co.chagok.ui.remind.ReminderSettings(vm) { remindOpen = false }; return }
     if (lockOpen) { kr.co.chagok.ui.lock.LockSettings(vm, onBack = { lockOpen = false }, onHideRecent = onHideRecent); return }
     if (searchOpen && !creating && editing == null) { kr.co.chagok.ui.search.SearchScreen(vm, onBack = { searchOpen = false }) { editing = it }; return }
@@ -234,7 +239,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
                     0 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true }, onBudget = { budgetOpen = true }) { editing = it }
                     1 -> StatsScreen(vm, bottom) { editing = it }
                     2 -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
-                    else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onRecur = { recurOpen = true }, onBudget = { budgetOpen = true }, onLock = { lockOpen = true }, onRemind = { remindOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
+                    else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onRecur = { recurOpen = true }, onBudget = { budgetOpen = true }, onLock = { lockOpen = true }, onRemind = { remindOpen = true }, onFamily = { familyOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
                 }
             }
         }

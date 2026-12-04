@@ -45,10 +45,31 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+/** 동기화 대상 표 (전역 id uid 를 가짐) */
+val UID_TABLES = listOf("entries", "categories", "asset_groups", "assets", "notes", "schedules", "installments", "favorites")
+
+/** 4 → 5: 가족 가계부 준비. 표마다 전역 id(uid), 내역에 쓴 사람·고친 사람, 올릴 목록·동기화 상태 표 (기존 자료 그대로) */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        for (t in UID_TABLES) {
+            db.execSQL("ALTER TABLE `$t` ADD COLUMN `uid` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("UPDATE `$t` SET uid = lower(hex(randomblob(16)))")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_${t}_uid` ON `$t` (`uid`)")
+        }
+        db.execSQL("ALTER TABLE `entries` ADD COLUMN `createdBy` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `entries` ADD COLUMN `updatedBy` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `sync_outbox` (`collection` TEXT NOT NULL, `docId` TEXT NOT NULL, `deleted` INTEGER NOT NULL, `at` INTEGER NOT NULL, PRIMARY KEY(`collection`, `docId`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `sync_state` (`key` TEXT NOT NULL, `value` INTEGER NOT NULL, PRIMARY KEY(`key`))")
+    }
+}
+
+val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+
 @Database(
     entities = [EntryEntity::class, CategoryEntity::class, AssetEntity::class, AssetGroupEntity::class, BudgetEntity::class, NoteEntity::class, InboxEntity::class,
-        ScheduleEntity::class, ScheduleRunEntity::class, InstallmentEntity::class, InstallmentPartEntity::class, FavoriteEntity::class],
-    version = 4,
+        ScheduleEntity::class, ScheduleRunEntity::class, InstallmentEntity::class, InstallmentPartEntity::class, FavoriteEntity::class,
+        SyncOutboxEntity::class, SyncStateEntity::class],
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -59,7 +80,8 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "chagok.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(*MIGRATIONS)
+                .addCallback(SyncTriggers.callback)
                 .build().also { instance = it }
         }
     }

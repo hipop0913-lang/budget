@@ -8,6 +8,8 @@ import kr.co.chagok.data.AssetKind
 import kr.co.chagok.data.MIGRATION_1_2
 import kr.co.chagok.data.MIGRATION_2_3
 import kr.co.chagok.data.MIGRATION_3_4
+import kr.co.chagok.data.MIGRATIONS
+import kr.co.chagok.data.SyncTriggers
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -39,7 +41,7 @@ class MigrationTest {
             db.execSQL("INSERT INTO assets(name, groupName, openingBalance, memo, position, hidden, archived) VALUES ('현금','현금',1000,'',1,0,0), ('체크카드','카드',0,'',2,0,0), ('저축통장','현금',50000,'',3,0,0), ('미지정','현금',0,'',4,0,0)")
             db.version = 1
         }
-        val room = Room.databaseBuilder(ctx, AppDatabase::class.java, file.absolutePath).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).allowMainThreadQueries().build()
+        val room = Room.databaseBuilder(ctx, AppDatabase::class.java, file.absolutePath).addMigrations(*MIGRATIONS).addCallback(SyncTriggers.callback).allowMainThreadQueries().build()
         val assets = room.dao().allAssets().associateBy { it.name }
         assertEquals(AssetKind.CASH, assets.getValue("현금").kind)
         assertEquals(AssetKind.CARD, assets.getValue("체크카드").kind)
@@ -51,6 +53,43 @@ class MigrationTest {
         assertEquals(0, room.dao().allInbox().size)
         // 3 → 4: 정기 · 할부 · 즐겨찾기 표
         assertEquals(0, room.dao().allSchedules().size + room.dao().allInstallments().size + room.dao().allFavorites().size)
+        room.close()
+    }
+
+    /** 0.12.x(DB 4판) → 5판: 자료 그대로, 모든 행에 서로 다른 전역 id, 쓴 사람 칸은 비어 있음, 새 행도 id 가 채워짐 */
+    @Test fun v4ToV5AddsGlobalIds() = runBlocking {
+        val ctx = RuntimeEnvironment.getApplication()
+        val file = ctx.getDatabasePath("mig-test-4.db").also { it.parentFile!!.mkdirs(); it.delete() }
+        val schema = JSONObject(File("schemas/kr.co.chagok.data.AppDatabase/4.json").readText()).getJSONObject("database")
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            val ents = schema.getJSONArray("entities")
+            for (i in 0 until ents.length()) {
+                val e = ents.getJSONObject(i)
+                db.execSQL(e.getString("createSql").replace("\${TABLE_NAME}", e.getString("tableName")))
+                val idx = e.optJSONArray("indices")
+                if (idx != null) for (j in 0 until idx.length()) db.execSQL(idx.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", e.getString("tableName")))
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
+            db.execSQL("INSERT INTO entries(kind, amount, category, note, date, account, toAccount, counterparty, fee, memo, remark, photoUri, time, tags, autoDebit, createdAt) VALUES " +
+                "(0, 9800, '식비', '점심', '2026-12-04', '현금', '', '', 0, '', '', '', '', '', 0, 1), (0, 4500, '식비', '커피', '2026-12-04', '현금', '', '', 0, '', '', '', '', '', 0, 2)")
+            db.execSQL("INSERT INTO schedules(name, kind, amount, category, account, toAccount, note, counterparty, fee, freq, anchor, startDate, nextDate, mode, enabled, position) VALUES " +
+                "('통신비', 0, 55000, '고정지출', '생활비통장', '', '', '', 0, 'monthly', 25, '2026-01-25', '2026-12-25', 'auto', 1, 1)")
+            db.execSQL("INSERT INTO notes(month, body) VALUES ('2026-12', '메모')")
+            db.version = 4
+        }
+        val room = Room.databaseBuilder(ctx, AppDatabase::class.java, file.absolutePath).addMigrations(*MIGRATIONS).addCallback(SyncTriggers.callback).allowMainThreadQueries().build()
+        val dao = room.dao()
+        val entries = dao.allEntries()
+        assertEquals(listOf("점심", "커피"), entries.sortedBy { it.createdAt }.map { it.note })
+        assertEquals(2, entries.map { it.uid }.toSet().size)
+        entries.forEach { assertEquals(32, it.uid.length); assertEquals("", it.createdBy) }
+        assertEquals(55000L, dao.allSchedules().single().amount)
+        assertEquals(32, dao.allSchedules().single().uid.length)
+        assertEquals(32, dao.allNotes().single().uid.length)
+        assertEquals(0, dao.outboxSize())
+        dao.saveSchedule(dao.allSchedules().single().copy(id = 0, uid = "", name = "보험"))
+        assertEquals(2, dao.allSchedules().map { it.uid }.filter { it.length == 32 }.toSet().size)
         room.close()
     }
 }

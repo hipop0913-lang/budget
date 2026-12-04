@@ -63,13 +63,16 @@ fun rememberImport(vm: LedgerViewModel, onDone: () -> Unit = {}): () -> Unit {
             .onFailure { Toast.makeText(context, it.message ?: "백업 파일이 아니에요", Toast.LENGTH_LONG).show() }
     }
     val c = LocalAppColors.current
+    // 가족 가계부 중이면 가족 모두의 가계부가 바뀜 → 관리자만, 한 번 더 알림
+    val family = (context.applicationContext as? kr.co.chagok.ChagokApp)?.family
     pending?.let { text ->
+        val shared = family?.ui?.value?.inFamily == true
         AlertDialog(
             onDismissRequest = { pending = null },
-            title = { Text("이 백업으로 바꿀까요?") },
+            title = { Text(if (shared) "가족 가계부를 이 백업으로 바꿀까요?" else "이 백업으로 바꿀까요?") },
             text = {
                 Column {
-                    Text("지금 이 앱에 있는 내용은 지워지고 백업 내용으로 바뀌어요.", color = c.sub, fontSize = 14.sp)
+                    Text(if (shared) "가족 모두의 폰에서 지금 내용이 지워지고 백업 내용으로 바뀌어요." else "지금 이 앱에 있는 내용은 지워지고 백업 내용으로 바뀌어요.", color = c.sub, fontSize = 14.sp)
                     Spacer(Modifier.height(10.dp))
                     preview.filter { it.value > 0 }.forEach { (k, v) -> Text("· ${TABLE_NAMES[k] ?: k} ${v}건", fontSize = 14.sp) }
                 }
@@ -92,7 +95,10 @@ fun rememberImport(vm: LedgerViewModel, onDone: () -> Unit = {}): () -> Unit {
         AlertDialog(onDismissRequest = { result = null }, title = { Text("백업 불러오기") }, text = { Text(msg) },
             confirmButton = { TextButton({ result = null }) { Text("확인") } })
     }
-    return { kr.co.chagok.ui.lock.AppLock.skipNext(); launcher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }
+    return fun() {
+        val st = family?.ui?.value
+        if (st != null && st.inFamily && !st.isOwner) { Toast.makeText(context, "가족 가계부에서는 관리자만 백업을 불러올 수 있어요", Toast.LENGTH_LONG).show(); return }
+        kr.co.chagok.ui.lock.AppLock.skipNext(); launcher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }
 }
 
 @Composable

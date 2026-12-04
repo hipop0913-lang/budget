@@ -127,7 +127,7 @@ class MainActivity : FragmentActivity() {
                 val locked by vm.locked.collectAsStateWithLifecycle()
                 val fam by (application as ChagokApp).family.ui.collectAsStateWithLifecycle()
                 val authors = remember(fam.inFamily, fam.members) {
-                    if (!fam.inFamily) emptyMap() else fam.members.mapIndexed { i, m ->
+                    if (!fam.inFamily || fam.members.size < 2) emptyMap() else fam.members.mapIndexed { i, m ->
                         m.uid to kr.co.chagok.ui.common.Author(m.name.take(1).ifEmpty { "?" }, androidx.compose.ui.graphics.Color(kr.co.chagok.family.Family.COLORS[i % kr.co.chagok.family.Family.COLORS.size]), m.name)
                     }.toMap()
                 }
@@ -212,7 +212,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     if (collectOpen) { CollectSettings(vm, onBack = { collectOpen = false }, onHistory = { collectOpen = false; inboxOpen = true }); return }
     if (inboxOpen) { InboxScreen(vm, onBack = { inboxOpen = false }, onSettings = { collectOpen = true }, onEdit = { item, e -> inboxDraft = item to e }); return }
     if (budgetOpen) { kr.co.chagok.ui.budget.BudgetScreen(vm) { budgetOpen = false }; return }
-    if (familyOpen) { kr.co.chagok.ui.family.FamilyScreen((context0.applicationContext as ChagokApp).family) { familyOpen = false }; return }
+    if (familyOpen) { kr.co.chagok.ui.family.FamilyScreen((context0.applicationContext as ChagokApp).family, onRestore = { text, done -> vm.importBackup(text) { done(it.isSuccess) } }) { familyOpen = false }; return }
     if (remindOpen) { kr.co.chagok.ui.remind.ReminderSettings(vm) { remindOpen = false }; return }
     if (lockOpen) { kr.co.chagok.ui.lock.LockSettings(vm, onBack = { lockOpen = false }, onHideRecent = onHideRecent); return }
     if (searchOpen && !creating && editing == null) { kr.co.chagok.ui.search.SearchScreen(vm, onBack = { searchOpen = false }) { editing = it }; return }

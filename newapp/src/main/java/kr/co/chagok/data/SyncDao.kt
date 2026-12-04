@@ -44,6 +44,8 @@ interface SyncDao {
     @Query("UPDATE entries SET createdBy = CASE WHEN createdBy = '' THEN :me ELSE createdBy END, updatedBy = :me WHERE uid = :uid")
     suspend fun markEntryAuthor(uid: String, me: String)
 
+    @Query("SELECT COUNT(*) FROM entries") suspend fun entryCount(): Int
+
     @Query("INSERT OR REPLACE INTO sync_outbox(collection, docId, deleted, at) VALUES (:collection, :docId, :deleted, :at)")
     suspend fun queue(collection: String, docId: String, deleted: Boolean, at: Long)
 }

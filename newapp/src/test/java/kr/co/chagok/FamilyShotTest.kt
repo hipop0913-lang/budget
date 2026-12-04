@@ -117,6 +117,41 @@ class FamilyShotTest {
         show(dad); shot("family-8-member-view")
     }
 
+    /** 가족 만들기: 지금 가계부 그대로 / 빈 가계부로 (4단계) */
+    @Test fun createChoice() {
+        val f = family("mom", mom)
+        runBlocking { db.dao().insertEntries((1..3482).map { kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = 1000, category = "식비", note = "n", date = "2026-12-01", account = "현금") }) }
+        show(f)
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("가족 만들기").performClick()
+        // 글 칸이 든 대화상자라 idle 을 기다리지 않고 시계만 돌림 (내역 수는 IO 에서 읽어 옴)
+        repeat(5) { rule.mainClock.advanceTimeBy(300); Thread.sleep(150) }
+        shotDialog("family-9-create-choice")
+    }
+
+    /** 이 폰에 저장된 백업 목록 (가족에 들어가기 전 등) */
+    @Test fun backups() {
+        val f = family("mom", mom)
+        val dir = File(app.filesDir, "family-backups").apply { deleteRecursively(); mkdirs() }
+        File(dir, "before-family-20261204-141012.json").writeText("{}")
+        File(dir, "before-new-start-20261128-093000.json").writeText("{}")
+        show(f); shot("family-10-backups")
+        dir.deleteRecursively()
+    }
+
+    /** 처음 올리기: 몇 건 올렸는지 */
+    @Test fun uploading() {
+        val f = family("mom", mom)
+        runBlocking { db.dao().insertEntries((1..1250).map { kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = 1000, category = "식비", note = "n", date = "2026-12-01", account = "현금") }) }
+        val hit = java.util.concurrent.CountDownLatch(1); val go = java.util.concurrent.CountDownLatch(1)
+        var n = 0
+        server.beforePush = { col -> if (col == "entries" && ++n == 3) { hit.countDown(); go.await() } }
+        runBlocking { f.create("우리집", "엄마").getOrThrow() } // 뒤에서 올리기 시작
+        hit.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        show(f); shot("family-11-uploading")
+        go.countDown()
+    }
+
     // ───── 그리기 ─────
     private val dir get() = File(System.getProperty("shot.dir")!!).also { it.mkdirs() }
 

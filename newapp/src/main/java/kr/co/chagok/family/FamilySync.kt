@@ -68,6 +68,14 @@ class FamilySync(
         }
     }
 
+    /** 가족을 빈 가계부로 시작: 내역 · 정기지출 · 할부 · 예산 · 즐겨찾기 · 메모를 비움 (분류 · 자산 목록은 남김). 호출 전에 백업 */
+    suspend fun startFresh() {
+        db.withTransaction {
+            dao.setSyncValue(KEY_ACTIVE, 0)
+            FRESH.forEach { sql().execSQL("DELETE FROM `$it`") }
+        }
+    }
+
     /**
      * 2단계(정기지출만)에서 쓰던 가족: 관리자 폰은 나머지 표를 올리고, 구성원 폰은 가족 것으로 바꿈(호출 전에 백업).
      * 할 일이 없으면 null
@@ -95,16 +103,19 @@ class FamilySync(
 
     suspend fun pendingCount(): Int = dao.outboxSize()
 
-    suspend fun sync(hid: String, uid: String, today: LocalDate = ScheduleDocs.today()): Result {
-        val pushed = push(hid, uid, today)
+    suspend fun sync(hid: String, uid: String, today: LocalDate = ScheduleDocs.today(), progress: (sent: Int, total: Int) -> Unit = { _, _ -> }): Result {
+        val pushed = push(hid, uid, today, progress)
         val pulled = pull(hid, uid, today)
         dao.setSyncValue(KEY_LAST_SYNC, now())
         return pulled.copy(pushed = pushed)
     }
 
-    suspend fun push(hid: String, uid: String, today: LocalDate = ScheduleDocs.today()): Int {
+    /** progress: 올린 건수 / 시작할 때 올릴 건수 (처음 올리기처럼 많을 때 화면에 보여 줌) */
+    suspend fun push(hid: String, uid: String, today: LocalDate = ScheduleDocs.today(), progress: (sent: Int, total: Int) -> Unit = { _, _ -> }): Int {
         val c = SyncCtx(db, uid, today, now())
+        val all = dao.outboxSize()
         var total = 0
+        if (all > 0) progress(0, all)
         for (t in SyncTable.ALL) {
             while (true) {
                 val batch = dao.outbox(t.collection, BATCH)
@@ -119,6 +130,7 @@ class FamilySync(
                     dao.setSyncValue(KEY_ACTIVE, 1)
                 }
                 total += batch.size
+                progress(minOf(total, all), maxOf(all, total))
                 if (batch.size < BATCH) break
             }
         }
@@ -189,6 +201,8 @@ class FamilySync(
         /** 서버 시각 순서가 조금 어긋나도 놓치지 않게 5분 겹쳐 받음 (같은 문서는 덮어써도 같음) */
         const val OVERLAP_MS = 5 * 60_000L
         private val DELETED: Map<String, Any?> = mapOf("deleted" to true)
+        /** 빈 가계부로 시작할 때 비우는 표 (가리키는 쪽 먼저) */
+        val FRESH = listOf("schedule_runs", "installment_parts", "entries", "schedules", "installments", "budgets", "favorites", "notes")
         /** 가족 가계부를 지울 때 비우는 컬렉션 */
         val COLLECTIONS: List<String> get() = SyncTable.ALL.map { it.collection } + CONFIG
     }

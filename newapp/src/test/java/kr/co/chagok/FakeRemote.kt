@@ -60,7 +60,13 @@ class FakeRemote : Remote {
     override suspend fun deleteHousehold(hid: String, collections: List<String>) { check(); households.remove(hid); docs.keys.filter { it.startsWith("$hid/") }.forEach { docs.remove(it) } }
     override suspend fun setMeta(uid: String, hid: String?) { check(); if (hid == null) meta.remove(uid) else meta[uid] = hid }
 
+    /** 서버에는 적혔는데 폰이 응답을 못 받은 경우 (한 번) */
+    var failAfterWrite = false
+    /** 올리기 직전에 끼워 넣을 일 (올리는 도중 화면에서 고친 경우 등) */
+    var beforePush: (suspend (collection: String) -> Unit)? = null
+
     override suspend fun push(hid: String, uid: String, collection: String, docs: List<Pair<String, Map<String, Any?>>>) {
+        beforePush?.invoke(collection)
         member(hid, uid)
         val col = this.docs.getOrPut("$hid/$collection") { linkedMapOf() }
         for ((id, data) in docs) {
@@ -68,6 +74,7 @@ class FakeRemote : Remote {
             val base = if (data["deleted"] == true) (col[id]?.first ?: emptyMap()) else emptyMap()
             col[id] = (base + data + mapOf("updatedAt" to t, "updatedBy" to uid)) to t
         }
+        if (failAfterWrite) { failAfterWrite = false; throw RemoteOffline() }
     }
     override suspend fun pull(hid: String, collection: String, sinceMs: Long): List<RemoteDoc> {
         member(hid, caller)

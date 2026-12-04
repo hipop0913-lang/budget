@@ -24,6 +24,17 @@ import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
+/** 가족 가계부 때문에 이 폰에 저장해 둔 백업 파일 */
+data class FamilyBackup(val file: File, val kind: String, val at: LocalDateTime) {
+    /** 화면에 보일 이름 */
+    val label: String get() = when (kind) {
+        Family.TAG_JOIN -> "가족에 들어가기 전"
+        Family.TAG_UPDATE -> "가족 가계부 업데이트 전"
+        Family.TAG_FRESH -> "빈 가계부로 시작하기 전"
+        else -> "백업"
+    }
+}
+
 /** 가족 가계부 화면이 보는 상태 */
 data class FamilyUi(
     /** 이 빌드에 Firebase 설정이 있는지 */
@@ -39,6 +50,10 @@ data class FamilyUi(
     /** 문제 있을 때 한 줄 (없으면 "") */
     val problem: String = "",
     val busy: Boolean = false,
+    /** 지금 맞추는 중 (뒤에서 저절로 맞출 때도) · 올린 건수 / 올릴 건수 */
+    val syncing: Boolean = false,
+    val sent: Int = 0,
+    val total: Int = 0,
     /** 가족에서 빠졌거나 가족이 없어짐 */
     val removed: Boolean = false,
 ) {
@@ -127,11 +142,12 @@ class Family(
         val s = sync ?: return false
         val u = auth?.user ?: return false
         val hid = _ui.value.hid.ifEmpty { return false }
-        if (!s.active()) s.activate(queueAll = false)
-        upgrade(s)
-        s.refreshDaily()
+        _ui.value = _ui.value.copy(syncing = true, sent = 0, total = 0)
         return try {
-            val r = s.sync(hid, u.uid)
+            if (!s.active()) s.activate(queueAll = false)
+            upgrade(s)
+            s.refreshDaily()
+            val r = s.sync(hid, u.uid) { sent, total -> _ui.value = _ui.value.copy(sent = sent, total = total) }
             runCatching { save(remote!!.household(hid)) }.onFailure { if (it is RemoteDenied) throw it }
             val at = System.currentTimeMillis()
             store.edit().putLong("lastSync", at).apply()
@@ -151,6 +167,8 @@ class Family(
             _ui.value = _ui.value.copy(pending = n, problem = if (e is RemoteOffline) "인터넷이 연결되면 올라가요" else "잠시 뒤 다시 해 볼게요")
             scheduler.retry()
             false
+        } finally {
+            _ui.value = _ui.value.copy(syncing = false)
         }
     }
 
@@ -161,7 +179,7 @@ class Family(
     private suspend fun upgrade(s: FamilySync) {
         if (!s.upgradeNeeded()) return
         if (_ui.value.isOwner) s.upgradeAsOwner()
-        else { saveBackup("before-family-update"); s.replaceWithFamily() }
+        else { saveBackup(TAG_UPDATE); s.replaceWithFamily() }
         Log.i(TAG, "tables upgraded owner=${_ui.value.isOwner}")
     }
 
@@ -184,12 +202,20 @@ class Family(
         } finally { _ui.value = _ui.value.copy(busy = false) }
     }
 
-    /** 가족 만들기: 내가 관리자. 이 폰의 가계부를 모두 올림 */
-    suspend fun create(name: String, myName: String): Result<Household> = busy {
+    /** 이 폰의 내역 수 (가족 만들 때 '그대로 올리기'에 보여 줌) */
+    suspend fun entryCount(): Int = db.syncDao().entryCount()
+
+    /**
+     * 가족 만들기: 내가 관리자. fresh = false 면 이 폰의 가계부를 모두 올림,
+     * true 면 백업 파일로 저장한 뒤 내역 · 정기지출 · 할부 · 예산 · 즐겨찾기 · 메모를 비우고 분류 · 자산 목록만 올림
+     */
+    suspend fun create(name: String, myName: String, fresh: Boolean = false): Result<Household> = busy {
         val u = auth!!.user ?: error("로그인 필요")
+        if (fresh) saveBackup(TAG_FRESH)
         val h = remote!!.createHousehold(u, name.trim().take(20), myName.trim().take(20))
         remote.setMeta(u.uid, h.id)
         save(h)
+        if (fresh) sync!!.startFresh()
         sync!!.activate(queueAll = true)
         watch(); scheduler.daily(true)
         h
@@ -204,7 +230,7 @@ class Family(
     suspend fun join(invite: Invite, myName: String): Result<Household> = busy {
         val u = auth!!.user ?: error("로그인 필요")
         require(invite.valid()) { "만료된 코드" }
-        saveBackup("before-family")
+        saveBackup(TAG_JOIN)
         val h = remote!!.join(u, invite, myName.trim().take(20))
         remote.setMeta(u.uid, h.id)
         save(h)
@@ -269,16 +295,34 @@ class Family(
 
     fun dismissRemoved() { store.edit().putBoolean("removed", false).apply(); _ui.value = _ui.value.copy(removed = false) }
 
+    /** 가족에 들어가기 전 등에 저장해 둔 백업 (새것 먼저) */
+    fun backups(): List<FamilyBackup> = backupDir().listFiles().orEmpty().mapNotNull { f ->
+        val m = Regex("^(.+)-(\\d{8}-\\d{6})\\.json$").find(f.name) ?: return@mapNotNull null
+        val at = runCatching { LocalDateTime.parse(m.groupValues[2], STAMP) }.getOrNull() ?: return@mapNotNull null
+        FamilyBackup(f, m.groupValues[1], at)
+    }.sortedByDescending { it.at }
+
+    /** 백업으로 되돌리기는 가족 가계부 밖에서만 (가족 모두의 가계부가 바뀌지 않게) */
+    fun canRestore(): Boolean = !_ui.value.inFamily
+
+    fun deleteBackup(b: FamilyBackup) { if (b.file.parentFile == backupDir()) b.file.delete() }
+
+    private fun backupDir() = File(context.filesDir, "family-backups")
+
     /** 앱 안 family-backups 폴더에 백업 파일 (가족에 들어가기 전 자료) */
     private suspend fun saveBackup(tag: String): File {
-        val dir = File(context.filesDir, "family-backups").also { it.mkdirs() }
-        val f = File(dir, "$tag-${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))}.json")
+        val dir = backupDir().also { it.mkdirs() }
+        val f = File(dir, "$tag-${LocalDateTime.now().format(STAMP)}.json")
         f.writeText(backup.export(settings))
         return f
     }
 
     companion object {
         const val TAG = "ChagokFamily"
+        const val TAG_JOIN = "before-family"
+        const val TAG_UPDATE = "before-family-update"
+        const val TAG_FRESH = "before-new-start"
+        private val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
         val COLORS = listOf(0xFFF25B50, 0xFF2F6FE4, 0xFF1E9E5A, 0xFF8E5BD9, 0xFFE58A1F, 0xFF1AA3A3)
 
         fun membersFrom(json: String): List<Member> = runCatching {

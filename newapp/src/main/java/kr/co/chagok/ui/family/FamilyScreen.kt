@@ -5,6 +5,9 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kr.co.chagok.family.FamilyBackup
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,7 +86,7 @@ private val WARN_INK = Color(0xFF8A5A00)
 
 /** 더보기 › 가족 가계부 (시안 P1 · P2 · P3 · P6 · P7) */
 @Composable
-fun FamilyScreen(family: Family, onBack: () -> Unit) {
+fun FamilyScreen(family: Family, onRestore: (String, (Boolean) -> Unit) -> Unit = { _, d -> d(false) }, onBack: () -> Unit) {
     val ui by family.ui.collectAsStateWithLifecycle()
     var joining by rememberSaveable { mutableStateOf(false) }
     if (joining && ui.user != null && !ui.inFamily) { JoinScreen(family, ui) { joining = false }; return }
@@ -97,8 +100,8 @@ fun FamilyScreen(family: Family, onBack: () -> Unit) {
                 Text("가계부는 지금처럼 이 폰에서 그대로 쓸 수 있어요.", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
             }
             ui.user == null -> SignedOut(family, ui)
-            !ui.inFamily -> NoFamily(family, ui) { joining = true }
-            else -> InFamily(family, ui)
+            !ui.inFamily -> NoFamily(family, ui, onRestore) { joining = true }
+            else -> InFamily(family, ui, onRestore)
         }
     }
     if (ui.removed && !ui.inFamily) AlertDialog(onDismissRequest = { family.dismissRemoved() },
@@ -182,7 +185,7 @@ private fun Check(ok: Boolean, text: String) {
 // ───────── P2 로그인 후 · 가족 없음 ─────────
 
 @Composable
-private fun NoFamily(family: Family, ui: FamilyUi, onJoin: () -> Unit) {
+private fun NoFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean) -> Unit) -> Unit, onJoin: () -> Unit) {
     val c = LocalAppColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -203,10 +206,14 @@ private fun NoFamily(family: Family, ui: FamilyUi, onJoin: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         BigChoice("초대받았어요", "받은 코드 8자리를 입력해요", c.incSoft, c.incInk, "#") { onJoin() }
         Text("가족 없이 혼자 쓰면 지금이랑 똑같아요.", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, top = 16.dp))
+        Backups(family, ui, onRestore, Modifier.padding(top = 22.dp, bottom = 24.dp))
     }
     if (creating) {
         var familyName by remember { mutableStateOf("우리집") }
         var myName by remember { mutableStateOf(user.name.take(20)) }
+        var fresh by remember { mutableStateOf(false) }
+        var count by remember { mutableStateOf(-1) }
+        LaunchedEffect(Unit) { count = family.entryCount() }
         AlertDialog(onDismissRequest = { if (!ui.busy) creating = false },
             title = { Text("가족 만들기") },
             text = {
@@ -214,13 +221,20 @@ private fun NoFamily(family: Family, ui: FamilyUi, onJoin: () -> Unit) {
                     NameField("가족 이름", familyName) { familyName = it }
                     Spacer(Modifier.height(10.dp))
                     NameField("가족에게 보일 내 이름", myName) { myName = it }
-                    Text("지금 이 폰에 있는 가계부가 그대로 가족 가계부가 돼요.", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+                    if (count > 0) {
+                        Text("이 폰에 있는 가계부는", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+                        StartChoice("그대로 가져가기 (추천)", "내역 %,d건과 정기지출·예산이 가족 가계부가 돼요".format(count), !fresh) { fresh = false }
+                        Spacer(Modifier.height(8.dp))
+                        StartChoice("빈 가계부로 시작", "지금 내역은 백업 파일로 남기고 비워요. 분류와 자산 목록은 그대로예요", fresh) { fresh = true }
+                    } else if (count == 0) {
+                        Text("분류와 자산 목록이 가족 가계부로 올라가요.", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+                    }
                 }
             },
             confirmButton = {
                 TextButton({
                     scope.launch {
-                        family.create(familyName, myName).onSuccess { creating = false }
+                        family.create(familyName, myName, fresh = fresh && count > 0).onSuccess { creating = false }
                             .onFailure { Toast.makeText(context, "만들지 못했어요. " + failText(it), Toast.LENGTH_LONG).show() }
                     }
                 }, enabled = !ui.busy && familyName.isNotBlank() && myName.isNotBlank()) { Text(if (ui.busy) "만드는 중…" else "만들기", color = c.pri) }
@@ -228,6 +242,103 @@ private fun NoFamily(family: Family, ui: FamilyUi, onJoin: () -> Unit) {
             dismissButton = { TextButton({ creating = false }, enabled = !ui.busy) { Text("취소") } })
     }
 }
+
+/** 가족 만들 때 고르는 칸 (동그라미 + 제목 + 설명) */
+@Composable
+private fun StartChoice(title: String, sub: String, on: Boolean, onClick: () -> Unit) {
+    val c = LocalAppColors.current
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(if (on) 2.dp else 1.dp, if (on) c.pri else c.line, RoundedCornerShape(14.dp))
+        .clickable(role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick).padding(12.dp), verticalAlignment = Alignment.Top) {
+        Box(Modifier.padding(top = 2.dp).size(18.dp).clip(CircleShape).border(2.dp, if (on) c.pri else c.mut, CircleShape), contentAlignment = Alignment.Center) {
+            if (on) Box(Modifier.size(9.dp).clip(CircleShape).background(c.pri))
+        }
+        Column(Modifier.padding(start = 10.dp)) {
+            Text(title, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Text(sub, color = c.sub, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+/** 이 폰에 저장해 둔 백업 (가족에 들어가기 전 등). 파일로 저장 · 되돌리기(가족 밖에서만) · 지우기 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Backups(family: Family, ui: FamilyUi, onRestore: (String, (Boolean) -> Unit) -> Unit, modifier: Modifier = Modifier) {
+    val c = LocalAppColors.current
+    val context = LocalContext.current
+    var list by remember { mutableStateOf(family.backups()) }
+    LaunchedEffect(ui.inFamily, ui.busy) { list = family.backups() }
+    if (list.isEmpty()) return
+    var open by remember { mutableStateOf<FamilyBackup?>(null) }
+    var confirmRestore by remember { mutableStateOf<FamilyBackup?>(null) }
+    var confirmRemove by remember { mutableStateOf<FamilyBackup?>(null) }
+    var saving by remember { mutableStateOf<FamilyBackup?>(null) }
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val b = saving; saving = null
+        if (uri == null || b == null) return@rememberLauncherForActivityResult
+        runCatching { context.contentResolver.openOutputStream(uri)!!.use { out -> b.file.inputStream().use { it.copyTo(out) } } }
+            .onSuccess { Toast.makeText(context, "백업을 저장했어요", Toast.LENGTH_SHORT).show() }
+            .onFailure { Toast.makeText(context, "저장하지 못했어요", Toast.LENGTH_LONG).show() }
+    }
+    Column(modifier.fillMaxWidth()) {
+        Text("이 폰에 저장된 백업", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
+        Column(Modifier.fillMaxWidth().card(c)) {
+            list.forEachIndexed { i, b ->
+                if (i > 0) Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(c.line))
+                Row(Modifier.fillMaxWidth().clickable { open = b }.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(b.label, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(backupTime(b), color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    Icon(Icons.Chevron, c.mut, 16.dp)
+                }
+            }
+        }
+    }
+    open?.let { b ->
+        ModalBottomSheet(onDismissRequest = { open = null }, containerColor = c.card) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 28.dp)) {
+                Text(b.label, color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Text(backupTime(b) + " 저장", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+                SheetAction("파일로 저장", "다른 곳에 보관해 두고 싶을 때") {
+                    saving = b; open = null; AppLock.skipNext(); saver.launch(b.file.name.removePrefix("before-").let { "chagok-$it" })
+                }
+                SheetAction("이 백업으로 되돌리기", if (family.canRestore()) "지금 가계부가 이 백업 내용으로 바뀌어요" else "가족 가계부에서 나간 뒤에 할 수 있어요", enabled = family.canRestore()) {
+                    confirmRestore = b; open = null
+                }
+                SheetAction("지우기", "이 폰에서 백업 파일을 지워요", ink = c.priInk) { confirmRemove = b; open = null }
+            }
+        }
+    }
+    confirmRestore?.let { b ->
+        AlertDialog(onDismissRequest = { confirmRestore = null }, title = { Text("이 백업으로 되돌릴까요?") },
+            text = { Text("지금 이 폰의 가계부는 지워지고 '${b.label}' 상태로 바뀌어요.") },
+            confirmButton = { TextButton({
+                confirmRestore = null
+                val text = runCatching { b.file.readText() }.getOrNull()
+                if (text == null) Toast.makeText(context, "백업 파일을 읽지 못했어요", Toast.LENGTH_LONG).show()
+                else onRestore(text) { ok -> Toast.makeText(context, if (ok) "백업으로 되돌렸어요" else "되돌리지 못했어요", Toast.LENGTH_LONG).show() }
+            }) { Text("되돌리기", color = c.pri) } },
+            dismissButton = { TextButton({ confirmRestore = null }) { Text("취소") } })
+    }
+    confirmRemove?.let { b ->
+        AlertDialog(onDismissRequest = { confirmRemove = null }, title = { Text("백업을 지울까요?") },
+            text = { Text("'${b.label}' 백업 파일을 지우면 되살릴 수 없어요.") },
+            confirmButton = { TextButton({ family.deleteBackup(b); list = family.backups(); confirmRemove = null }) { Text("지우기", color = c.pri) } },
+            dismissButton = { TextButton({ confirmRemove = null }) { Text("취소") } })
+    }
+}
+
+@Composable
+private fun SheetAction(title: String, sub: String, enabled: Boolean = true, ink: Color = LocalAppColors.current.ink, onClick: () -> Unit) {
+    val c = LocalAppColors.current
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClick = onClick).padding(vertical = 12.dp)) {
+        Text(title, color = if (enabled) ink else c.mut, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+        Text(sub, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+private fun backupTime(b: FamilyBackup): String =
+    "${b.at.monthValue}월 ${b.at.dayOfMonth}일 " + b.at.format(DateTimeFormatter.ofPattern("a h:mm", KOREAN))
 
 @Composable
 private fun BigChoice(title: String, sub: String, bg: Color, ink: Color, mark: String, onClick: () -> Unit) {
@@ -339,7 +450,7 @@ private fun timeLabel(ms: Long): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InFamily(family: Family, ui: FamilyUi) {
+private fun InFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean) -> Unit) -> Unit) {
     val c = LocalAppColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -349,7 +460,6 @@ private fun InFamily(family: Family, ui: FamilyUi) {
     var confirmKick by remember { mutableStateOf<Member?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var syncing by remember { mutableStateOf(false) }
     fun run(what: String, block: suspend () -> Result<*>, after: () -> Unit = {}) {
         scope.launch { block().onSuccess { after() }.onFailure { Toast.makeText(context, "$what 못했어요. " + failText(it), Toast.LENGTH_LONG).show() } }
     }
@@ -365,7 +475,21 @@ private fun InFamily(family: Family, ui: FamilyUi) {
                 modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { editing = true }.padding(10.dp))
         }
         // 상태 한 줄
-        if (ui.pending > 0 || ui.problem.isNotEmpty()) {
+        if (ui.syncing) {
+            // 처음 올리기처럼 많을 때는 몇 건 올렸는지
+            val big = ui.total >= 50
+            Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 6.dp)) {
+                Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFC88A00)))
+                    Text(if (big) "올리는 중… " + "%,d / %,d건".format(ui.sent, ui.total) else "맞추는 중…",
+                        color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+                }
+                if (big) Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.line)) {
+                    Box(Modifier.fillMaxWidth(ui.sent.toFloat() / ui.total).height(4.dp).clip(RoundedCornerShape(2.dp)).background(GREEN))
+                }
+                if (big) Text("중간에 앱을 닫아도 다음에 이어서 올라가요", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            }
+        } else if (ui.pending > 0 || ui.problem.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).clip(RoundedCornerShape(18.dp)).background(WARN_BG)
                 .clickable { family.syncSoon() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFC88A00)))
@@ -378,12 +502,10 @@ private fun InFamily(family: Family, ui: FamilyUi) {
         } else {
             Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(if (ui.lastSyncAt > 0) GREEN else c.mut))
-                Text(if (syncing) "맞추는 중…" else if (ui.lastSyncAt > 0) "최신 상태 · " + timeLabel(ui.lastSyncAt) else "아직 맞추기 전이에요",
+                Text(if (ui.lastSyncAt > 0) "최신 상태 · " + timeLabel(ui.lastSyncAt) else "아직 맞추기 전이에요",
                     color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp).weight(1f))
                 Text("새로고침", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = !syncing) {
-                        syncing = true; scope.launch { family.syncNow(); syncing = false }
-                    }.padding(10.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { family.syncSoon() }.padding(10.dp))
             }
         }
         // 구성원
@@ -451,6 +573,7 @@ private fun InFamily(family: Family, ui: FamilyUi) {
                 }
             }
         }
+        Backups(family, ui, onRestore, Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp))
     }
 
     if (editing) {

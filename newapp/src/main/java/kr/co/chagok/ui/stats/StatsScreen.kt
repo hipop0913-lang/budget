@@ -90,16 +90,21 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onEdit: (EntryEntity
         item { MonthHeader(vm, month) }
         // 이번 달 쓴 돈 + 분류 비율
         item {
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp).card(c).padding(16.dp)) {
-                Text("${month.monthValue}월에 쓴 돈", color = c.sub, fontSize = 13.sp)
-                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 2.dp)) {
-                    Text(won(total), color = c.ink, fontSize = 28.sp, fontWeight = FontWeight.Black)
-                    val d = total - prevTotal
-                    if (prevTotal > 0 || total > 0) Text(
-                        when { prevTotal == 0L -> "지난달 기록 없음"; d > 0 -> "지난달보다 ▲ ${num(d)}"; d < 0 -> "지난달보다 ▼ ${num(-d)}"; else -> "지난달과 같아요" },
-                        color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 5.dp),
-                    )
+            val current = month == vm.periods.period(LocalDate.now())
+            val label = if (current) "이번 달 지출" else "${month.monthValue}월 지출"
+            val d = total - prevTotal
+            val compare = when { prevTotal == 0L -> "지난달 기록 없음"; d > 0 -> "지난달보다 ${num(d)}원 더 씀"; d < 0 -> "지난달보다 ${num(-d)}원 덜 씀"; else -> "지난달과 같음" }
+            val amount = num(total)
+            // 가계부 위쪽과 같은 모양 (이름 · 큰 금액 · 한 줄 설명)
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(16.dp)
+                .semantics(mergeDescendants = true) {}) {
+                Text(label, color = c.sub, fontSize = 13.sp)
+                Row(Modifier.padding(top = 2.dp)) {
+                    Text(amount, color = c.pri, fontSize = if (amount.length <= 11) 34.sp else 28.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+                        modifier = Modifier.alignByBaseline())
+                    Text("원", color = c.pri, fontSize = 21.sp, fontWeight = FontWeight.Black, modifier = Modifier.alignByBaseline().padding(start = 2.dp))
                 }
+                if (prevTotal > 0 || total > 0) Text(compare, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                 if (total == 0L) Text("이 달에는 지출이 없어요", color = c.mut, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
                 else ShareBar(top, colorOf)
             }
@@ -130,17 +135,17 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onEdit: (EntryEntity
     open?.let { root -> CategorySheet(root, icons[root] ?: "", now, before, onDismiss = { open = null }, onEdit = { open = null; onEdit(it) }) }
 }
 
+/** 달 이동 (가계부 위쪽과 같은 모양: 올해면 "12월", 다른 해면 "2025년 12월") */
 @Composable
 private fun MonthHeader(vm: LedgerViewModel, month: YearMonth) {
     val c = LocalAppColors.current
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.height(44.dp).card(c, 22.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button) { vm.moveMonth(-1) }.semantics { contentDescription = "이전 달" }, contentAlignment = Alignment.Center) { Icon(Icons.Left, c.ink, 19.dp) }
-            Text("${month.year}년 ${month.monthValue}월", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 2.dp))
-            Box(Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button) { vm.moveMonth(1) }.semantics { contentDescription = "다음 달" }, contentAlignment = Alignment.Center) { Icon(Icons.Right, c.ink, 19.dp) }
-        }
+    val label = if (month.year == LocalDate.now().year) "${month.monthValue}월" else "${month.year}년 ${month.monthValue}월"
+    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(start = 8.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button) { vm.moveMonth(-1) }.semantics { contentDescription = "이전 달" }, contentAlignment = Alignment.Center) { Icon(Icons.Left, c.sub, 20.dp) }
+        Text(label, color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Black)
+        Box(Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button) { vm.moveMonth(1) }.semantics { contentDescription = "다음 달" }, contentAlignment = Alignment.Center) { Icon(Icons.Right, c.sub, 20.dp) }
         Spacer(Modifier.weight(1f))
-        if (month != vm.periods.period(LocalDate.now())) Box(Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(c.card).clickable(role = Role.Button) { vm.goToday() }.padding(horizontal = 14.dp),
+        if (month != vm.periods.period(LocalDate.now())) Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(c.card).clickable(role = Role.Button) { vm.goToday() }.padding(horizontal = 13.dp),
             contentAlignment = Alignment.Center) { Text("이번 달", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
     }
 }

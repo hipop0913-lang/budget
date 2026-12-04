@@ -512,7 +512,7 @@ class ScreenshotTest {
         rule.onNodeWithText("저장하기").performScrollTo().performClick()
         settle()
         // 저장은 비동기라 할부가 생길 때까지 기다림
-        repeat(50) { if (runBlocking { app.db.dao().allEntries().any { it.note == "노트북 (1/3)" } }) return@repeat; Thread.sleep(100); settle() }
+        repeat(50) { if (runBlocking { app.db.dao().allEntries().any { it.note == "노트북 (1/3)" && it.memo.isNotEmpty() } }) return@repeat; Thread.sleep(100); settle() }
         runBlocking {
             val dao = app.db.dao()
             val all = dao.allEntries()

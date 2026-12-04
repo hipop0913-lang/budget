@@ -53,6 +53,8 @@
   0.12.0 달력 탭 시안 ② + C(`ui/home/CalendarPane.kt`): 칸 안에 그날 지출(짧게), 아래로 내리면 달력이 고른 주 한 줄로 접힘
   (손잡이를 누르거나 끌어도 됨), 아래 목록은 고른 날과 그 주 내역(날짜별 합계). 하루 예산(예산 없으면 하루 평균 1.5배)보다
   많이 쓴 날은 동그라미, "많이 쓴 날 N" 칩을 누르면 그날들만 모아 봄.
+- 가족 가계부(설계 중): `docs/family-sync.md` — Firebase(cal.과 같은 프로젝트) 동기화 설계·시안, 보안 규칙 `firestore.rules`
+  (cal. 규칙 포함 전체본), 규칙 시험 `firebase/` (`npm i && npm test`, Firestore 에뮬레이터).
 - 검증: `:app` 의 `LegacyBackupSampleTest` 가 기존 앱 코드로 실제 백업을 만들고,
   `:newapp` 의 `BackupImportTest` 가 그것을 불러와 건수·합계가 같은지 확인합니다. `ScreenshotTest` 는 화면을 PNG로 저장합니다.
 

@@ -1,0 +1,115 @@
+rules_version = '2';
+
+// calendar-41ed7 프로젝트 전체 규칙 (cal. + 차곡). 한 프로젝트에 규칙은 이 파일 하나뿐.
+// 콘솔 › Firestore Database › 규칙 에 이 파일 전체를 붙여넣고 [게시].
+// 고칠 때는 이 파일을 고치고 docs/family-sync.md 의 '규칙 시험'을 돌린 뒤 붙여넣는다.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ───────── cal. (기존 그대로) ─────────
+    // users/{uid}/meta/chagok 도 여기에 들어가므로 본인만 읽고 쓴다.
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // ───────── 차곡 가족 가계부 ─────────
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function householdData(hid) { return get(/databases/$(database)/documents/households/$(hid)).data; }
+    function isMember(hid) { return signedIn() && me() in householdData(hid).members; }
+
+    match /households/{hid} {
+      function before() { return resource.data; }
+      function after() { return request.resource.data; }
+      function memberDiff() { return after().members.diff(before().members); }
+      // 맨 위 칸 중 바뀐 것이 이것들뿐인지
+      function onlyTop(keys) { return after().diff(before()).affectedKeys().hasOnly(keys); }
+      function validName(n) { return n is string && n.size() > 0 && n.size() <= 20; }
+
+      // 만들기: 내가 owner, 구성원은 나 하나
+      function createOk() {
+        return after().ownerUid == me()
+          && after().members.keys().hasOnly([me()])
+          && after().members[me()].role == 'owner'
+          && validName(after().members[me()].name)
+          && validName(after().name);
+      }
+
+      // 초대 코드로 참여: 나만 'member'로 추가, 다른 칸은 그대로
+      function joinOk() {
+        let m = after().members[me()];
+        let inv = get(/databases/$(database)/documents/invites/$(m.invite));
+        return !(me() in before().members)
+          && onlyTop(['members', 'updatedAt'])
+          && memberDiff().addedKeys().hasOnly([me()])
+          && memberDiff().changedKeys().size() == 0
+          && memberDiff().removedKeys().size() == 0
+          && m.role == 'member'
+          && validName(m.name)
+          && inv.data.hid == hid
+          && inv.data.expiresAt > request.time;
+      }
+
+      // 내 이름만 바꾸기 (역할은 못 바꿈)
+      function renameSelfOk() {
+        return me() in before().members
+          && onlyTop(['members', 'updatedAt'])
+          && memberDiff().affectedKeys().hasOnly([me()])
+          && memberDiff().addedKeys().size() == 0
+          && after().members[me()].role == before().members[me()].role
+          && validName(after().members[me()].name);
+      }
+
+      // 나가기: owner 가 아닌 구성원이 자기만 뺌
+      function leaveOk() {
+        return me() in before().members
+          && me() != before().ownerUid
+          && onlyTop(['members', 'updatedAt'])
+          && memberDiff().removedKeys().hasOnly([me()])
+          && memberDiff().addedKeys().size() == 0
+          && memberDiff().changedKeys().size() == 0;
+      }
+
+      // owner: 가족 이름 바꾸기 · 구성원 내보내기 (추가·역할 바꾸기는 못 함)
+      function ownerOk() {
+        return before().ownerUid == me()
+          && after().ownerUid == me()
+          && onlyTop(['name', 'members', 'updatedAt'])
+          && validName(after().name)
+          && me() in after().members
+          && memberDiff().addedKeys().size() == 0
+          && memberDiff().changedKeys().hasOnly([me()])
+          && after().members[me()].role == 'owner';
+      }
+
+      allow get: if signedIn() && me() in resource.data.members;
+      allow list: if false;
+      allow create: if signedIn() && createOk();
+      allow update: if signedIn() && (joinOk() || renameSelfOk() || leaveOk() || ownerOk());
+      allow delete: if signedIn() && resource.data.ownerUid == me();
+
+      // 가계부 자료 (entries · categories · assets · budgets · schedules …): 구성원만
+      match /{col}/{docId} {
+        allow read: if isMember(hid);
+        allow create, update: if isMember(hid) && request.resource.data.updatedBy == me();
+        // 지울 때는 deleted: true 로 고쳐 쓴다. 문서를 아예 지우는 건 가족을 없앨 때 owner 만
+        allow delete: if signedIn() && householdData(hid).ownerUid == me();
+      }
+    }
+
+    // 초대 코드: 만든 사람이 만들고 지움. 다른 사람은 코드를 알 때 한 건만 읽음 (목록 금지)
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && code.matches('^[A-HJ-NP-Z2-9]{8}$')
+        && request.resource.data.createdBy == me()
+        && request.resource.data.hid is string
+        && householdData(request.resource.data.hid).ownerUid == me()
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt < request.time + duration.value(2, 'd');
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.createdBy == me();
+    }
+  }
+}

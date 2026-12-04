@@ -2,89 +2,84 @@ package kr.co.chagok.ui
 
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.cos
-import kotlin.math.exp
-import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /*
- * 시작 모션 — 기존 차곡 가계부의 "수첩 → 동전 3개 → 반짝 → 이름" 을 부드럽게 다시 만든 것.
+ * 시작 화면 (0.20.0, 시안 ⑤ 더하기 빼기): cal. · pic. 처럼 크림 바탕에 검은 글자, 코랄 마침표.
+ *  파란 +(수입)와 코랄 −(지출)가 양쪽에서 와서 부딪치고, 반짝 터진 뒤 남은 코랄 점(남은 돈)이
+ *  톡 튀어 마침표 자리에 앉으면 b · u · d 가 차례로 튀어나온다.
+ *  2.7초 + 사라지기 0.3초. 누르면 바로 끝 장면으로, 휴대폰 애니메이션 끄기면 건너뜀. 소리 없음.
+ *  안드로이드 12+ 시스템 시작 화면은 같은 크림 단색(아이콘 없음)이라 그대로 이어짐.
  *
- * 기존 앱이 뚝뚝 끊기던 이유
- *  1. 그림을 소프트웨어로 매 프레임 다시 그림(그림자·투명 레이어) → 프레임이 밀림
- *  2. 시스템 시작 화면이 빈 코랄이라 앱이 뜰 때까지 비었다가 수첩이 툭 나타남
- *  3. 동전이 가속으로 떨어지다 딱 멈추고 따로 튕김
- * 바꾼 점
- *  1. 화면 갱신마다 그림만 다시 그림(그래픽 칩), 화면 구성은 다시 만들지 않음
- *  2. 시스템 시작 화면에 같은 수첩(drawable/splash_notebook)을 같은 자리·크기로 → 이어서 시작
- *  3. 동전은 실제 스프링 곡선으로 떨어져 한 번에 자연스럽게 자리 잡음
- *  처음엔 수첩이 화면 가운데(시작 화면과 같은 자리), 이름이 떠오르며 함께 위로 올라감.
- *  화면을 누르면 바로 끝 장면으로. 휴대폰 애니메이션 끄기면 건너뜀.
+ * 좌표는 BudLogo 와 같은 글자 단위(Inter Bold, 글자 높이 2048 기준). 기준선 y = 0, 위가 음수.
  */
 
-private const val TOTAL = 2250f
-private val BG = Color(0xFFF25B50)
-private val BG_HI = Color(0xFFFF6251)
-private val BG_EDGE = Color(0xFFF4473B)
+private const val END = 2700f
+private const val TOTAL = 3000f
+private val CREAM = Color(0xFFF4F1EA)
+private val INK = Color(0xFF1C1C1E)
+private val CORAL = Color(0xFFF25B50)
+private val BLUE = Color(0xFF3E7BFA)
 
-private fun p(t: Float, a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)
-private fun easeOut(x: Float) = 1f - (1f - x).pow(3)
+private val EO = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)   // 빠르게 와서 부드럽게 멈춤
+private val EI = CubicBezierEasing(0.55f, 0f, 1f, 0.45f)   // 천천히 출발해 빨라짐 (떨어질 때)
+private val BK = CubicBezierEasing(0.3f, 1.6f, 0.5f, 1f)   // 살짝 넘쳤다 돌아옴
+private val OUT = CubicBezierEasing(0f, 0f, 0.58f, 1f)
+private val INOUT = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 
-/** 감쇠 스프링: 시작 a → 0, 정지 상태에서 출발 (ζ=0.6, ω=19) */
-private fun spring(tMs: Float, a: Float): Float {
-    if (tMs <= 0f) return a
-    val t = tMs / 1000f
-    val z = 0.6f; val w = 19f
-    val wd = w * sqrt(1 - z * z)
-    return a * exp(-z * w * t) * (cos(wd * t) + (z / sqrt(1 - z * z)) * sin(wd * t))
+/** 키 한 점. easing 은 이 점에서 다음 점까지에 쓰임 (CSS 키프레임과 같음) */
+private class K(val t: Float, val v: Float, val e: Easing = LinearEasing)
+
+private fun track(t: Float, vararg k: K): Float {
+    if (t <= k[0].t) return k[0].v
+    for (i in 0 until k.size - 1) {
+        val a = k[i]; val b = k[i + 1]
+        if (t < b.t) return a.v + (b.v - a.v) * a.e.transform((t - a.t) / (b.t - a.t))
+    }
+    return k.last().v
 }
 
+// 글자 경로 (BudLogo 와 같은 모양을 글자별로 나눔)
+private val B = PathParser().parsePathString("M754 19C1012 19 1209 -185 1209 -557C1209 -939 1004 -1132 756 -1132C566 -1132 478 -1019 437 -930H428V-1490H128V0H423V-179H437C479 -89 571 19 754 19ZM662 -222C509 -222 421 -356 421 -558C421 -761 508 -892 662 -892C819 -892 902 -754 902 -558C902 -361 818 -222 662 -222Z").toPath()
+private val U = PathParser().parsePathString("M1763.04 14C1933.04 14 2047.04 -74 2110.04 -232L2114.04 0H2398.04V-1118H2097.04V-471C2097.04 -323 2007.04 -237 1880.04 -237C1754.04 -237 1678.04 -320 1678.04 -459V-1118H1378.04V-407C1378.04 -145 1531.04 14 1763.04 14Z").toPath()
+private val D = PathParser().parsePathString("M3021.08 19C3203.08 19 3296.08 -89 3337.08 -179H3352.08V0H3647.08V-1490H3347.08V-930H3337.08C3297.08 -1019 3209.08 -1132 3019.08 -1132C2771.08 -1132 2565.08 -939 2565.08 -557C2565.08 -185 2763.08 19 3021.08 19ZM3113.08 -222C2957.08 -222 2873.08 -361 2873.08 -558C2873.08 -754 2955.08 -892 3113.08 -892C3267.08 -892 3353.08 -761 3353.08 -558C3353.08 -356 3266.08 -222 3113.08 -222Z").toPath()
+private val LETTERS = listOf(Triple(B, 668f, 1340f), Triple(U, 1888f, 1440f), Triple(D, 3106f, 1540f)) // 경로 · 가운데 x · 튀어나오는 때(ms)
+
+private const val LEFT = 128f; private const val RIGHT = 4249f; private const val TOP = -1490f; private const val BOTTOM = 19f
+private const val XC = (LEFT + RIGHT) / 2f        // 글자 묶음 가운데
+private const val DOT_X = 4076f; private const val DOT_Y = -153f; private const val DOT_R = 173f
+private const val SYM_Y = -560f                   // +, − 가 지나가는 높이 (소문자 가운데쯤)
+
 @Composable
-fun Intro(full: Boolean, onDone: () -> Unit) {
+fun Intro(@Suppress("UNUSED_PARAMETER") full: Boolean, onDone: () -> Unit) {
     val context = LocalContext.current
     val time = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -92,134 +87,78 @@ fun Intro(full: Boolean, onDone: () -> Unit) {
     LaunchedEffect(Unit) {
         val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         if (scale == 0f) { onDone(); return@LaunchedEffect }
-        // 두 번째부터도 같은 모션 (짧게 하지 않음). full 은 이전 호환용
-        // 화면을 눌러 건너뛰면 이 움직임은 끊기므로(새 움직임이 이어받음), 끝났는지는 값이 끝까지 갔는지로 본다.
-        // (예전엔 끊긴 쪽에서 onDone 을 불러서, 건너뛰면 투명한 시작 화면이 남아 모든 터치를 막았음)
+        // 눌러서 건너뛰면 이 움직임은 끊기고 새 움직임이 이어받으므로, 끝났는지는 값이 끝까지 갔는지로 본다
         launch { time.animateTo(TOTAL, tween(TOTAL.toInt(), easing = LinearEasing)) }
         snapshotFlow { time.value }.first { it >= TOTAL }
         onDone()
     }
 
-    BoxWithConstraints(
+    Canvas(
         Modifier.fillMaxSize()
-            .graphicsLayer { alpha = 1f - p(time.value, 1950f, TOTAL) }
-            .drawBehind {
-                // 시스템 시작 화면(단색)에서 기존 앱의 은은한 빛 번짐으로 천천히 바뀜
-                drawRect(BG)
-                drawRect(Brush.radialGradient(listOf(BG_HI, BG, BG_EDGE), center = Offset(size.width * 0.28f, size.height * 0.16f),
-                    radius = maxOf(size.width, size.height) * 1.05f), alpha = p(time.value, 0f, 400f))
-            }
+            .graphicsLayer { alpha = 1f - ((time.value - END) / (TOTAL - END)).coerceIn(0f, 1f) }
+            .background(CREAM)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
                         val e = awaitPointerEvent()
                         e.changes.forEach { it.consume() }
-                        // 누르면 끝 장면으로 건너뛰기
-                        if (e.changes.any { it.pressed } && time.value < 1950f) scope.launch { time.snapTo(1950f); time.animateTo(TOTAL, tween(300, easing = LinearEasing)) }
+                        if (e.changes.any { it.pressed } && time.value < END) scope.launch { time.snapTo(END); time.animateTo(TOTAL, tween(300, easing = LinearEasing)) }
                     }
                 }
             }
             .semantics { contentDescription = "bud. 시작 화면" },
-        contentAlignment = Alignment.Center,
-    ) {
-        val density = LocalDensity.current
-        // 마지막 자리: 글자까지 묶음 가운데가 화면 46.5% 높이. 처음 자리: 수첩이 화면 정가운데(시스템 시작 화면과 같은 자리)
-        val groupH = 184f + 23f + 40f + 10f + 18f
-        val artCenterInGroup = 92f - groupH / 2f // 묶음 가운데 기준 수첩 가운데 (dp)
-        val finalShift = with(density) { (maxHeight.toPx() * (0.465f - 0.5f)) }
-        val startShift = with(density) { (-artCenterInGroup).dp.toPx() }
-        Column(
-            Modifier.graphicsLayer {
-                val m = easeOut(p(time.value, 880f, 1400f))
-                translationY = startShift + (finalShift - startShift) * m
-            },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Canvas(Modifier.size(184.dp)) { drawArt(time.value) }
-            Spacer(Modifier.height(23.dp))
-            // 이름: bud. 글자 로고 (마침표는 동전과 같은 금색)
-            androidx.compose.foundation.Image(kr.co.chagok.ui.common.BudLogo.vector(Color.White, kr.co.chagok.ui.common.BudLogo.GOLD, 34f), contentDescription = null,
-                modifier = Modifier.height(40.dp).padding(top = 3.dp, bottom = 3.dp).graphicsLayer {
-                    val e = easeOut(p(time.value, 950f, 1350f)); alpha = e; translationY = 8.dp.toPx() * (1f - e)
-                })
-            Text("하루하루, 차곡차곡", color = Color(0xFFFFF4EF), fontSize = 12.sp, letterSpacing = 0.5.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 10.dp).height(18.dp).graphicsLayer {
-                    val e = easeOut(p(time.value, 1130f, 1500f)); alpha = 0.88f * e; translationY = 5.dp.toPx() * (1f - e)
-                })
-        }
-    }
+    ) { drawIntro(time.value) }
 }
 
-// ---------- 그림 (기존 앱과 같은 256 칸 좌표) ----------
-private val PAPER = Brush.linearGradient(listOf(Color(0xFFFFFDF6), Color(0xFFFFF0DF)), Offset(57f, 30f), Offset(187f, 204f))
-private val EDGE = Brush.linearGradient(listOf(Color(0xFFFFE8D0), Color(0xFFF7CCAD)), Offset(66f, 36f), Offset(66f, 210f))
-private val COIN = Brush.linearGradient(0f to Color(0xFFFFDA68), 0.6f to Color(0xFFFFC346), 1f to Color(0xFFF9A825), start = Offset(-36f, 0f), end = Offset(36f, 29f))
-private val COIN_TOP = Brush.linearGradient(listOf(Color(0xFFFFF1B5), Color(0xFFFFE388)), Offset(0f, -12f), Offset(0f, 12f))
-private val COIN_X = floatArrayOf(181f, 177f, 185f)
-private val COIN_Y = floatArrayOf(203f, 182f, 161f)
-
-private val coinBody = Path().apply {
-    moveTo(-36f, 0f)
-    cubicTo(-36f, -6.6f, -19.9f, -12f, 0f, -12f); cubicTo(19.9f, -12f, 36f, -6.6f, 36f, 0f)
-    lineTo(36f, 17f)
-    cubicTo(36f, 23.6f, 19.9f, 29f, 0f, 29f); cubicTo(-19.9f, 29f, -36f, 23.6f, -36f, 17f)
-    close()
-}
-
-private fun star(cx: Float, cy: Float, r: Float, k: Float) = Path().apply {
-    moveTo(cx, cy - r); lineTo(cx + k, cy - k); lineTo(cx + r, cy); lineTo(cx + k, cy + k)
-    lineTo(cx, cy + r); lineTo(cx - k, cy + k); lineTo(cx - r, cy); lineTo(cx - k, cy - k); close()
-}
-private val sparkL = star(225f, 139f, 10f, 3f)
-private val sparkS = star(207f, 118.5f, 6f, 1.5f)
-
-private fun DrawScope.drawArt(t: Float) {
-    val u = size.width / 256f
-    scale(u, u, pivot = Offset.Zero) {
-        // 수첩: 처음부터 보임 (시작 화면과 이어짐), 그림자만 살짝 나타남
-        val sh = p(t, 0f, 260f)
-        for (i in 0..2) drawRoundRect(Color.Black.copy(alpha = 0.07f * sh), Offset(57f - i, 30f + 6f + i * 2f), Size(130f + 2f * i, 174f + 2f * i), CornerRadius(21f + i))
-        drawRoundRect(EDGE, Offset(66f, 36f), Size(129f, 174f), CornerRadius(21f))
-        drawRoundRect(PAPER, Offset(57f, 30f), Size(130f, 174f), CornerRadius(21f))
-        drawLine(Color(0xFFF6B8A3), Offset(95f, 51f), Offset(95f, 184f), 4f, StrokeCap.Round)
-        val ink = Color(0xFFF5B8A5)
-        drawLine(ink, Offset(111f, 66f), Offset(165f, 66f), 5f, StrokeCap.Round)
-        drawLine(ink, Offset(111f, 94f), Offset(165f, 94f), 5f, StrokeCap.Round)
-        drawLine(ink, Offset(111f, 122f), Offset(149f, 122f), 5f, StrokeCap.Round)
-        drawLine(ink, Offset(111f, 150f), Offset(142f, 150f), 5f, StrokeCap.Round)
-        for (y in listOf(65f, 111f, 157f)) {
-            drawCircle(Color(0xFFC66D52), 10f, Offset(70f, y))
-            drawRoundRect(Color(0xFFFFF9ED), Offset(40f, y - 6f), Size(31f, 11f), CornerRadius(5.5f))
-            drawRoundRect(Color(0xFFFFFDF7), Offset(40f, y - 6f), Size(31f, 11f), CornerRadius(5.5f), style = Stroke(1.5f))
-        }
-        // 동전 3개: 차례로 스프링으로 떨어져 쌓임
-        for (i in 0..2) {
-            val start = 140f + i * 280f
-            if (t < start) continue
-            val a = p(t, start, start + 90f)
-            val dy = spring(t - start, -105f)
-            translate(COIN_X[i], COIN_Y[i] + dy) { drawCoin(a) }
-        }
-        // 반짝
-        val sp = p(t, 1050f, 1220f) * (1f - p(t, 1420f, 1620f))
-        if (sp > 0f) {
-            val s = 0.65f + 0.35f * easeOut(sp)
-            withTransform({ scale(s, s, Offset(218f, 130f)) }) {
-                drawPath(sparkL, Color(0xFFFFF3C8).copy(alpha = sp))
-                drawPath(sparkS, Color(0xFFFFF3C8).copy(alpha = 0.8f * sp))
+private fun DrawScope.drawIntro(t: Float) {
+    // 글자 높이 64dp (폭 약 175dp), 화면 가운데보다 살짝 위
+    val s = 64.dp.toPx() / (BOTTOM - TOP)
+    val ox = size.width / 2f - XC * s
+    val oy = size.height * 0.46f - (TOP + BOTTOM) / 2f * s
+    withTransform({ translate(ox, oy); scale(s, s, Offset.Zero) }) {
+        // 1) + (수입) 와 − (지출) 가 양쪽에서 와서 부딪침
+        if (t < 800f) {
+            val arm = 400f; val w = 250f
+            val px = track(t, K(0f, -5440f, EO), K(560f, -576f), K(680f, -128f, EI), K(800f, 0f))
+            val rot = track(t, K(0f, -180f, EO), K(560f, 0f))
+            val sx = track(t, K(0f, 1f), K(560f, 1f), K(680f, 0.7f, EI), K(800f, 0f))
+            val sy = track(t, K(0f, 1f), K(560f, 1f), K(680f, 1.2f, EI), K(800f, 0f))
+            withTransform({ translate(XC + px, SYM_Y); scale(sx, sy, Offset.Zero); rotate(rot, Offset.Zero) }) {
+                drawLine(BLUE, Offset(-arm, 0f), Offset(arm, 0f), w, StrokeCap.Round)
+                drawLine(BLUE, Offset(0f, -arm), Offset(0f, arm), w, StrokeCap.Round)
+            }
+            withTransform({ translate(XC - px, SYM_Y); scale(sx, sy, Offset.Zero) }) {
+                drawLine(CORAL, Offset(-arm, 0f), Offset(arm, 0f), w, StrokeCap.Round)
             }
         }
+        // 2) 반짝: 부딪친 자리에서 짧은 선 6개가 퍼짐
+        if (t in 760f..1000f) {
+            val f = OUT.transform((t - 760f) / 240f)
+            val dist = 320f + 768f * f; val len = 320f * (0.3f + 0.7f * f)
+            for (i in 0 until 6) {
+                val a = Math.toRadians((i * 60 + 30).toDouble())
+                val cx = XC + cos(a).toFloat() * dist; val cy = SYM_Y + sin(a).toFloat() * dist
+                val dx = cos(a).toFloat() * len / 2f; val dy = sin(a).toFloat() * len / 2f
+                drawLine(CORAL.copy(alpha = 1f - f), Offset(cx - dx, cy - dy), Offset(cx + dx, cy + dy), 96f, StrokeCap.Round)
+            }
+        }
+        // 3) 남은 돈 점: 커졌다가 톡 튀어 마침표 자리에 앉음 (아래쪽을 기준으로 눌렸다 펴짐)
+        if (t >= 760f) {
+            val x = track(t, K(0f, XC), K(1160f, XC, INOUT), K(1560f, DOT_X))
+            val lift = SYM_Y - DOT_Y
+            val dy = track(t, K(0f, lift), K(1160f, lift, OUT), K(1360f, lift - 1792f, EI), K(1560f, 0f))
+            val grow = track(t, K(0f, 0f), K(760f, 0f, BK), K(1000f, 1.5f), K(1160f, 1.5f, OUT), K(1360f, 1f))
+            val sx = grow * track(t, K(0f, 1f), K(1540f, 1f, EO), K(1560f, 1.4f, EO), K(1680f, 0.92f), K(1800f, 1f))
+            val sy = grow * track(t, K(0f, 1f), K(1540f, 1f, EO), K(1560f, 0.6f, EO), K(1680f, 1.1f), K(1800f, 1f))
+            val bottom = DOT_Y + DOT_R + dy
+            withTransform({ scale(sx, sy, Offset(x, bottom)) }) { drawCircle(CORAL, DOT_R, Offset(x, bottom - DOT_R)) }
+        }
+        // 4) 글자 b · u · d 가 차례로 튀어나옴 (기준선 가운데에서)
+        for ((path, cx, t0) in LETTERS) {
+            if (t < t0) continue
+            val sx = track(t, K(t0, 0f, EO), K(t0 + 140f, 1.18f), K(t0 + 260f, 0.96f), K(t0 + 360f, 1f))
+            val sy = track(t, K(t0, 0f, EO), K(t0 + 140f, 0.9f), K(t0 + 260f, 1.04f), K(t0 + 360f, 1f))
+            withTransform({ scale(sx, sy, Offset(cx, 0f)) }) { drawPath(path, INK) }
+        }
     }
 }
-
-private fun DrawScope.drawCoin(alpha: Float) {
-    drawPath(coinBody, COIN, alpha = alpha)
-    drawOval(COIN_TOP, Offset(-36f, -12f), Size(72f, 24f), alpha = alpha)
-    drawOval(Color(0xFFFFD058), Offset(-36f, -12f), Size(72f, 24f), alpha = alpha, style = Stroke(3f))
-    drawArc(Color(0x99ED9E21), 0f, 180f, false, Offset(-34f, 5f), Size(68f, 22f), alpha = alpha, style = Stroke(1.7f, cap = StrokeCap.Round))
-    val ridge = Color(0xB3FFE07A)
-    for ((x, y0, y1) in listOf(Triple(-26f, 7f, 15f), Triple(-18f, 10f, 19f), Triple(-8f, 12f, 21f), Triple(3f, 12f, 21f), Triple(15f, 10f, 19f), Triple(26f, 7f, 15f))) {
-        drawLine(ridge, Offset(x, y0), Offset(x, y1), 1.2f, StrokeCap.Round, alpha = alpha)
-    }
-}
-

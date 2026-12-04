@@ -129,7 +129,7 @@ fun WeekCard(vm: LedgerViewModel, all: List<EntryEntity>, selected: LocalDate, t
                 Text(won(s.expense), color = c.pri, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             }
             Column(horizontalAlignment = Alignment.End) {
-                if (s.income > 0) Text("수입 +${num(s.income)}", color = c.inc, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                if (s.income > 0) Text("수입 ${num(s.income)}", color = c.inc, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 val avg = s.average(today)
                 if (avg > 0) Text("하루 평균 ${num(avg)}", color = c.sub, fontSize = 12.sp)
             }

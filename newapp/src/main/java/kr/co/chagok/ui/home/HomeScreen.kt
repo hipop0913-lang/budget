@@ -202,7 +202,7 @@ private fun SummaryCard(sum: Summary, budget: Long, balanceLabel: String, onBudg
             Box(Modifier.width(1.dp).height(30.dp).background(c.line))
             Stat("수입", num(sum.income), c.inc, Modifier.weight(1f))
             Box(Modifier.width(1.dp).height(30.dp).background(c.line))
-            Stat(balanceLabel, signed(sum.balance), netColor(c, sum.balance), Modifier.weight(1f))
+            Stat(balanceLabel, num(kotlin.math.abs(sum.balance)), netColor(c, sum.balance), Modifier.weight(1f))
         }
         if (budget > 0) {
             val pct = (sum.expense * 100 / budget).toInt()
@@ -244,7 +244,7 @@ fun DayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> S
             Text(" " + date.format(DateTimeFormatter.ofPattern("E", Locale.KOREAN)), fontSize = 13.sp,
                 color = when (dow) { DayOfWeek.SUNDAY -> c.sunday; DayOfWeek.SATURDAY -> c.saturday; else -> c.sub })
             Spacer(Modifier.weight(1f))
-            Text(signed(net) + "원", color = netColor(c, net, c.sub), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(num(kotlin.math.abs(net)) + "원", color = netColor(c, net, c.sub), fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
         list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e), pick) }
     }
@@ -284,9 +284,9 @@ private fun EntryRow(e: EntryEntity, icon: String, pick: Pick) {
             Text(meta + if (e.memo.isNotBlank()) " · ${e.memo}" else "", color = c.sub, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val (txt, col) = when (e.kind) {
-            Kind.INCOME -> "+" + num(e.amount) to c.inc
+            Kind.INCOME -> num(e.amount) to c.inc
             Kind.TRANSFER -> num(e.amount) to c.transfer
-            else -> "-" + num(e.amount) to c.pri
+            else -> num(e.amount) to c.pri
         }
         Text(txt, color = col, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
     }
@@ -330,8 +330,8 @@ private fun MonthCalendar(vm: LedgerViewModel, month: YearMonth, selected: Local
                             Text(day.dayOfMonth.toString(), fontSize = 13.sp, fontWeight = FontWeight.Bold,
                                 color = if (sel) c.onPri else when (dow) { 0 -> c.sunday; 6 -> c.saturday; else -> c.ink })
                         }
-                        if (inc > 0) Text("+" + short(inc), color = c.inc, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        if (exp > 0) Text("-" + short(exp), color = c.pri, fontSize = 10.sp, maxLines = 1)
+                        if (inc > 0) Text(short(inc), color = c.inc, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        if (exp > 0) Text(short(exp), color = c.pri, fontSize = 10.sp, maxLines = 1)
                     }
                 }
             }
@@ -364,7 +364,7 @@ private fun YearList(vm: LedgerViewModel, year: Int, all: List<EntryEntity>) {
                 Text(num(s.income), Modifier.weight(1f), textAlign = TextAlign.End, color = c.inc, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                     Text(num(s.expense), color = c.pri, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text(signed(s.balance), color = netColor(c, s.balance, c.mut), fontSize = 11.sp)
+                    Text(num(kotlin.math.abs(s.balance)), color = netColor(c, s.balance, c.mut), fontSize = 11.sp)
                 }
             }
         }

@@ -596,6 +596,24 @@ class ScreenshotTest {
         rule.mainClock.autoAdvance = true
     }
 
+    /** 시작 모션을 눌러 건너뛰면 사라지고, 그다음 화면 버튼이 눌림 (0.16.1 고침: 예전엔 투명한 시작 화면이 남아 터치를 막음) */
+    @Test fun introSkipByTap() {
+        seed()
+        val app = RuntimeEnvironment.getApplication() as ChagokApp
+        app.settings.introSeen = false
+        rule.mainClock.autoAdvance = false
+        rule.activityRule.scenario.recreate()
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithContentDescription("차곡 가계부 시작 화면").performTouchInput { down(center); up() }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(0, rule.onAllNodesWithContentDescription("차곡 가계부 시작 화면").fetchSemanticsNodes().size)
+        rule.onNodeWithText("월별").performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertTrue(rule.onAllNodesWithText("년 지출", substring = true).fetchSemanticsNodes().isNotEmpty())
+    }
+
     /** 가족 가계부: 내역 아이콘 모서리에 쓴 사람 (시안 ①) · 수정 화면의 '적음 · 고침' 줄 */
     private fun authorsFlow(prefix: String) {
         seed()

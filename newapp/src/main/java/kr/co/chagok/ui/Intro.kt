@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.exp
@@ -91,7 +93,10 @@ fun Intro(full: Boolean, onDone: () -> Unit) {
         val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         if (scale == 0f) { onDone(); return@LaunchedEffect }
         // 두 번째부터도 같은 모션 (짧게 하지 않음). full 은 이전 호환용
-        time.animateTo(TOTAL, tween(TOTAL.toInt(), easing = LinearEasing))
+        // 화면을 눌러 건너뛰면 이 움직임은 끊기므로(새 움직임이 이어받음), 끝났는지는 값이 끝까지 갔는지로 본다.
+        // (예전엔 끊긴 쪽에서 onDone 을 불러서, 건너뛰면 투명한 시작 화면이 남아 모든 터치를 막았음)
+        launch { time.animateTo(TOTAL, tween(TOTAL.toInt(), easing = LinearEasing)) }
+        snapshotFlow { time.value }.first { it >= TOTAL }
         onDone()
     }
 

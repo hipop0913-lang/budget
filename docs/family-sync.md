@@ -363,9 +363,8 @@ cal. 의 Hosting 을 덮어쓰지 않도록 **차곡 전용 사이트**를 따�
 7. **올리기**: GitHub › Actions › **아이폰 웹 배포** › Run workflow (코드를 고칠 때마다 다시 실행)
 8. 아이폰 사파리에서 `https://<사이트 id>.web.app` › 공유 › 홈 화면에 추가 › 열기 › Google 로그인 › 초대 코드
 
-PC 에서 직접 올리려면: `cd web && npm ci && cp .env.example .env.production.local`(값 채움) `&& npm run build`,
-저장소 루트에서 `npx firebase-tools login`, `npx firebase-tools target:apply hosting chagok <사이트 id> --project calendar-41ed7`,
-`npx firebase-tools deploy --only hosting:chagok --project calendar-41ed7`. `--only hosting:chagok` 이라 규칙·cal. 사이트는 그대로.
+PC 에서 직접 올리려면(GitHub 없이): `web/firebase-config.txt` 에 firebaseConfig 를 붙여넣고 `cd web && npm ci && npm run deploy -- <사이트 id>`.
+`--only hosting:chagok` 이라 규칙·cal. 사이트는 그대로. 자세히는 `docs/github-backup.md`.
 
 ### 12-5. 시험
 

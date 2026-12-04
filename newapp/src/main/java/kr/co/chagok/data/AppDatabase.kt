@@ -74,6 +74,7 @@ val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): LedgerDao
+    abstract fun syncDao(): SyncDao
 
     companion object {
         @Volatile private var instance: AppDatabase? = null

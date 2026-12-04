@@ -141,8 +141,7 @@ private fun SignedOut(family: Family, ui: FamilyUi) {
             Text("누가 적든 바로 같이 보여요.\n인터넷이 끊겨도 적어 두면 나중에 올라가요.", color = c.sub, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
             Column(Modifier.fillMaxWidth().padding(top = 22.dp).card(c).padding(18.dp)) {
                 Text("같이 보는 것", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Check(true, "정기지출")
-                Text("내역 · 분류 · 자산 · 예산 · 할부 · 메모는 다음 업데이트부터 같이 보여요", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 36.dp, top = 4.dp))
+                Check(true, "내역 · 분류 · 자산 · 예산 · 정기지출 · 할부 · 즐겨찾기 · 메모")
                 Text("내 폰에만 남는 것", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
                 Check(false, "카드번호 · CVC")
                 Check(false, "은행·카드 알림 문자")
@@ -215,7 +214,7 @@ private fun NoFamily(family: Family, ui: FamilyUi, onJoin: () -> Unit) {
                     NameField("가족 이름", familyName) { familyName = it }
                     Spacer(Modifier.height(10.dp))
                     NameField("가족에게 보일 내 이름", myName) { myName = it }
-                    Text("이 폰의 정기지출이 가족 가계부로 올라가요.", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+                    Text("지금 이 폰에 있는 가계부가 그대로 가족 가계부가 돼요.", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
                 }
             },
             confirmButton = {
@@ -303,7 +302,7 @@ private fun JoinScreen(family: Family, ui: FamilyUi, onBack: () -> Unit) {
                         if (inv.memberCount > 0) Text("${inv.memberCount}명이 쓰고 있어요", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
-                Text("들어가면 이 폰에 적어 둔 자료는 백업 파일로 저장되고, 정기지출은 '${inv.householdName}' 것으로 바뀌어요.",
+                Text("들어가면 이 폰에 적어 둔 내역은 백업 파일로 저장되고, '${inv.householdName}' 가계부로 바뀌어요.",
                     color = c.sub, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
             }
             if (note.isNotEmpty()) Text(note, color = c.priInk, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 14.dp))

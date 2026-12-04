@@ -155,13 +155,25 @@ class FirebaseRemote : Remote {
         b.commit().await(); Unit
     }
 
-    override suspend fun pull(hid: String, collection: String, sinceMs: Long): List<RemoteDoc> = call {
-        house(hid).collection(collection).whereGreaterThan("updatedAt", Timestamp(Date(sinceMs))).orderBy("updatedAt", Query.Direction.ASCENDING)
-            .get(Source.SERVER).await().documents.map { d ->
+    /** 500건씩 나눠 받음 (내역 수천 건도 쪽마다 시간 제한 안에). 같은 시각 문서는 커서가 문서 id 로 이어 줌 */
+    override suspend fun pull(hid: String, collection: String, sinceMs: Long): List<RemoteDoc> {
+        val base = house(hid).collection(collection).whereGreaterThan("updatedAt", Timestamp(Date(sinceMs)))
+            .orderBy("updatedAt", Query.Direction.ASCENDING).limit(PAGE.toLong())
+        val out = ArrayList<RemoteDoc>()
+        var last: DocumentSnapshot? = null
+        while (true) {
+            val page = call { (last?.let { base.startAfter(it) } ?: base).get(Source.SERVER).await().documents }
+            page.mapTo(out) { d ->
                 val data = (d.data ?: emptyMap()).mapValues { (_, v) -> if (v is Timestamp) v.toDate().time else v }
                 RemoteDoc(d.id, data, millis(d.get("updatedAt")))
             }
+            if (page.size < PAGE) break
+            last = page.last()
+        }
+        return out
     }
+
+    private companion object { const val PAGE = 500 }
 }
 
 /** Google 로그인 (Credential Manager) → Firebase Auth */

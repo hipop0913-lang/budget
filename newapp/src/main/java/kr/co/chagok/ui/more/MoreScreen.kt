@@ -183,7 +183,10 @@ fun MoreScreen(
                             val d = w * 7 + i + 1
                             Box(Modifier.weight(1f).height(40.dp).padding(2.dp).clip(RoundedCornerShape(12.dp))
                                 .background(if (d == monthStart) c.pri else androidx.compose.ui.graphics.Color.Transparent)
-                                .then(if (d <= 31) Modifier.clickable { monthStart = d; vm.settings.monthStart = d; vm.refreshPeriods(); askMonth = false } else Modifier),
+                                .then(if (d <= 31) Modifier.clickable {
+                                    monthStart = d; vm.settings.monthStart = d; vm.refreshPeriods(); askMonth = false
+                                    (context.applicationContext as kr.co.chagok.ChagokApp).family.syncSoon() // 가족 가계부면 가족에게도
+                                } else Modifier),
                                 contentAlignment = Alignment.Center) {
                                 if (d <= 31) Text("$d", fontSize = 15.sp, fontWeight = if (d == monthStart) FontWeight.ExtraBold else FontWeight.Normal,
                                     color = if (d == monthStart) c.onPri else c.ink)

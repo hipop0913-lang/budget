@@ -149,6 +149,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             memo = memo.trim(), remark = original?.remark ?: "", photoUri = photos,
             time = seed?.time ?: "", tags = original?.tags ?: "", autoDebit = original?.autoDebit ?: false,
             createdAt = original?.createdAt ?: System.currentTimeMillis(),
+            uid = seed?.uid ?: "", createdBy = original?.createdBy ?: "", updatedBy = original?.updatedBy ?: "",
         )
     }
 
@@ -293,6 +294,19 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                 TextRow("메모", memo, { memo = it }, "메모 남기기", onFocus = { if (it) active = Field.NONE }, single = false)
             }
             ReceiptSection(kr.co.chagok.data.Receipts.list(photos)) { photos = kr.co.chagok.data.Receipts.join(it) }
+            // 가족 가계부: 누가 적고 고쳤는지
+            val authors = kr.co.chagok.ui.common.LocalAuthors.current
+            val wrote = original?.let { authors[it.createdBy] }
+            if (wrote != null) {
+                val fixed = authors[original.updatedBy]?.takeIf { original.updatedBy != original.createdBy }
+                val at = java.time.Instant.ofEpochMilli(original.createdAt).atZone(java.time.ZoneId.of("Asia/Seoul"))
+                    .format(java.time.format.DateTimeFormatter.ofPattern("M월 d일 a h:mm", java.util.Locale.KOREAN))
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    kr.co.chagok.ui.common.AuthorDot(wrote, size = 18.dp)
+                    Text(kr.co.chagok.ui.family.josa(wrote.name, "이", "가") + " 적음 · " + at + (if (fixed != null) " · " + kr.co.chagok.ui.family.josa(fixed.name, "이", "가") + " 고침" else ""),
+                        color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
+                }
+            }
             if (error.isNotEmpty()) Text(error, color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(3f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(accent)

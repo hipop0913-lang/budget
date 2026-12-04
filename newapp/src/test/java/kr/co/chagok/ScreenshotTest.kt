@@ -596,6 +596,32 @@ class ScreenshotTest {
         rule.mainClock.autoAdvance = true
     }
 
+    /** 가족 가계부: 내역 아이콘 모서리에 쓴 사람 (시안 ①) · 수정 화면의 '적음 · 고침' 줄 */
+    private fun authorsFlow(prefix: String) {
+        seed()
+        val app = RuntimeEnvironment.getApplication() as ChagokApp
+        app.getSharedPreferences("family", 0).edit().putString("hid", "h1").putString("name", "우리집").putString("owner", "mom")
+            .putString("members", "[{\"uid\":\"mom\",\"name\":\"엄마\",\"role\":\"owner\",\"joinedAt\":1},{\"uid\":\"dad\",\"name\":\"아빠\",\"role\":\"member\",\"joinedAt\":2}]").commit()
+        app.family = kr.co.chagok.family.Family(app, app.db, app.settings, app.backup, remote = null, auth = null)
+        app.db.openHelper.writableDatabase.execSQL("UPDATE entries SET createdBy = CASE WHEN id % 3 = 0 THEN 'dad' ELSE 'mom' END")
+        app.db.openHelper.writableDatabase.execSQL("UPDATE entries SET updatedBy = CASE WHEN note = '장보기' THEN 'dad' ELSE createdBy END, createdBy = CASE WHEN note = '장보기' THEN 'mom' ELSE createdBy END")
+        app.db.invalidationTracker.refreshVersionsAsync() // 위에서 SQL 로 바꾼 것을 화면에 알림
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
+        rule.runOnIdle { vm.openMonth(java.time.YearMonth.of(2026, 11)) }
+        settle()
+        shot("$prefix-authors")
+        rule.onAllNodesWithContentDescription("장보기", substring = true)[0].performClick()
+        settle()
+        rule.onNodeWithText("엄마가 적음", substring = true).performScrollTo()
+        settle()
+        shot("$prefix-authors-editor")
+    }
+
+    @Test fun authors() = authorsFlow("light")
+    @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun authorsDark() = authorsFlow("dark")
+
     @Test fun light() = flow("light")
 
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun dark() = flow("dark")

@@ -89,7 +89,6 @@ interface LedgerDao {
     /** 올린 것 지우기. 올리는 동안 다시 바뀐 것(at 이 더 큼)은 남김 */
     @Query("DELETE FROM sync_outbox WHERE collection = :collection AND docId = :docId AND at <= :at") suspend fun outboxDone(collection: String, docId: String, at: Long)
     @Query("DELETE FROM sync_outbox") suspend fun clearOutbox()
-    @Query("INSERT OR REPLACE INTO sync_outbox(collection, docId, deleted, at) SELECT 'schedules', uid, 0, :at FROM schedules") suspend fun queueAllSchedules(at: Long)
     @Query("SELECT value FROM sync_state WHERE `key` = :key") suspend fun syncValue(key: String): Long?
     @Query("INSERT OR REPLACE INTO sync_state(`key`, value) VALUES (:key, :value)") suspend fun setSyncValue(key: String, value: Long)
     @Query("DELETE FROM sync_state WHERE `key` LIKE 'pulled:%'") suspend fun clearPulled()

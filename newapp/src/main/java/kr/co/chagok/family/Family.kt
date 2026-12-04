@@ -63,7 +63,15 @@ class Family(
     private val scheduler: SyncScheduler = SyncScheduler.None,
 ) {
     private val store = context.getSharedPreferences("family", Context.MODE_PRIVATE)
-    private val sync: FamilySync? = remote?.let { FamilySync(db, it) }
+    private val sync: FamilySync? = remote?.let {
+        FamilySync(db, it, config = object : LedgerConfig {
+            override var monthStart: Int get() = settings.monthStart; set(v) { settings.monthStart = v }
+            override var weekStart: Int get() = settings.weekStart; set(v) { settings.weekStart = v }
+        })
+    }
+
+    /** 가족이 달 시작일 · 주 시작 요일을 바꿔서 이 폰 설정이 바뀌었을 때 (화면 기간 다시 계산) */
+    @Volatile var onConfigChanged: () -> Unit = {}
     private val lock = Mutex()
     private val _ui = MutableStateFlow(load())
     val ui: StateFlow<FamilyUi> = _ui
@@ -120,6 +128,7 @@ class Family(
         val u = auth?.user ?: return false
         val hid = _ui.value.hid.ifEmpty { return false }
         if (!s.active()) s.activate(queueAll = false)
+        upgrade(s)
         s.refreshDaily()
         return try {
             val r = s.sync(hid, u.uid)
@@ -128,6 +137,7 @@ class Family(
             store.edit().putLong("lastSync", at).apply()
             _ui.value = _ui.value.copy(lastSyncAt = at, pending = s.pendingCount(), problem = "", user = u)
             Log.i(TAG, "sync ok up=${r.pushed} down=${r.pulled}")
+            if (r.configChanged) onConfigChanged()
             true
         } catch (e: RemoteDenied) {
             Log.w(TAG, "sync denied")
@@ -142,6 +152,17 @@ class Family(
             scheduler.retry()
             false
         }
+    }
+
+    /**
+     * 0.13.0(정기지출만 맞추던 때)에 만든 가족: 관리자 폰은 나머지 가계부를 올리고,
+     * 구성원 폰은 이 폰 자료를 백업 파일로 저장한 뒤 가족 것으로 바꿈
+     */
+    private suspend fun upgrade(s: FamilySync) {
+        if (!s.upgradeNeeded()) return
+        if (_ui.value.isOwner) s.upgradeAsOwner()
+        else { saveBackup("before-family-update"); s.replaceWithFamily() }
+        Log.i(TAG, "tables upgraded owner=${_ui.value.isOwner}")
     }
 
     suspend fun signIn(activity: Activity): Result<FamilyUser> = runCatching {
@@ -163,7 +184,7 @@ class Family(
         } finally { _ui.value = _ui.value.copy(busy = false) }
     }
 
-    /** 가족 만들기: 내가 관리자. 이 폰의 정기지출을 올림 */
+    /** 가족 만들기: 내가 관리자. 이 폰의 가계부를 모두 올림 */
     suspend fun create(name: String, myName: String): Result<Household> = busy {
         val u = auth!!.user ?: error("로그인 필요")
         val h = remote!!.createHousehold(u, name.trim().take(20), myName.trim().take(20))
@@ -179,7 +200,7 @@ class Family(
         if (code.length != 8) null else remote!!.findInvite(code)
     }
 
-    /** 초대 코드로 들어가기: 묻지 않고 바로. 이 폰 자료는 먼저 백업 파일로 저장하고, 정기지출은 가족 것으로 바뀜 */
+    /** 초대 코드로 들어가기: 묻지 않고 바로. 이 폰 자료는 먼저 백업 파일로 저장하고, 가계부는 가족 것으로 바뀜 */
     suspend fun join(invite: Invite, myName: String): Result<Household> = busy {
         val u = auth!!.user ?: error("로그인 필요")
         require(invite.valid()) { "만료된 코드" }

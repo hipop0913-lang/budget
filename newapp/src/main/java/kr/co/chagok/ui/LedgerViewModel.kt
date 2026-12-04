@@ -438,6 +438,8 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     val started = MutableStateFlow(settings.started)
 
     init {
+        // 가족이 달 시작일을 바꾸면 기간 다시 계산
+        chagok.family.onConfigChanged = { viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) { refreshPeriods() } }
         // 저장된 자료가 있으면(백업을 불러왔거나 이미 쓰던 중) 처음 화면을 건너뛴다
         viewModelScope.launch {
             data.collect { if (it.loaded && it.categories.isNotEmpty() && !started.value) { settings.started = true; started.value = true } }

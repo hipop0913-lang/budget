@@ -45,6 +45,20 @@ val LocalAssetNames = androidx.compose.runtime.staticCompositionLocalOf<Map<Stri
 @Composable
 fun assetLabel(name: String): String = LocalAssetNames.current[name] ?: name
 
+/** 가족 가계부: 쓴 사람 표시 (uid → 첫 글자 · 색 · 이름). 가족이 아니면 비어 있음 */
+data class Author(val letter: String, val color: Color, val name: String)
+val LocalAuthors = androidx.compose.runtime.staticCompositionLocalOf<Map<String, Author>> { emptyMap() }
+
+/** 분류 아이콘 오른쪽 아래 작은 동그라미 (가족 가계부에서 누가 적었는지) */
+@Composable
+fun AuthorDot(a: Author, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 16.dp) {
+    val c = LocalAppColors.current
+    Box(modifier.size(size).clip(androidx.compose.foundation.shape.CircleShape).background(c.card).padding(1.5.dp)
+        .clip(androidx.compose.foundation.shape.CircleShape).background(a.color), contentAlignment = Alignment.Center) {
+        Text(a.letter, color = Color.White, fontSize = (size.value * 0.5f).sp, fontWeight = FontWeight.ExtraBold, lineHeight = (size.value * 0.5f).sp)
+    }
+}
+
 /** 금액 입력칸: 1234567 → 1,234,567 (앞의 - 유지). 저장은 숫자만 */
 object MoneyCommas : androidx.compose.ui.text.input.VisualTransformation {
     override fun filter(text: androidx.compose.ui.text.AnnotatedString): androidx.compose.ui.text.input.TransformedText {

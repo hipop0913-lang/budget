@@ -110,3 +110,18 @@ test('초대 코드: 코드로 한 건만, 목록 금지, owner 가 만들고 �
   await assertFails(deleteDoc(doc(as('dad'), 'invites', 'K7QXM2PA')));
   await assertSucceeds(deleteDoc(doc(as('mom'), 'invites', 'K7QXM2PA')));
 });
+
+test('한 번에 400건 올리기 (batch 안 get() 호출 한도)', async () => {
+  const { writeBatch, serverTimestamp } = require('firebase/firestore');
+  const db = as('dad');
+  const b = writeBatch(db);
+  for (let i = 0; i < 400; i++) {
+    const col = ['entries', 'categories', 'assets', 'budgets', 'schedule_runs'][i % 5];
+    b.set(doc(db, 'households', HID, col, 'd' + i), { amount: i, updatedBy: 'dad', updatedAt: serverTimestamp(), deleted: false });
+  }
+  await assertSucceeds(b.commit());
+  // 남의 이름으로 올리기는 안 됨
+  const bad = writeBatch(db);
+  bad.set(doc(db, 'households', HID, 'entries', 'x'), { updatedBy: 'mom', updatedAt: serverTimestamp() });
+  await assertFails(bad.commit());
+});

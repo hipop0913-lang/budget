@@ -125,6 +125,13 @@ class MainActivity : FragmentActivity() {
             var intro by rememberSaveable { mutableStateOf(true) }
             ChagokTheme(theme) {
                 val locked by vm.locked.collectAsStateWithLifecycle()
+                val fam by (application as ChagokApp).family.ui.collectAsStateWithLifecycle()
+                val authors = remember(fam.inFamily, fam.members) {
+                    if (!fam.inFamily) emptyMap() else fam.members.mapIndexed { i, m ->
+                        m.uid to kr.co.chagok.ui.common.Author(m.name.take(1).ifEmpty { "?" }, androidx.compose.ui.graphics.Color(kr.co.chagok.family.Family.COLORS[i % kr.co.chagok.family.Family.COLORS.size]), m.name)
+                    }.toMap()
+                }
+                androidx.compose.runtime.CompositionLocalProvider(kr.co.chagok.ui.common.LocalAuthors provides authors) {
                 Box(Modifier.fillMaxSize()) {
                     AppRoot(vm, onHideRecent = ::applyHideRecent) { theme = it }
                     // 잠긴 동안 내용이 비치지 않게 코랄로 덮고, 그 위에 잠금 창 (열려 있던 창들보다 위)
@@ -134,6 +141,7 @@ class MainActivity : FragmentActivity() {
                 if (locked && !intro) androidx.compose.ui.window.Dialog(onDismissRequest = { moveTaskToBack(true) },
                     properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
                     LockScreen(onUnlock = { vm.locked.value = false }, onLeave = { moveTaskToBack(true) })
+                }
                 }
             }
         }

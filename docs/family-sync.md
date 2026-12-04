@@ -30,14 +30,14 @@ households/{hid}/entries/{uid}           내역
 households/{hid}/categories/{uid}
 households/{hid}/asset_groups/{uid}      ★ 자산 묶음 (자산이 groupName 으로 가리킴)
 households/{hid}/assets/{uid}            카드번호·CVC 없음 (last4 는 올림 — 아래 '결정할 것')
-households/{hid}/budgets/{month}_{cat}   ★ cat 은 퍼센트 인코딩 ("교통/차량" 의 '/' 때문), 전체 예산은 "_all"
+households/{hid}/budgets/{month}_{HEX}   ★ HEX = 분류 이름 UTF-8 의 16진수 대문자 ("교통/차량" 의 '/' 때문). 문서: { month, category, amount }
 households/{hid}/schedules/{uid}         정기지출·반복 내역  ← cal. 이 읽음
-households/{hid}/schedule_runs/{sid}_{date}  ★ 그날 처리 기록(확인 대기·건너뜀·입력됨)
+households/{hid}/schedule_runs/{sid}_{date}  ★ 그날 처리 기록 { schedule: 일정uid, date, state: pending|skipped|done, entry: 내역uid }
 households/{hid}/installments/{uid}
-households/{hid}/installment_parts/{iid}_{n}
+households/{hid}/installment_parts/{iid}_{n}  { installment: 할부uid, number, entry: 내역uid, date }
 households/{hid}/favorites/{uid}
 households/{hid}/notes/{uid}
-households/{hid}/config/ledger           ★ 달 시작일·주 시작 요일 (가족이 같은 기준으로 봐야 함)
+households/{hid}/config/ledger           ★ { monthStart, weekStart } 달 시작일·주 시작 요일 (가족이 같은 기준으로 봐야 함)
 invites/{code}                           { hid, createdBy, expiresAt, householdName, inviterName, memberCount }  (뒤 셋은 참여 전 미리 보기용)
 users/{uid}/meta/chagok                  { householdId, updatedAt }   ← cal. 이 hid 를 찾는 곳
 ```
@@ -223,7 +223,7 @@ cd firebase && npm i && npm test     # Firestore 에뮬레이터로 firebase/tes
 |---|---|---|
 | 1 | 이 문서 · 시안 · 규칙 초안과 시험 | **사용자 확인** |
 | 2 ✅ | Firebase 연결(파일 있을 때만) · Google 로그인 · 가족 만들기/참여/나가기 · 초대 코드 · Room 4→5 + MigrationTest · outbox 트리거 · **schedules 동기화** · `users/{uid}/meta/chagok` · nextDate 하루 한 번 갱신 | cal. 작업 시작 가능 |
-| 3 | 나머지 표(내역·분류·자산·묶음·예산·할부·즐겨찾기·메모·config) + **schedule_runs** · 쓴 사람 표시 | |
+| 3 ✅ | 나머지 표(내역·분류·자산·묶음·예산·할부·즐겨찾기·메모·config) + **schedule_runs** · 쓴 사람 표시 | |
 | 4 | 처음 연결(올리기·새로 시작·들어갈 때 백업) · 충돌·오프라인 시나리오 시험 | |
 | 5 | **아이폰용 웹 차곡** (12절) | 아내 폰에서 사용 |
 
@@ -240,6 +240,21 @@ cd firebase && npm i && npm test     # Firestore 에뮬레이터로 firebase/tes
 
 시험 방법: Firestore 를 직접 부르는 부분은 `Remote` 인터페이스 뒤에 두고, 동기화 엔진은 가짜 Remote 로 Robolectric 시험
 (올리기·받기·충돌·중복 id·사진 칸 보존·로그에 금액 없음). 규칙은 에뮬레이터 시험. 실제 Firebase 연결은 실기기 확인.
+
+### 3단계에서 한 것 (0.14.0)
+
+- **모든 표 동기화**: 내역 · 분류 · 자산 묶음 · 자산 · 정기지출 · 할부 · 처리 기록(schedule_runs) · 할부 회차 · 예산 · 즐겨찾기 · 메모 + `config/ledger`.
+  표마다 올리기/받기 규칙은 `family/SyncTables.kt`, 순서는 분류 → 묶음 → 자산 → 내역 → 정기지출 → 할부 → 처리 기록 → 회차 → 예산 → 즐겨찾기 → 메모 → 설정
+  (가리키는 쪽보다 가리켜지는 쪽이 먼저 오도록)
+- 트리거 v2(`data/SyncTriggers.kt`): 표마다 넣기·고치기·지우기를 outbox 에 쌓음. 문서 id 가 바뀌면(예산의 분류 이름 변경 등) 옛 문서는 지움으로 올림
+- **같은 이름 분류·묶음·자산**: 두 폰에서 따로 만들었으면 uid 가 작은 쪽이 남고, 진 쪽 문서는 지움으로 올림 (몇 번 주고받으면 두 폰이 같아짐, 시험으로 확인)
+- **처리 기록은 되돌리지 않음**: 입력됨·건너뜀을 받은 뒤 다른 폰의 '확인 대기'가 오면 무시하고 이 폰 값을 다시 올림
+- 영수증 사진(photoUri)은 올리지 않고, 받을 때도 이 폰의 사진 칸을 지우지 않음. 카드번호·CVC·알림 원문은 그대로 폰 안에만
+- 설정: 이 폰에서 바꾸고 아직 못 올렸으면 이 폰 값이 이김. 받은 설정이 다르면 화면 기간을 다시 계산
+- 받기는 500건씩 나눠 받음(처음 연결 때 수천 건), 올리기는 400건씩(규칙의 get() 한도 안, 에뮬레이터로 확인)
+- **2단계 가족에서 올라오는 경우**: 관리자 폰은 정기지출 말고 나머지 표를 모두 올림. 구성원 폰은 백업(`before-family-update`) 후 가족 것으로 바꿈
+- 쓴 사람 표시(시안 ①): 내역 아이콘 오른쪽 아래 구성원 색 동그라미, 수정 화면 아래 "엄마가 적음 · 시각 · 아빠가 고침"
+- 내역 수정 화면이 uid · 쓴 사람을 지우던 문제 고침
 
 ## 11. 정한 것 (2026-12-04)
 

@@ -321,7 +321,11 @@ private fun EntryRow(e: EntryEntity, icon: String, pick: Pick) {
                 if (on) Text("✓", color = c.onPri, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
-        CategoryBadge(e.rootCategory, icon, e.kind, 32.dp)
+        val author = kr.co.chagok.ui.common.LocalAuthors.current[e.createdBy]
+        Box {
+            CategoryBadge(e.rootCategory, icon, e.kind, 32.dp)
+            if (author != null) kr.co.chagok.ui.common.AuthorDot(author, Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp))
+        }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = c.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

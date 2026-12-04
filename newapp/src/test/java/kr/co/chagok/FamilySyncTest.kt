@@ -136,7 +136,7 @@ class FamilySyncTest {
         // 엄마는 오프라인에서 고침(아직 안 올라감), 아빠는 고쳐서 올림
         a.dao().saveSchedule(a.dao().scheduleByUid(uid)!!.copy(amount = 1))
         b.dao().saveSchedule(b.dao().scheduleByUid(uid)!!.copy(amount = 2)); sb.sync(h.id, "B", today)
-        sa.pull(h.id, today)
+        sa.pull(h.id, "A", today)
         assertEquals(1L, a.dao().scheduleByUid(uid)!!.amount) // 안 올라간 내 것은 덮지 않음
         sa.sync(h.id, "A", today) // 올리면 엄마 것이 마지막
         assertEquals(1L, server.doc(h.id, "schedules", uid)!!["amount"])

@@ -80,9 +80,6 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
     var last4 by rememberSaveable { mutableStateOf(original?.last4 ?: "") }
     var payDay by rememberSaveable { mutableStateOf(original?.payDay?.takeIf { it > 0 }?.toString() ?: "") }
     var payAccount by rememberSaveable { mutableStateOf(original?.payAccount ?: "") }
-    // 현재 잔액으로 입력: 기존 내역과 상관없이 지금 잔액을 넣으면 시작 잔액을 거꾸로 맞춘다
-    val flow = original?.let { o -> (vm.balances(data).firstOrNull { it.asset.id == o.id }?.balance ?: o.openingBalance) - o.openingBalance } ?: 0L
-    var balance by rememberSaveable { mutableStateOf(((original?.openingBalance ?: 0L) + flow).takeIf { it != 0L }?.toString() ?: "") }
     var hidden by rememberSaveable { mutableStateOf(original?.hidden ?: false) }
     var flipped by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -94,12 +91,12 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
     val preview = (original ?: AssetEntity(name = "", groupName = "")).copy(
         kind = kind, name = name.trim(), bankName = if (kind == AssetKind.CASH) "" else bank.trim(), color = color, border = border, last4 = last4,
         payDay = payDay.toIntOrNull()?.coerceIn(0, 31) ?: 0, payAccount = if (kind == AssetKind.CARD) payAccount else "",
-        openingBalance = (balance.toLongOrNull() ?: 0L) - flow, hidden = hidden,
+        hidden = hidden, // 잔액 입력은 없앰. 예전에 넣은 시작 잔액(openingBalance)은 그대로 둠
+
     )
 
     fun save() {
         error = ""
-        if (balance.isNotEmpty() && balance != "-" && balance.toLongOrNull() == null) { error = "현재 잔액을 확인해주세요"; return }
         vm.saveAsset(original, preview) { e -> if (e == null) onClose() else error = e }
     }
 
@@ -143,9 +140,9 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
             }
             if (kind != AssetKind.CASH) Text(if (kind == AssetKind.CARD) "카드사 표시를 누르면 카드사 · 카드 색 · 테두리를 바꿔요" else "은행 표시를 누르면 은행 · 표시 색을 바꿔요",
                 color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
-            Spacer(Modifier.height(12.dp))
-            Column(Modifier.fillMaxWidth().card(c)) {
-                if (kind == AssetKind.CARD) {
+            if (kind == AssetKind.CARD) {
+                Spacer(Modifier.height(12.dp))
+                Column(Modifier.fillMaxWidth().card(c)) {
                     Field("뒤 4자리", last4, { v -> last4 = v.filter { it.isDigit() }.take(4) }, "선택", KeyboardType.Number)
                     Line()
                     Field("결제일", payDay, { v -> payDay = v.filter { it.isDigit() }.take(2).let { if ((it.toIntOrNull() ?: 0) > 31) "31" else it } }, "매월 며칠", KeyboardType.Number, suffix = if (payDay.isNotEmpty()) "일" else "")
@@ -156,21 +153,10 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
                             fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         Icon(Icons.Chevron, c.mut, 16.dp)
                     }
-                    Line()
                 }
-                Field("현재 잔액", balance, { v ->
-                    val neg = v.startsWith("-"); val d = v.filter { it.isDigit() }.trimStart('0').take(12)
-                    balance = (if (neg) "-" else "") + d
-                }, "0", KeyboardType.Number, suffix = if (balance.isNotEmpty()) "원" else "", money = true)
             }
-            Text(
-                if (kind == AssetKind.CARD) "지금 이 카드에 쌓인 금액을 넣어요. 쓴 돈은 -로 (예: -412,300). 앞으로의 내역은 여기서부터 더하고 빼요."
-                else "지금 들어 있는 돈을 넣으면 예전 내역과 상관없이 그 금액으로 맞춰요. 앞으로의 내역은 여기서부터 더하고 빼요. 마이너스 통장은 -로.",
-                color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp),
-            )
             if (original != null) {
-                val used = vm.monthUsage(data, original.name)
-                UsageRow(if (kind == AssetKind.CARD || used > 0) "이번 달 사용 ${num(used)}원" else "내역", vm.entriesOf(data, original.name).size) { history = true }
+                UsageRow("내역", vm.entriesOf(data, original.name).size) { history = true }
             }
             if (error.isNotEmpty()) Text(error, color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
             if (original != null) {

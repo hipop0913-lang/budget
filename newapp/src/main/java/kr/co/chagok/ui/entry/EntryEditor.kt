@@ -124,7 +124,6 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
     var typing by remember { mutableStateOf("") } // 지금 글자 입력 중인 칸: "note" | "party"
     var offer by remember { mutableStateOf<EntryEntity?>(null) } // S-3 지난번 기록
     val assetNames = data.assets.associate { it.name to it.display }
-    val balances = vm.balances(data).associate { it.asset.id to it.balance }
     val focus = LocalFocusManager.current
     val accent = when (kind) { Kind.INCOME -> c.inc; Kind.TRANSFER -> c.transfer; else -> c.pri }
     // 할부: 새 내역 · 알림 내역 · 일시불로 저장했던 카드 내역에서 고를 수 있음. 이미 할부 회차인 내역은 안내만
@@ -376,7 +375,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             CategoryPicker(data.categories.filter { it.income == (kind == Kind.INCOME) && !it.archived }, kind, onManage = { picker = ""; manageCategories = true }) { category = it; picker = "" }
         }
         "account", "to" -> ModalBottomSheet(onDismissRequest = { picker = "" }, containerColor = c.card) {
-            AssetPicker(data.assets.filter { !it.archived && !it.hidden }, balances, data.groups.sortedBy { it.position }.map { it.name }, if (picker == "to") toAccount else account,
+            AssetPicker(data.assets.filter { !it.archived && !it.hidden }, data.groups.sortedBy { it.position }.map { it.name }, if (picker == "to") toAccount else account,
                 onAdd = { assetTarget = picker; knownAssets = data.assets.map { it.name }.toSet(); picker = ""; assetNew = true },
                 onEdit = { a -> assetTarget = picker; picker = ""; assetEdit = a }) {
                 if (picker == "to") toAccount = it else account = it; picker = ""
@@ -696,10 +695,10 @@ private fun Chip(label: String, strong: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 자산 고르기 (시안 P-1): 앞에 아이콘(카드는 카드 모양, 은행은 은행 이름, 현금은 "현금"), 오른쪽에 지금 잔액 */
+/** 자산 고르기 (시안 P-1): 앞에 아이콘(카드는 카드 모양, 은행은 은행 이름, 현금은 "현금"). 잔액은 안 보여 줌 */
 @Composable
 internal fun AssetPicker(
-    list: List<AssetEntity>, balances: Map<Long, Long>, groupOrder: List<String>, current: String,
+    list: List<AssetEntity>, groupOrder: List<String>, current: String,
     onAdd: (() -> Unit)? = null, onEdit: ((AssetEntity) -> Unit)? = null, onPick: (String) -> Unit,
 ) {
     val c = LocalAppColors.current
@@ -714,14 +713,12 @@ internal fun AssetPicker(
             Text(group, color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp))
             items.sortedBy { it.position }.forEach { a ->
                 val on = a.name == current
-                val bal = balances[a.id] ?: 0L
                 Row(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c.priSoft else Color.Transparent)
                     .clickable { if (editing && onEdit != null) onEdit(a) else onPick(a.name) }.padding(horizontal = 12.dp)
-                    .semantics { contentDescription = "${a.display} ${num(bal)}원" + if (on) ", 선택됨" else "" }, verticalAlignment = Alignment.CenterVertically) {
+                    .semantics { contentDescription = a.display + if (on) ", 선택됨" else "" }, verticalAlignment = Alignment.CenterVertically) {
                     if (a.kind == kr.co.chagok.data.AssetKind.CARD) kr.co.chagok.ui.assets.MiniCard(a) else kr.co.chagok.ui.assets.BankPill(a)
                     Text(a.name, color = if (on) c.priInk else c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
-                    Text(num(bal), color = if (bal < 0) c.pri else c.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     if (editing) Box(Modifier.padding(start = 8.dp)) { Icon(Icons.Pen, c.sub, 18.dp) }
                     else if (on) Text("✓", color = c.pri, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 6.dp))
                 }

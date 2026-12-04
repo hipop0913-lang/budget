@@ -71,7 +71,7 @@ import java.time.LocalDate
 @Composable
 fun AssetLead(a: AssetEntity) { if (a.kind == AssetKind.CARD) MiniCard(a) else BankPill(a) }
 
-/** ① 자산 상세 창: 카드·잔액·결제 예정 + 수정 / 숨기기 / 삭제 */
+/** ① 자산 상세 창: 카드 · 결제일 · 내역 + 수정 / 숨기기 / 삭제. 잔액은 안 보여 줌 (용돈 지출은 기록하지 않아 맞지 않음) */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AssetDetailSheet(vm: LedgerViewModel, asset: AssetEntity, onEdit: (AssetEntity) -> Unit, onDismiss: () -> Unit) {
@@ -79,8 +79,6 @@ fun AssetDetailSheet(vm: LedgerViewModel, asset: AssetEntity, onEdit: (AssetEnti
     val context = LocalContext.current
     val data by vm.data.collectAsStateWithLifecycle()
     val a = data.assets.firstOrNull { it.id == asset.id } ?: asset
-    val balance = vm.balances(data).firstOrNull { it.asset.id == a.id }?.balance ?: a.openingBalance
-    val used = vm.monthUsage(data, a.name)
     val count = vm.entriesOf(data, a.name).size
     var flipped by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -100,24 +98,15 @@ fun AssetDetailSheet(vm: LedgerViewModel, asset: AssetEntity, onEdit: (AssetEnti
                     Text(a.name, color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f)) {
-                    Text("현재 잔액", color = c.sub, fontSize = 12.sp)
-                    Text(won(balance), color = if (balance < 0) c.pri else c.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    if (a.kind == AssetKind.CARD && (a.payDay > 0 || a.payAccount.isNotBlank())) {
-                        Text("결제 예정", color = c.sub, fontSize = 12.sp)
-                        val pay = data.assets.firstOrNull { it.name == a.payAccount }?.display ?: a.payAccount
-                        Text(listOfNotNull(a.payDay.takeIf { it > 0 }?.let { "${it}일" }, pay.takeIf { it.isNotBlank() }).joinToString(" · "),
-                            color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
-                    } else {
-                        Text("이번 달 사용", color = c.sub, fontSize = 12.sp)
-                        Text(won(used), color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
-                    }
+            if (a.kind == AssetKind.CARD && (a.payDay > 0 || a.payAccount.isNotBlank())) {
+                val pay = data.assets.firstOrNull { it.name == a.payAccount }?.display ?: a.payAccount
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("결제", color = c.sub, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text(listOfNotNull(a.payDay.takeIf { it > 0 }?.let { "매달 ${it}일" }, pay.takeIf { it.isNotBlank() }?.let { "$it 출금" }).joinToString(" · "),
+                        color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            UsageRow(if (a.kind == AssetKind.CARD) "이번 달 사용 ${num(used)}원" else if (a.hidden) "숨긴 자산" else "내역", count) { history = true }
+            UsageRow(if (a.hidden) "숨긴 자산" else "내역", count) { history = true }
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionButton("수정", Icons.Pen, c.pri, Color.White, Modifier.weight(1f)) { onDismiss(); onEdit(a) }
                 ActionButton(if (a.hidden) "숨김 해제" else "숨기기", Icons.Eye, c.card2, c.sub, Modifier.weight(1f)) {
@@ -176,7 +165,7 @@ fun AssetDeleteFlow(vm: LedgerViewModel, a: AssetEntity, onCancel: () -> Unit, o
                 Column {
                     Text("이 자산으로 쓴 내역이 ${num(count.toLong())}건 있어요. 어떻게 할까요?", color = c.sub, fontSize = 14.sp)
                     listOf(
-                        Triple("숨기기", "내역과 잔액은 그대로, 목록에서만 빼요 (추천)", c.ink),
+                        Triple("숨기기", "내역은 그대로, 목록에서만 빼요 (추천)", c.ink),
                         Triple("다른 자산으로 옮기고 삭제", "${num(count.toLong())}건을 고른 자산으로 옮겨요", c.ink),
                         Triple("내역도 함께 삭제", "${num(count.toLong())}건이 지워져요 · 되돌릴 수 없어요", c.pri),
                     ).forEachIndexed { i, (t, s, col) ->

@@ -336,6 +336,23 @@ class ScreenshotTest {
         rule.onNodeWithText("정기·할부").performClick()
         settle()
         shot("$prefix-recur")
+        // 통계 정기지출 카드 (할부 · 적금은 빠짐) → 접기 → "정기 일정 관리"로 돌아오기
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        settle()
+        rule.onNodeWithContentDescription("통계").performClick()
+        settle()
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
+        rule.runOnIdle { vm.goToday() }
+        settle()
+        shot("$prefix-stats-fixed")
+        rule.onNodeWithContentDescription("정기지출", substring = true).performClick()
+        settle()
+        assert(rule.onAllNodesWithText("정기 일정 관리").fetchSemanticsNodes().isEmpty())
+        shot("$prefix-stats-fixed-closed")
+        rule.onNodeWithContentDescription("정기지출", substring = true).performClick()
+        settle()
+        rule.onNodeWithText("정기 일정 관리").performScrollTo().performClick()
+        settle()
         rule.onNodeWithContentDescription("노트북 할부", substring = true).performScrollTo().performClick()
         settle()
         shot("$prefix-installment")

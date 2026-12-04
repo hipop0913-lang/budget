@@ -1,5 +1,13 @@
 package kr.co.chagok.ui.stats
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.stateDescription
+import kr.co.chagok.ui.recur.PlanCalc
+import kr.co.chagok.ui.recur.Fixed
+import kr.co.chagok.ui.recur.FixedState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -68,11 +76,15 @@ private val SERIES_DARK = listOf(Color(0xFF338CED), Color(0xFFE76624), Color(0xF
 /** 통계 탭 (시안 T-1 한 장 요약) */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onEdit: (EntryEntity) -> Unit) {
+fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit = {}, onEdit: (EntryEntity) -> Unit) {
     val c = LocalAppColors.current
     val data by vm.data.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
+    val recur by vm.recur.collectAsStateWithLifecycle()
     val month = view.month
+    val fixed = remember(recur, data.entries, month, vm.periods) { PlanCalc.fixed(recur, data.entries, vm.periods.start(month), vm.periods.end(month)) }
+    val fixedBefore = remember(recur, data.entries, month, vm.periods) { PlanCalc.fixed(recur, data.entries, vm.periods.start(month.minusMonths(1)), vm.periods.end(month.minusMonths(1))) }
+    var fixedOpen by remember { mutableStateOf(vm.settings.statsFixedOpen) }
     val now = remember(data.entries, month, vm.periods) { vm.inPeriod(data.entries, month) }
     val before = remember(data.entries, month, vm.periods) { vm.inPeriod(data.entries, month.minusMonths(1)) }
     val rows = remember(now) { StatsCalc.byRoot(now) }
@@ -109,6 +121,10 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onEdit: (EntryEntity
                 else ShareBar(top, colorOf)
             }
         }
+        // 정기지출 (정기 일정에 등록한 지출만, 눌러서 펴고 접기)
+        item {
+            FixedCard(fixed, fixedBefore.total, icons, fixedOpen, onToggle = { fixedOpen = !fixedOpen; vm.settings.statsFixedOpen = fixedOpen }, onRecur = onRecur)
+        }
         // 분류별
         if (rows.isNotEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
@@ -133,6 +149,72 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onEdit: (EntryEntity
     }
 
     open?.let { root -> CategorySheet(root, icons[root] ?: "", now, before, onDismiss = { open = null }, onEdit = { open = null; onEdit(it) }) }
+}
+
+/** 정기지출 카드: 머리(이름 · 지난달 비교 · 펴기/접기)와 금액 · 막대는 늘 보이고, 항목 목록만 펴고 접음 */
+@Composable
+private fun FixedCard(fixed: Fixed, before: Long, icons: Map<String, String>, open: Boolean, onToggle: () -> Unit, onRecur: () -> Unit) {
+    val c = LocalAppColors.current
+    val purple = if (c.dark) Color(0xFF9B7BFF) else Color(0xFF7A5AF0)
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c)) {
+        val d = fixed.total - before
+        val compare = when { fixed.items.isEmpty() -> ""; before == 0L -> "지난달 없음"; d > 0 -> "지난달보다 ${num(d)}원 많음"; d < 0 -> "지난달보다 ${num(-d)}원 적음"; else -> "지난달과 동일" }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onToggle)
+            .semantics {
+                contentDescription = "정기지출 ${won(fixed.total)}, 완료 ${won(fixed.done)}, 예정 ${won(fixed.planned)}" + (if (compare.isNotEmpty()) ", $compare" else "")
+                stateDescription = if (open) "펼침" else "접힘"
+            }.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("정기지출", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                if (compare.isNotEmpty()) Text(compare, color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+                Box(Modifier.rotate(if (open) 270f else 90f)) { Icon(Icons.Chevron, c.mut, 16.dp) }
+            }
+            if (fixed.items.isEmpty()) {
+                Text("보험료 · 관리비 · 통신비처럼 매달 같은 날 나가는 돈을 정기 일정에 등록하면 여기에 모여요.", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            } else {
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
+                    Text(won(fixed.total), color = c.ink, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    Text("완료 ${num(fixed.done)} · 예정 ${num(fixed.planned)}", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
+                }
+                Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.card2)) {
+                    if (fixed.total > 0) Box(Modifier.fillMaxWidth((fixed.done.toFloat() / fixed.total).coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(purple))
+                }
+            }
+        }
+        AnimatedVisibility(open, enter = expandVertically(), exit = shrinkVertically()) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
+                fixed.items.forEach { it ->
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.width(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${it.date.dayOfMonth}", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("일", color = c.mut, fontSize = 11.sp)
+                        }
+                        Box(Modifier.padding(start = 8.dp)) { CategoryBadge(it.category.substringBefore(" › "), icons[it.category.substringBefore(" › ")] ?: "", Kind.EXPENSE, 34.dp) }
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(it.name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (it.category.isNotEmpty()) Text(it.category, color = c.mut, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+                        }
+                        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp)) {
+                            Text((if (it.approx) "약 " else "") + num(it.amount), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                            val (label, bg, fg) = when (it.state) {
+                                FixedState.DONE -> Triple("완료", c.incSoft, c.incInk)
+                                FixedState.CONFIRM -> Triple("확인 필요", c.priSoft, c.priInk)
+                                FixedState.PLANNED -> Triple("예정", c.card2, c.sub)
+                            }
+                            Text(label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(7.dp)).background(bg).padding(horizontal = 7.dp, vertical = 2.dp))
+                        }
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onRecur).padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Text("정기 일정 관리", color = c.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(4.dp)); Icon(Icons.Chevron, c.mut, 14.dp)
+                }
+            }
+        }
+    }
 }
 
 /** 달 이동 (가계부 위쪽과 같은 모양: 올해면 "12월", 다른 해면 "2025년 12월") */

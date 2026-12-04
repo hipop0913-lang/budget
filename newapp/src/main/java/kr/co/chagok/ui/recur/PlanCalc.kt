@@ -27,6 +27,18 @@ data class PlanItem(
 
 enum class PlanStatus { AUTO_DONE, DONE, CONFIRM, SKIPPED, TODAY, SOON, LATER }
 
+/** 통계의 정기지출 한 줄. 완료면 실제 입력된 금액 */
+data class FixedItem(val date: LocalDate, val name: String, val category: String, val amount: Long, val approx: Boolean, val state: FixedState, val schedule: ScheduleEntity)
+
+/** 완료 · 확인 필요(날은 지났는데 아직 입력 안 함) · 예정 */
+enum class FixedState { DONE, CONFIRM, PLANNED }
+
+data class Fixed(val items: List<FixedItem>) {
+    val total: Long get() = items.sumOf { it.amount }
+    val done: Long get() = items.filter { it.state == FixedState.DONE }.sumOf { it.amount }
+    val planned: Long get() = total - done
+}
+
 data class Plan(val items: List<PlanItem>, val total: Long, val paid: Long, val installmentLeft: Long) {
     val remaining: Long get() = total - paid
 }
@@ -79,6 +91,31 @@ object PlanCalc {
         val paid = counted.filter { it.status == PlanStatus.AUTO_DONE || it.status == PlanStatus.DONE }.sumOf { it.amount }
         val left = r.installments.filter { !it.closed }.sumOf { i -> remaining(i, r) }
         return Plan(items, total, paid, left)
+    }
+
+    /**
+     * 정기지출: 정기 일정에 등록한 "지출"만 (할부 · 이체 · 수입 · 건너뛴 날은 뺌).
+     * 완료는 실제 입력된 내역 금액, 아직이면 일정 금액. 멈춘 일정도 이미 입력된 날은 셈.
+     */
+    fun fixed(r: RecurData, entries: List<kr.co.chagok.data.EntryEntity>, from: LocalDate, to: LocalDate, today: LocalDate = LocalDate.now()): Fixed {
+        val runs = r.runs.associateBy { it.scheduleId to it.date }
+        val amountOf = entries.associate { it.id to it.expenseAmount }
+        val items = ArrayList<FixedItem>()
+        for (s in r.schedules.filter { it.kind == Kind.EXPENSE }) {
+            for (d in Recur.between(LocalDate.parse(s.startDate), s.freq, s.anchor, from, to)) {
+                val run = runs[s.id to d.toString()]
+                val item = when {
+                    run != null && run.entryId > 0 -> FixedItem(d, s.name, s.category, amountOf[run.entryId] ?: s.amount, false, FixedState.DONE, s)
+                    run != null && run.entryId < 0 -> null
+                    !s.enabled -> null
+                    else -> FixedItem(d, s.name, s.category, s.amount, s.mode == ScheduleMode.CONFIRM,
+                        if (run != null || d.isBefore(today)) FixedState.CONFIRM else FixedState.PLANNED, s)
+                }
+                if (item != null) items += item
+            }
+        }
+        items.sortWith(compareBy<FixedItem> { it.date }.thenBy { it.name })
+        return Fixed(items)
     }
 
     /** 할부 남은 금액 (아직 입력 안 된 회차) */

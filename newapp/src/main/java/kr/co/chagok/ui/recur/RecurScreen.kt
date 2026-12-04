@@ -99,10 +99,10 @@ fun RecurScreen(
                     }
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(won(plan.total), color = c.ink, fontSize = 26.sp, fontWeight = FontWeight.Black)
-                        Text("낸 것 ${num(plan.paid)} · 남은 것 ${num(plan.remaining)}", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp, bottom = 5.dp))
+                        Text("완료 ${num(plan.paid)} · 예정 ${num(plan.remaining)}", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp, bottom = 5.dp))
                     }
                     if (plan.total > 0) Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(10.dp).clip(RoundedCornerShape(5.dp)).background(c.card2)
-                        .semantics { contentDescription = "낸 것 ${won(plan.paid)}, 남은 것 ${won(plan.remaining)}" }) {
+                        .semantics { contentDescription = "완료 ${won(plan.paid)}, 예정 ${won(plan.remaining)}" }) {
                         Box(Modifier.fillMaxWidth((plan.paid.toFloat() / plan.total).coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(c.inc))
                     }
                     if (plan.installmentLeft > 0) Text("남은 할부 총액 ${won(plan.installmentLeft)}", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))

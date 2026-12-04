@@ -13,6 +13,7 @@ import kr.co.chagok.data.ScheduleMode
 import kr.co.chagok.ui.RecurData
 import kr.co.chagok.ui.recur.PlanCalc
 import kr.co.chagok.ui.recur.PlanStatus
+import kr.co.chagok.ui.recur.FixedState
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -79,6 +80,30 @@ class RecurTest {
         assertEquals(17_000L + 199_166L, plan.paid)
         assertEquals(17_000L + 199_166L + 180_000L, plan.total)
         assertEquals(2_390_000L - 199_174L - 199_166L * 2, plan.installmentLeft)
+        // 통계 정기지출: 할부는 빼고 정기 일정 지출만
+        val fixed = PlanCalc.fixed(r, dao.allEntries(), d("2026-12-01"), d("2026-12-31"), today)
+        assertEquals(listOf("넷플릭스", "관리비"), fixed.items.map { it.name })
+        assertEquals(listOf(FixedState.DONE, FixedState.PLANNED), fixed.items.map { it.state })
+        assertEquals(17_000L, fixed.done); assertEquals(197_000L, fixed.total)
+        // 지난달: 관리비는 날이 지났는데 아직 확인 안 함
+        val nov = PlanCalc.fixed(r, dao.allEntries(), d("2026-11-01"), d("2026-11-30"), today)
+        assertEquals(FixedState.CONFIRM, nov.items.single { it.name == "관리비" }.state)
+    }
+
+    @Test fun fixedCountsOnlyScheduledExpenses() {
+        val s = { id: Long, name: String, kind: Int, enabled: Boolean -> ScheduleEntity(id = id, name = name, kind = kind, amount = 50_000, category = "금융 › 보험료", freq = Freq.MONTHLY, anchor = 5, startDate = "2026-10-05", nextDate = "2027-01-05", enabled = enabled) }
+        val r = RecurData(
+            schedules = listOf(s(1, "실손보험", Kind.EXPENSE, true), s(2, "적금", Kind.TRANSFER, true), s(3, "월급", Kind.INCOME, true), s(4, "멈춘 구독", Kind.EXPENSE, false), s(5, "건너뛴 회비", Kind.EXPENSE, true)),
+            runs = listOf(kr.co.chagok.data.ScheduleRunEntity(1, "2026-12-05", 10), kr.co.chagok.data.ScheduleRunEntity(4, "2026-12-05", 11), kr.co.chagok.data.ScheduleRunEntity(5, "2026-12-05", -1)),
+            installments = listOf(InstallmentEntity(id = 1, name = "노트북", total = 1_200_000, months = 12, startDate = "2026-12-10")),
+        )
+        // 실제로 입력된 금액(보험료가 올랐음)을 셈
+        val entries = listOf(EntryEntity(id = 10, kind = Kind.EXPENSE, amount = 52_000, category = "금융 › 보험료", date = "2026-12-05"), EntryEntity(id = 11, kind = Kind.EXPENSE, amount = 9_900, category = "문화/여가", date = "2026-12-05"))
+        val f = PlanCalc.fixed(r, entries, d("2026-12-01"), d("2026-12-31"), d("2026-12-20"))
+        assertEquals(listOf("멈춘 구독", "실손보험"), f.items.map { it.name }) // 이체 · 수입 · 건너뜀 · 할부 빠짐, 멈춘 일정도 입력된 날은 셈
+        assertEquals(52_000L + 9_900L, f.total)
+        // 멈춘 일정은 다음 달 예정에 안 들어감 (건너뛴 건 12월 한 번만)
+        assertEquals(listOf("건너뛴 회비", "실손보험"), PlanCalc.fixed(r, entries, d("2027-01-01"), d("2027-01-31"), d("2026-12-20")).items.map { it.name })
     }
 
     @Test fun legacyAdopt() = runBlocking {

@@ -37,6 +37,11 @@ class Settings(context: Context) {
         get() = prefs.getString("imported_at", "") ?: ""
         set(v) = prefs.edit().putString("imported_at", v).apply()
 
+    /** 통계 정기지출 카드를 펼쳐 둘지 */
+    var statsFixedOpen: Boolean
+        get() = prefs.getBoolean("stats_fixed_open", true)
+        set(v) = prefs.edit().putBoolean("stats_fixed_open", v).apply()
+
     /** 마지막으로 백업 파일을 저장한 날 (yyyy-MM-dd) */
     var exportedAt: String
         get() = prefs.getString("exported_at", "") ?: ""

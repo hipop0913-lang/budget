@@ -247,7 +247,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
             }) {
                 when (page) {
                     0 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true }, onBudget = { budgetOpen = true }) { editing = it }
-                    1 -> StatsScreen(vm, bottom) { editing = it }
+                    1 -> StatsScreen(vm, bottom, onRecur = { recurOpen = true }) { editing = it }
                     2 -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
                     else -> MoreScreen(vm, bottom, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onRecur = { recurOpen = true }, onBudget = { budgetOpen = true }, onFamily = { familyOpen = true }, onSettings = { settingsOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
                 }

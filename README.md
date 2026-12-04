@@ -63,6 +63,8 @@
   가족 가계부 5단계 — 아이폰용 웹 차곡(`web/`, Firebase Hosting 차곡 전용 사이트): Google 로그인 · 초대 코드 · 이번 달 목록과 예산 ·
   추가·고치기·지우기 · 인터넷 없이 적기. 카드·은행 문자는 단축어 자동화가 `…/add#sms=` 로 열거나 여러 개 붙여넣기(원문은 서버로 안 감).
   배포·콘솔 할 일은 `docs/family-sync.md` 12-4. GitHub 이 막혔을 때(소스 되살리기 · PC 에서 웹 올리기)는 `docs/github-backup.md`.
+  0.16.0 가계부 위쪽 시안 ①: 탭은 알약 버튼, 지출을 크게, "잔액" 대신 "수입보다 N원 더 씀 / N원 남음" 문장,
+  예산이 있으면 막대와 이번 달 하루에 쓸 수 있는 돈(넘으면 "N원 넘음"). 시안 `docs/design/newapp-top-mock.png`.
 - 가족 가계부: `docs/family-sync.md` — Firebase(cal.과 같은 프로젝트) 동기화 설계·시안, 보안 규칙 `firestore.rules`
   (cal. 규칙 포함 전체본), 규칙 시험 `firebase/` (`npm i && npm test`, Firestore 에뮬레이터).
 - 검증: `:app` 의 `LegacyBackupSampleTest` 가 기존 앱 코드로 실제 백업을 만들고,

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -55,7 +56,6 @@ import kr.co.chagok.ui.common.assetLabel
 import kr.co.chagok.ui.common.EmptyNote
 import kr.co.chagok.ui.common.Icon
 import kr.co.chagok.ui.common.Icons
-import kr.co.chagok.ui.common.Segmented
 import kr.co.chagok.ui.common.card
 import kr.co.chagok.ui.common.num
 import kr.co.chagok.ui.common.signed
@@ -95,17 +95,18 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
     ) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 96.dp)) {
             if (selecting) item { SelectHeader(selection.size, { vm.clearSelection() }) { vm.selectAll(periodEntries.map { it.id }) } }
-            else item { Header(label = if (yearly) "${month.year}년" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now()), onSearch = onSearch) }
-            item { Segmented(listOf("목록", "달력", "월별", "결산"), view.tab, vm::setTab, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) }
-            item { SummaryCard(sum, budget, if (yearly) "올해 잔액" else "잔액", onBudget) }
+            else item { Header(label = if (yearly) "${month.year}년" else if (month.year == LocalDate.now().year) "${month.monthValue}월" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now()), onSearch = onSearch) }
+            item { TabLine(listOf("목록", "달력", "월별", "결산"), view.tab, vm::setTab) }
+            item { SummaryStrip(sum, budget, if (yearly) "올해 잔액" else "잔액", onBudget) }
             // 확인할 알림이 있을 때만 배너
             if (pending.isNotEmpty() && !selecting) item { InboxBanner(pending, onInbox) }
             when (view.tab) {
                 0 -> {
                     val groups = vm.groups(periodEntries)
                     if (groups.isEmpty()) item { Spacer(Modifier.height(10.dp)); EmptyNote("아직 기록이 없어요", "아래 + 버튼으로 첫 내역을 남겨보세요.") }
-                    item { Spacer(Modifier.height(10.dp)) }
-                    items(groups, key = { it.date.toString() }) { g -> DayCard(g.date, g.entries, iconOf, pick) }
+                    item { Spacer(Modifier.height(12.dp)) }
+                    // 시안 ①: 한 장 안에 날짜로만 나눔 (날짜 합계는 달력 탭에서)
+                    itemsIndexed(groups, key = { _, g -> g.date.toString() }) { i, g -> DayGroup(g.date, g.entries, iconOf, pick, first = i == 0, last = i == groups.lastIndex) }
                 }
                 1 -> {
                     if (!selecting) item { CalendarModeToggle(weekMode) { weekMode = it; vm.settings.calendarView = if (it) "week" else "month" } }
@@ -174,48 +175,69 @@ private fun SelectHeader(count: Int, onClose: () -> Unit, onAll: () -> Unit) {
 @Composable
 private fun Header(label: String, unit: String, vm: LedgerViewModel, showToday: Boolean, onSearch: () -> Unit) {
     val c = LocalAppColors.current
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.height(44.dp).card(c, 22.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button) { if (unit == "해") vm.moveYear(-1) else vm.moveMonth(-1) }
-                .semantics { contentDescription = "이전 $unit" }, contentAlignment = Alignment.Center) { Icon(Icons.Left, c.ink, 19.dp) }
-            Text(label, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 2.dp))
-            Box(Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button) { if (unit == "해") vm.moveYear(1) else vm.moveMonth(1) }
-                .semantics { contentDescription = "다음 $unit" }, contentAlignment = Alignment.Center) { Icon(Icons.Right, c.ink, 19.dp) }
-        }
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button) { if (unit == "해") vm.moveYear(-1) else vm.moveMonth(-1) }
+            .semantics { contentDescription = "이전 $unit" }, contentAlignment = Alignment.Center) { Icon(Icons.Left, c.sub, 20.dp) }
+        Text(label, color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Black)
+        Box(Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button) { if (unit == "해") vm.moveYear(1) else vm.moveMonth(1) }
+            .semantics { contentDescription = "다음 $unit" }, contentAlignment = Alignment.Center) { Icon(Icons.Right, c.sub, 20.dp) }
         Spacer(Modifier.weight(1f))
         if (showToday) {
-            Box(Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(c.card).clickable(role = Role.Button) { vm.goToday() }.padding(horizontal = 14.dp),
+            Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(c.card).clickable(role = Role.Button) { vm.goToday() }.padding(horizontal = 13.dp),
                 contentAlignment = Alignment.Center) { Text("오늘", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.width(8.dp))
         }
-        Spacer(Modifier.width(8.dp))
         IconButton(Icons.Search, "내역 찾기", onSearch, bg = c.card, size = 40.dp)
     }
 }
 
-/** 지출 · 수입 · 잔액 한 줄 + 예산 한 줄 (목록이 더 많이 보이게 낮게) */
+/** 밑줄 글자 탭 (시안 ①) */
 @Composable
-private fun SummaryCard(sum: Summary, budget: Long, balanceLabel: String, onBudget: () -> Unit) {
+private fun TabLine(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val c = LocalAppColors.current
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c).padding(horizontal = 6.dp, vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Stat("지출", num(sum.expense), c.pri, Modifier.weight(1f))
-            Box(Modifier.width(1.dp).height(30.dp).background(c.line))
-            Stat("수입", num(sum.income), c.inc, Modifier.weight(1f))
-            Box(Modifier.width(1.dp).height(30.dp).background(c.line))
-            Stat(balanceLabel, num(kotlin.math.abs(sum.balance)), netColor(c, sum.balance), Modifier.weight(1f))
-        }
-        if (budget > 0) {
-            val pct = (sum.expense * 100 / budget).toInt()
-            val left = budget - sum.expense
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onBudget).padding(horizontal = 10.dp, vertical = 4.dp)
-                .semantics { contentDescription = "예산 $pct%, " + (if (left >= 0) "${won(left)} 남음" else "${won(-left)} 초과") + ", 눌러서 예산 보기" },
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("예산 $pct%", color = c.sub, fontSize = 12.sp)
-                Box(Modifier.weight(1f).padding(horizontal = 10.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.line)) {
-                    Box(Modifier.fillMaxWidth(pct.coerceIn(0, 100) / 100f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.pri))
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        Row(Modifier.padding(horizontal = 12.dp)) {
+            items.forEachIndexed { i, label ->
+                val on = i == selected
+                Column(Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Tab) { onSelect(i) }.padding(horizontal = 8.dp)
+                    .semantics { contentDescription = label + if (on) ", 선택됨" else "" }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(label, color = if (on) c.ink else c.mut, fontSize = 15.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 7.dp))
+                    Box(Modifier.width(28.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (on) c.pri else Color.Transparent))
                 }
-                Text(if (left >= 0) "${won(left)} 남음" else "${won(-left)} 초과", color = if (left >= 0) c.sub else c.pri, fontSize = 12.sp)
             }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+    }
+}
+
+/** 요약 한 줄 (카드 없이): 지출 · 수입 | 오른쪽에 예산 (없으면 잔액), 아래 얇은 예산 막대 */
+@Composable
+private fun SummaryStrip(sum: Summary, budget: Long, balanceLabel: String, onBudget: () -> Unit) {
+    val c = LocalAppColors.current
+    val pct = if (budget > 0) (sum.expense * 100 / budget).toInt() else 0
+    val left = budget - sum.expense
+    Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 10.dp).clip(RoundedCornerShape(16.dp))
+        .then(if (budget > 0) Modifier.clickable(role = Role.Button, onClick = onBudget)
+            .semantics { contentDescription = "지출 ${won(sum.expense)}, 수입 ${won(sum.income)}, 예산 $pct%, " + (if (left >= 0) "${won(left)} 남음" else "${won(-left)} 초과") + ", 눌러서 예산 보기" } else Modifier)
+        .padding(start = 0.dp, end = 10.dp, top = 2.dp, bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Stat("지출", num(sum.expense), c.pri, Modifier)
+            Stat("수입", num(sum.income), c.inc, Modifier.padding(start = 4.dp))
+            Spacer(Modifier.weight(1f))
+            Column(horizontalAlignment = Alignment.End) {
+                if (budget > 0) {
+                    Text("예산 $pct%", color = c.sub, fontSize = 12.sp)
+                    Text(if (left >= 0) "${num(left)} 남음" else "${num(-left)} 초과", color = if (left >= 0) c.ink else c.pri, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 1.dp))
+                } else {
+                    Text(balanceLabel, color = c.sub, fontSize = 12.sp)
+                    Text(num(kotlin.math.abs(sum.balance)), color = netColor(c, sum.balance), fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 1.dp))
+                }
+            }
+        }
+        if (budget > 0) Box(Modifier.fillMaxWidth().padding(start = 10.dp, top = 8.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(c.line)) {
+            Box(Modifier.fillMaxWidth(pct.coerceIn(0, 100) / 100f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(c.pri))
         }
     }
 }
@@ -226,7 +248,27 @@ private fun Stat(label: String, value: String, ink: Color, modifier: Modifier) {
     Column(modifier.padding(horizontal = 10.dp), horizontalAlignment = Alignment.Start) {
         Text(label, color = c.sub, fontSize = 12.sp)
         // 큰 금액은 글자를 줄여 다 보이게
-        Text(value, color = ink, fontSize = when { value.length <= 8 -> 17.sp; value.length <= 10 -> 15.sp; else -> 13.sp }, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+        Text(value, color = ink, fontSize = when { value.length <= 10 -> 19.sp; else -> 16.sp }, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+    }
+}
+
+/** 목록 탭: 날짜 묶음 하나 (여럿이 이어져 카드 한 장처럼 보임). 날짜 합계는 안 보임 */
+@Composable
+private fun DayGroup(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> String, pick: Pick, first: Boolean, last: Boolean) {
+    val c = LocalAppColors.current
+    val selecting = pick.selected.isNotEmpty()
+    val r = 22.dp
+    val shape = RoundedCornerShape(topStart = if (first) r else 0.dp, topEnd = if (first) r else 0.dp, bottomStart = if (last) r else 0.dp, bottomEnd = if (last) r else 0.dp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape).background(c.card).padding(top = if (first) 6.dp else 0.dp, bottom = if (last) 6.dp else 0.dp)) {
+        if (!first) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).height(1.dp).background(c.line))
+        Row(Modifier.fillMaxWidth().then(if (selecting) Modifier.clickable { pick.onGroup(list.map { it.id }) } else Modifier)
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 0.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${date.monthValue}.${date.dayOfMonth}", color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(" " + date.format(DateTimeFormatter.ofPattern("E", Locale.KOREAN)), fontSize = 12.sp,
+                color = when (date.dayOfWeek) { DayOfWeek.SUNDAY -> c.sunday; DayOfWeek.SATURDAY -> c.saturday; else -> c.sub })
+            if (date == LocalDate.now()) Text(" · 오늘", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e), pick) }
     }
 }
 
@@ -265,7 +307,7 @@ private fun EntryRow(e: EntryEntity, icon: String, pick: Pick) {
                 onClick = { if (selecting) pick.onToggle(e) else pick.onEdit(e) },
                 onLongClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); pick.onToggle(e) },
                 onLongClickLabel = "여러 건 선택",
-            ).padding(horizontal = 16.dp, vertical = 6.dp)
+            ).padding(horizontal = 16.dp, vertical = 5.dp)
             .semantics { contentDescription = "$title ${won(e.amount)}" + (if (e.photoUri.isNotBlank()) ", 사진 있음" else "") + if (selecting) (if (on) ", 선택됨" else ", 선택 안 됨") else ", 수정" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -275,10 +317,10 @@ private fun EntryRow(e: EntryEntity, icon: String, pick: Pick) {
                 if (on) Text("✓", color = c.onPri, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
-        CategoryBadge(e.rootCategory, icon, e.kind, 34.dp)
+        CategoryBadge(e.rootCategory, icon, e.kind, 32.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(title, color = c.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (e.photoUri.isNotBlank()) Box(Modifier.padding(start = 5.dp)) { Icon(Icons.Camera, c.mut, 14.dp) }
             }
             Text(meta + if (e.memo.isNotBlank()) " · ${e.memo}" else "", color = c.sub, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

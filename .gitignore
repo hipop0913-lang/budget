@@ -14,3 +14,9 @@ google-services.json
 firebase/node_modules/
 firebase-debug.log
 firestore-debug.log
+# 웹 (web/) — 빌드 결과 · 설정값은 커밋하지 않음
+web/node_modules/
+web/dist/
+web/.env*
+!web/.env.example
+.firebaserc

@@ -1,0 +1,160 @@
+// 은행·카드 문자 → 금액 · 종류 · 거래처 · 날짜 · 시각.
+// 안드로이드 NotificationParser.kt 를 그대로 옮김 (같은 시험 문장으로 확인: test/parser.test.ts)
+import { addDays, iso, todaySeoul } from './model'
+
+export interface Parsed {
+  /** expense · income · transfer · cancel · card_bill · unknown */
+  kind: string
+  amount: number
+  party: string
+  date: string
+  time: string
+  dateFromText: boolean
+}
+
+const MONEY = () => /(?<![\d,./-])(\d{1,3}(?:,\d{3})+|\d+)\s*(?:원|KRW)(?![A-Za-z])|₩\s*(\d{1,3}(?:,\d{3})+|\d+)(?![\d,])/gi
+const NEGATIVE_FIELD = /(?:잔액|누적(?:금액|이용액)?|누계|한도|포인트|적립|혜택|결제예정(?:금액)?|청구예정(?:금액)?)\s*[:：]?\s*$/
+const ACTION = /입금|출금|결제|승인|사용|취소|환불|송금|이체|금액/
+const PARTY = () => /(?:^|[\s|])(?:이용\s*가맹점(?:명)?|가맹점(?:명)?|지출처|사용처|이용처|매장|거래처|입금자(?:명)?|보낸\s*분|송금인|의뢰인|받는\s*분|수취인|출금처|적요)\s*[:：]?\s*([^\n|]+)/g
+const FULL_DATE = () => /(?<!\d)(20\d{2})[./-](\d{1,2})[./-](\d{1,2})(?!\d)/g
+const SHORT_DATE = () => /(?<![\d./-])(\d{1,2})(?:[./-]|월\s*)(\d{1,2})(?:일)?(?![\d./-])/g
+const TIME = () => /(?<![\d:])(?:(오전|오후|AM|PM)\s*)?([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?:\s*(AM|PM))?(?![\d:])/gi
+const IGNORE = /(인증번호|인증\s*코드|일회용\s*비밀번호|\bOTP\b|로그인|거절|미승인|승인\s*거절|결제\s*거절|잔액\s*부족|결제\s*실패|이체\s*실패|승인\s*불가|결제\s*불가)/is
+const VERB = /입금(?!자|계좌|통장)|출금(?!처|계좌|통장)|결제|승인|사용|취소|환불|송금|이체/
+const DEPOSIT = /입금(?!자|계좌|통장)/
+const WITHDRAW = /출금(?!처|계좌|통장)/
+
+/** 알림(제목 + 내용). 거래 알림이 아니면 null */
+export function parse(title: string, body: string, postedAt: number): Parsed | null { return run(title, body, postedAt, true) }
+
+/** 붙여넣은 문자 */
+export function parsePasted(text: string, now: number): Parsed | null { return run('', text, now, false) }
+
+function validDate(y: number, m: number, d: number): string | null {
+  if (m < 1 || m > 12 || d < 1) return null
+  if (d > new Date(Date.UTC(y, m, 0)).getUTCDate()) return null
+  return iso(y, m, d)
+}
+
+function run(title: string, body: string, postedAt: number, needAction: boolean): Parsed | null {
+  const all = `${title}\n${body}`
+  if (IGNORE.test(all)) return null
+  if (needAction && !ACTION.test(all)) return null
+  const text = (VERB.test(body.replaceAll('입출금', '')) ? body : all).replaceAll('입출금', '')
+  const dep = DEPOSIT.test(text)
+  const wd = WITHDRAW.test(text)
+  let kind =
+    /(취소|환불)/.test(text) ? 'cancel'
+    : /(카드\s*(대금|값)|신용카드\s*결제대금)/.test(text) ? 'card_bill'
+    : /(이체|송금)/.test(text) && !(text.includes('자동이체') && wd) ? 'transfer'
+    : dep && !wd ? 'income'
+    : (wd && !dep) || (!dep && /(승인|결제|사용)/.test(text)) ? 'expense'
+    : 'unknown'
+  if (/(입금|출금|결제|이체|송금)\s*(예정|예고)/.test(text)) kind = 'unknown'
+  const amt = amount(text)
+  if (amt === 0 && kind !== 'cancel' && kind !== 'card_bill' && kind !== 'transfer') kind = 'unknown'
+
+  const posted = todaySeoul(postedAt)
+  let date = posted
+  let fromText = true
+  const f = FULL_DATE().exec(all)
+  if (f) {
+    const v = validDate(+f[1], +f[2], +f[3])
+    if (v) date = v; else fromText = false
+  } else {
+    const s = SHORT_DATE().exec(all)
+    if (s) {
+      const y = +posted.slice(0, 4)
+      const v = validDate(y, +s[1], +s[2])
+      if (!v) fromText = false
+      else {
+        // 1월에 받은 12월 거래는 작년
+        date = v > addDays(posted, 1) && +posted.slice(5, 7) === 1 && +s[1] === 12 ? iso(y - 1, 12, +s[2]) : v
+      }
+    } else fromText = false
+  }
+  return { kind, amount: amt, party: party(body, title), date, time: clock(all), dateFromText: fromText }
+}
+
+/** 원 단위 금액 하나. 잔액·누적·한도 같은 금액은 빼고, 입금/출금/승인 옆 금액을 우선. 애매하면 0 */
+export function amount(s: string): number {
+  const found = new Set<number>()
+  let best = -1
+  for (const m of s.matchAll(MONEY())) {
+    const start = m.index!
+    const end = start + m[0].length
+    const lineStart = Math.max(s.lastIndexOf('\n', start), s.lastIndexOf('|', start)) + 1
+    const before = s.substring(Math.max(lineStart, start - 32), start)
+    if (NEGATIVE_FIELD.test(before) || /(?:[억만천조]|[-−])\s*$/.test(before)) continue
+    const v = Number((m[1] ?? m[2]).replaceAll(',', ''))
+    if (!Number.isFinite(v) || v <= 0 || v > 999_999_999_999) continue
+    let score = ACTION.test(before) ? 3 : 1
+    if (/^\s*(입금|출금|승인|결제|취소)/.test(s.substring(end, Math.min(s.length, end + 10)))) score = Math.max(score, 3)
+    if (score > best) { found.clear(); best = score }
+    if (score === best) found.add(v)
+  }
+  return found.size === 1 ? [...found][0] : 0
+}
+
+function cleanParty(s: string): string {
+  const t = s.split(/\s+(?:잔액|금액|거래일시|거래시간|누적|누계|계좌|카드번호|일시불|할부)\s*[:：]?/)[0].trim()
+  let end = t.length
+  for (const p of [MONEY, FULL_DATE, SHORT_DATE, TIME]) { const m = p().exec(t); if (m) end = Math.min(end, m.index) }
+  const r = t.substring(0, end).trim()
+  return !r || r.includes('\n') || r.includes('\r') || /^[:：\s]+$/.test(r) ? '' : r.slice(0, 80)
+}
+
+/** "오후 2:05" → "14:05", "13:20" → "13:20" */
+export function clock(s: string): string {
+  const m = TIME().exec(s)
+  if (!m) return ''
+  let h = +m[2]
+  const ampm = m[1] ?? m[4]
+  if (ampm) {
+    if (h < 1 || h > 12) return ''
+    const pm = ampm === '오후' || ampm.toUpperCase() === 'PM'
+    h = (h % 12) + (pm ? 12 : 0)
+  }
+  return `${String(h).padStart(2, '0')}:${m[3]}`
+}
+
+function party(body: string, title: string): string {
+  for (const m of body.matchAll(PARTY())) { const p = cleanParty(m[1]); if (p) return p }
+  const found = new Set<string>()
+  for (const raw of body.split('\n')) {
+    const line = raw.trim()
+    if (!line || line === title) continue
+    const hasMoney = MONEY().test(line) || TIME().test(line)
+    let r = line.replace(FULL_DATE(), ' ').replace(SHORT_DATE(), ' ').replace(TIME(), ' ').replace(MONEY(), ' ')
+    if (hasMoney) {
+      r = r.trim().replace(/^(?:승인|결제|사용|출금|입금)\s*[:：]?\s*/, '')
+        .replace(/\s*(?:일시불|할부\s*\d+\s*개월|\d+\s*개월\s*할부)\s*$/, '').trim()
+    }
+    r = r.trim().replace(/^[0-9*●•-]{5,}\s+/, '')
+    if (r && r.length <= 80 &&
+      !/(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|거래일시|거래시간|고객|발신|수신|이용안내|내역|확인해|감사합니다|[*●•])/s.test(r) &&
+      !/(?:카드|은행)(?:알림)?$/.test(r) && !/^\[.*\]$/.test(r) && !/^[\d\s:/.*()-]+$/.test(r)) {
+      const c = cleanParty(r)
+      if (c) found.add(c)
+    }
+  }
+  return found.size === 1 ? [...found][0] : ''
+}
+
+/** 여러 문자를 한 번에 붙여넣었을 때 문자 하나씩으로 나눔 (빈 줄 · [Web발신] 기준, 한 줄에 하나씩 쓴 경우도) */
+export function splitMessages(text: string, now: number): string[] {
+  const chunks = text.split(/\n\s*\n|(?=\[Web발신\])/).map(s => s.trim()).filter(Boolean)
+  const out: string[] = []
+  for (const c of chunks) {
+    const lines = c.split('\n').map(s => s.trim()).filter(Boolean)
+    const each = lines.filter(l => { const p = parsePasted(l, now); return p !== null && p.amount > 0 && p.dateFromText })
+    if (lines.length >= 2 && each.length === lines.length) out.push(...lines)
+    else out.push(c)
+  }
+  return out
+}
+
+/** 종류 이름 */
+export function label(kind: string): string {
+  return ({ income: '입금', expense: '출금·결제', cancel: '취소', transfer: '이체 확인', card_bill: '카드대금 확인' } as Record<string, string>)[kind] ?? '확인 필요'
+}

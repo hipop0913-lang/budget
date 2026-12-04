@@ -241,7 +241,7 @@ cd firebase && npm i && npm test     # Firestore 에뮬레이터로 firebase/tes
 | 2 ✅ | Firebase 연결(파일 있을 때만) · Google 로그인 · 가족 만들기/참여/나가기 · 초대 코드 · Room 4→5 + MigrationTest · outbox 트리거 · **schedules 동기화** · `users/{uid}/meta/chagok` · nextDate 하루 한 번 갱신 | cal. 작업 시작 가능 |
 | 3 ✅ | 나머지 표(내역·분류·자산·묶음·예산·할부·즐겨찾기·메모·config) + **schedule_runs** · 쓴 사람 표시 | |
 | 4 ✅ | 처음 연결(올리기·새로 시작·들어갈 때 백업) · 충돌·오프라인 시나리오 시험 | |
-| 5 | **아이폰용 웹 차곡** (12절) | 아내 폰에서 사용 |
+| 5 ✅ | **아이폰용 웹 차곡** (12절) · 단축어 문자 입력 · 붙여넣기 | 배포 후 아이폰에서 사용 |
 
 ### 2단계에서 한 것 (0.13.0)
 
@@ -295,9 +295,7 @@ cd firebase && npm i && npm test     # Firestore 에뮬레이터로 firebase/tes
 - 안 되는 것: 은행·카드 알림 자동 입력(아이폰이 다른 앱 알림 읽기를 막음), 통계·결산·자산 꾸미기(처음엔)
 - 정기지출·할부 자동 입력은 안드로이드 차곡이 맡는다(같은 정해진 id 라 웹이 해도 겹치진 않지만, 규칙을 두 곳에 두지 않으려고)
 - 웹도 같은 문서 형식·보안 규칙을 따른다(`updatedBy` = 나, 지울 땐 `deleted: true`, `createdBy` 기록)
-- 배포: Firebase Hosting(`calendar-41ed7` 프로젝트, 주소 예 `chagok-….web.app`). 처음 한 번 사용자가 `firebase login` 후
-  `firebase deploy --only hosting`, 또는 GitHub Actions 에 배포 토큰을 넣어 자동 배포
-- Firebase 콘솔에 **웹 앱 추가**(웹 설정 값은 공개돼도 되는 값이지만 저장소에는 넣지 않고 배포할 때 넣음)
+- 배포 · 콘솔에서 할 일: 12-4. 만든 것과 시험: 12-3 · 12-5
 
 ### 12-1. 아이폰에서 카드·은행 문자 넣기
 
@@ -320,3 +318,63 @@ cd firebase && npm i && npm test     # Firestore 에뮬레이터로 firebase/tes
 - **웹 차곡: 필요 없음.** 이 작업 환경에서 만들고 Firebase Hosting 에 올림. 아이폰은 사파리만.
 - 아이폰 앱(App Store/TestFlight)으로 만들 때만 빌드에 macOS 가 필요. 내 Mac 이 없어도 클라우드 Mac 빌드
   (GitHub Actions macOS, Codemagic 등)로는 가능하지만 Apple 개발자 등록(연 129,000원)은 필요. 지금 계획에는 없음.
+
+### 12-3. 만든 것 (5단계, `web/`)
+
+Vite + Preact + TypeScript, Firebase JS 10 (모듈식). 화면은 안드로이드 차곡 색·말투를 따름.
+
+| 파일 | 내용 |
+|---|---|
+| `src/model.ts` | 문서 ↔ 내역 변환(안드로이드 `EntryTable` 과 같은 칸), 달 시작일 기간 계산, 분류 색(자바 hashCode 와 같은 값), 구성원 색 |
+| `src/parser.ts` | 안드로이드 `NotificationParser` 를 옮김 + 문자 여러 개 나누기 |
+| `src/suggest.ts` | 안드로이드 `Suggest` 규칙(지난번 같은 가게의 분류·자산) + 문자의 카드 끝 4자리 → 그 자산, 중복 의심 |
+| `src/store.ts` | 로그인(리다이렉트, 같은 주소에서) · 가족 찾기(`users/{uid}/meta/chagok`) · 초대 코드로 들어가기(안드로이드와 같은 쓰기) · 실시간 받기 · 저장/지우기 |
+| `src/list.tsx` | 이번 달 목록 · 지출/수입 · 예산 % · 남은 하루 예산 · 아직 안 올라간 건수 |
+| `src/editor.tsx` | 추가·고치기·지우기(안드로이드와 같은 검사), 쓴 사람 줄, 같은 금액 내역 경고 |
+| `src/other.tsx` | 홈 화면 추가 안내 · 로그인 · 초대 코드 · 설정 · 단축어 안내 · 문자 붙여넣기(분류 없으면 눌러서 고름) |
+| `src/app.tsx` | `#sms=` 를 읽고 바로 주소에서 지움(로그인 다녀오는 동안만 세션에 둠) → 채운 입력 화면 |
+
+- 오프라인: Firestore 웹 저장소(IndexedDB). 끊긴 채 저장하면 "아직 안 올라간 게 N건" → 연결되면 올라감
+- 쓴 사람 동그라미: 구성원 2명 이상일 때만(안드로이드와 같음), 같은 색 순서
+- 문자 원문은 서버로 보내지 않고 저장하지 않음(주소의 `#` 뒤는 서버에 전송되지 않음)
+- 정기지출·할부 자동 입력, 통계·결산, 분류·자산 고치기는 웹에 없음(안드로이드에서)
+
+### 12-4. 배포와 콘솔에서 할 일 (처음 한 번)
+
+cal. 의 Hosting 을 덮어쓰지 않도록 **차곡 전용 사이트**를 따로 만든다. 올리기는 GitHub Actions(`.github/workflows/web-deploy.yml`, 손으로 실행).
+
+1. **웹 앱 추가**: Firebase 콘솔 › `calendar-41ed7` › 프로젝트 설정 › 내 앱 › 웹(`</>`) 추가 (Hosting 체크는 안 해도 됨).
+   나오는 `const firebaseConfig = { … }` 를 통째로 복사해 둔다
+2. **사이트 추가**: 콘솔 › Hosting › 맨 아래 **다른 사이트 추가** › 사이트 id (영문 소문자·숫자·`-`, 예 `chagok-home`).
+   주소는 `https://<사이트 id>.web.app`
+3. **로그인 허용 도메인**: 콘솔 › Authentication › 설정 › 승인된 도메인 › `<사이트 id>.web.app` 추가
+4. **Google 로그인 돌아올 주소**: Google Cloud 콘솔 › API 및 서비스 › 사용자 인증 정보 › OAuth 2.0 클라이언트의 *Web client (auto created by Google Service)* ›
+   승인된 리디렉션 URI 에 `https://<사이트 id>.web.app/__/auth/handler` 추가 (사파리가 다른 주소의 로그인 저장소를 막아서, 웹 앱 주소에서 바로 로그인하게 함)
+5. **배포용 서비스 계정**: Google Cloud 콘솔 › IAM 및 관리자 › 서비스 계정 › 만들기(이름 예 `chagok-web-deploy`) › 역할 **Firebase Hosting 관리자** ›
+   만든 계정 › 키 › 키 추가 › JSON → 파일이 내려받아짐 (이 파일은 저장소·채팅에 올리지 않음)
+6. **GitHub 비밀값**: 저장소 › Settings › Secrets and variables › Actions › New repository secret 3개
+
+   | 이름 | 값 |
+   |---|---|
+   | `CHAGOK_WEB_CONFIG` | 1의 `firebaseConfig` 덩어리 통째로 |
+   | `CHAGOK_WEB_SITE` | 2의 사이트 id (예 `chagok-home`) |
+   | `CHAGOK_FIREBASE_SA` | 5의 JSON 파일 내용 통째로 |
+
+7. **올리기**: GitHub › Actions › **아이폰 웹 배포** › Run workflow (코드를 고칠 때마다 다시 실행)
+8. 아이폰 사파리에서 `https://<사이트 id>.web.app` › 공유 › 홈 화면에 추가 › 열기 › Google 로그인 › 초대 코드
+
+PC 에서 직접 올리려면: `cd web && npm ci && cp .env.example .env.production.local`(값 채움) `&& npm run build`,
+저장소 루트에서 `npx firebase-tools login`, `npx firebase-tools target:apply hosting chagok <사이트 id> --project calendar-41ed7`,
+`npx firebase-tools deploy --only hosting:chagok --project calendar-41ed7`. `--only hosting:chagok` 이라 규칙·cal. 사이트는 그대로.
+
+### 12-5. 시험
+
+- `cd web && npm test`: 문자 해석 · 기간 계산 · 분류 색 · 추천 (vitest 17개)
+- `web/e2e/run.mjs`: Firebase 에뮬레이터(로그인 + Firestore + 실제 `firestore.rules`)에 붙여 아이폰 13 크기 브라우저로 끝까지 써 봄
+  (밝은/어두운 화면, 54개 확인). 시작 안내 → 로그인 → 초대 코드로 들어가기 → 목록(쓴 사람 동그라미) → 직접 입력 →
+  `/add#sms=` (금액 · 카드 끝자리 → 자산 · 읽은 뒤 주소에서 지움) → 붙여넣기(이미 있는 건 빼 둠 · 분류 고르기) → 설정 · 단축어 안내 →
+  인터넷 끊고 저장 → 연결되면 올라감. 마지막에 웹이 쓴 문서의 칸 이름이 안드로이드 `EntryTable` 과 똑같은지, id 32자, `updatedBy` = 나,
+  사진 칸 없음, `users/{uid}/meta/chagok`(cal. 이 찾는 곳)까지 확인.
+  실행: 저장소 루트에서 `firebase emulators:exec --only firestore,auth --project demo-chagok "node web/e2e/run.mjs"` (화면은 `build/shots-web/`)
+- 안드로이드 `WebDocCompatTest`: 웹 모양 문서(추가·이체·고침·`deleted: true`)를 `FamilySync` 가 그대로 받는지
+

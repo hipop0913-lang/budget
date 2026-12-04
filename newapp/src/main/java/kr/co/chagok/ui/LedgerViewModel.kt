@@ -209,14 +209,23 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     fun markRun(scheduleId: Long, date: String, entryId: Long) = viewModelScope.launch { dao.saveRun(ScheduleRunEntity(scheduleId, date, entryId)) }
 
     /** 할부 등록: 첫 회 = 고른 날짜, 지난 회차는 바로 입력 */
-    fun createInstallment(entry: EntryEntity, months: Int, done: () -> Unit = {}) = viewModelScope.launch {
-        dao.saveInstallment(InstallmentEntity(
+    /**
+     * 할부 만들기. replace 가 있으면 그 내역(일시불로 저장했던 것)을 지우고 할부로 바꿈.
+     * 메모 · 사진 · 시각은 1회차 내역에 붙임. done 에 1회차 내역 번호 (아직 날이 안 왔으면 0)
+     */
+    fun createInstallment(entry: EntryEntity, months: Int, replace: EntryEntity? = null, done: (Long) -> Unit = {}) = viewModelScope.launch {
+        if (replace != null && replace.id > 0) dao.deleteEntry(replace)
+        val id = dao.saveInstallment(InstallmentEntity(
             name = entry.note.ifBlank { entry.counterparty.ifBlank { entry.subCategory.ifBlank { entry.rootCategory.ifBlank { "할부" } } } },
             total = entry.amount, months = months, startDate = entry.date, category = entry.category, account = entry.account,
             note = entry.note.ifBlank { entry.counterparty }, counterparty = entry.counterparty,
         ))
         RecurRunner(dao).run()
-        done()
+        val first = dao.allInstallmentParts().firstOrNull { it.installmentId == id && it.number == 1 }?.entryId ?: 0
+        if (first > 0 && (entry.memo.isNotBlank() || entry.photoUri.isNotBlank() || entry.time.isNotBlank())) {
+            dao.allEntries().firstOrNull { it.id == first }?.let { dao.saveEntry(it.copy(memo = entry.memo, photoUri = entry.photoUri, time = entry.time)) }
+        }
+        done(first)
     }
 
     /** 남은 금액 한 번에 정리 */

@@ -192,42 +192,41 @@ private fun Header(label: String, unit: String, vm: LedgerViewModel, showToday: 
     }
 }
 
+/** 지출 · 수입 · 잔액 한 줄 + 예산 한 줄 (목록이 더 많이 보이게 낮게) */
 @Composable
 private fun SummaryCard(sum: Summary, budget: Long, balanceLabel: String, onBudget: () -> Unit) {
     val c = LocalAppColors.current
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c).padding(16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile("지출", num(sum.expense), c.expSoft, c.pri, Modifier.weight(1f))
-            Tile("수입", num(sum.income), c.incSoft, c.inc, Modifier.weight(1f))
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp, start = 2.dp, end = 2.dp), verticalAlignment = Alignment.Bottom) {
-            Text(balanceLabel, color = c.sub, fontSize = 13.sp)
-            Spacer(Modifier.weight(1f))
-            Text(signed(sum.balance) + "원", color = netColor(c, sum.balance), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c).padding(horizontal = 6.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Stat("지출", num(sum.expense), c.pri, Modifier.weight(1f))
+            Box(Modifier.width(1.dp).height(30.dp).background(c.line))
+            Stat("수입", num(sum.income), c.inc, Modifier.weight(1f))
+            Box(Modifier.width(1.dp).height(30.dp).background(c.line))
+            Stat(balanceLabel, signed(sum.balance), netColor(c, sum.balance), Modifier.weight(1f))
         }
         if (budget > 0) {
             val pct = (sum.expense * 100 / budget).toInt()
             val left = budget - sum.expense
-            Column(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onBudget).padding(top = 6.dp, bottom = 4.dp)
-                .semantics { contentDescription = "예산 $pct%, " + (if (left >= 0) "${won(left)} 남음" else "${won(-left)} 초과") + ", 눌러서 예산 보기" }) {
-                Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp)) {
-                    Text("예산 $pct%", color = c.sub, fontSize = 12.sp)
-                    Spacer(Modifier.weight(1f))
-                    Text(if (left >= 0) "${won(left)} 남음" else "${won(-left)} 초과", color = if (left >= 0) c.sub else c.pri, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onBudget).padding(horizontal = 10.dp, vertical = 4.dp)
+                .semantics { contentDescription = "예산 $pct%, " + (if (left >= 0) "${won(left)} 남음" else "${won(-left)} 초과") + ", 눌러서 예산 보기" },
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("예산 $pct%", color = c.sub, fontSize = 12.sp)
+                Box(Modifier.weight(1f).padding(horizontal = 10.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.line)) {
+                    Box(Modifier.fillMaxWidth(pct.coerceIn(0, 100) / 100f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.pri))
                 }
-                Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.line)) {
-                    Box(Modifier.fillMaxWidth(pct.coerceIn(0, 100) / 100f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.pri))
-                }
+                Text(if (left >= 0) "${won(left)} 남음" else "${won(-left)} 초과", color = if (left >= 0) c.sub else c.pri, fontSize = 12.sp)
             }
         }
     }
 }
 
 @Composable
-private fun Tile(label: String, value: String, bg: Color, ink: Color, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(bg).padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Text(label, color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Text(value, color = ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+private fun Stat(label: String, value: String, ink: Color, modifier: Modifier) {
+    val c = LocalAppColors.current
+    Column(modifier.padding(horizontal = 10.dp), horizontalAlignment = Alignment.Start) {
+        Text(label, color = c.sub, fontSize = 12.sp)
+        // 큰 금액은 글자를 줄여 다 보이게
+        Text(value, color = ink, fontSize = when { value.length <= 8 -> 17.sp; value.length <= 10 -> 15.sp; else -> 13.sp }, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
     }
 }
 
@@ -236,10 +235,10 @@ fun DayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> S
     val c = LocalAppColors.current
     val net = list.sumOf { it.incomeAmount } - list.sumOf { it.expenseAmount }
     val selecting = pick.selected.isNotEmpty()
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).card(c).padding(vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).card(c).padding(vertical = 4.dp)) {
         // 고르는 중에는 날짜를 누르면 그날 전부
         Row(Modifier.fillMaxWidth().then(if (selecting) Modifier.clickable { pick.onGroup(list.map { it.id }) } else Modifier)
-            .padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${date.monthValue}.${date.dayOfMonth}", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             val dow = date.dayOfWeek
             Text(" " + date.format(DateTimeFormatter.ofPattern("E", Locale.KOREAN)), fontSize = 13.sp,
@@ -266,7 +265,7 @@ private fun EntryRow(e: EntryEntity, icon: String, pick: Pick) {
                 onClick = { if (selecting) pick.onToggle(e) else pick.onEdit(e) },
                 onLongClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); pick.onToggle(e) },
                 onLongClickLabel = "여러 건 선택",
-            ).padding(horizontal = 16.dp, vertical = 9.dp)
+            ).padding(horizontal = 16.dp, vertical = 6.dp)
             .semantics { contentDescription = "$title ${won(e.amount)}" + (if (e.photoUri.isNotBlank()) ", 사진 있음" else "") + if (selecting) (if (on) ", 선택됨" else ", 선택 안 됨") else ", 수정" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -276,14 +275,13 @@ private fun EntryRow(e: EntryEntity, icon: String, pick: Pick) {
                 if (on) Text("✓", color = c.onPri, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
-        CategoryBadge(e.rootCategory, icon, e.kind)
+        CategoryBadge(e.rootCategory, icon, e.kind, 34.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (e.photoUri.isNotBlank()) Box(Modifier.padding(start = 5.dp)) { Icon(Icons.Camera, c.mut, 14.dp) }
             }
-            Text(meta, color = c.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-            if (e.memo.isNotBlank()) Text(e.memo, color = c.mut, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            Text(meta + if (e.memo.isNotBlank()) " · ${e.memo}" else "", color = c.sub, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val (txt, col) = when (e.kind) {
             Kind.INCOME -> "+" + num(e.amount) to c.inc

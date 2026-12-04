@@ -127,6 +127,12 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
     val balances = vm.balances(data).associate { it.asset.id to it.balance }
     val focus = LocalFocusManager.current
     val accent = when (kind) { Kind.INCOME -> c.inc; Kind.TRANSFER -> c.transfer; else -> c.pri }
+    // 할부: 새 내역 · 알림 내역 · 일시불로 저장했던 카드 내역에서 고를 수 있음. 이미 할부 회차인 내역은 안내만
+    val partOf = original?.let { o -> recurData.parts.firstOrNull { it.entryId == o.id && it.entryId > 0 } }
+    val partPlan = partOf?.let { p -> recurData.installments.firstOrNull { it.id == p.installmentId } }
+    val isCard = data.assets.firstOrNull { it.name == account }?.kind == kr.co.chagok.data.AssetKind.CARD
+    val canSplit = partOf == null && kind == Kind.EXPENSE && isCard
+    val split = if (canSplit) months else 1
 
     fun build(): EntryEntity? {
         val a = Calc.eval(amount) ?: 0
@@ -204,8 +210,15 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                 }
                 Divider()
                 // 카드 지출이면 할부
-                val isCard = data.assets.firstOrNull { it.name == account }?.kind == kr.co.chagok.data.AssetKind.CARD
-                if (fresh && kind == Kind.EXPENSE && isCard) {
+                if (partOf != null) {
+                    Row(Modifier.fillMaxWidth().height(50.dp).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("할부", color = c.sub, fontSize = 13.sp, modifier = Modifier.width(58.dp))
+                        Text(if (partPlan != null) "${partPlan.months}개월 중 ${partOf.number}회차 · 전체 ${num(partPlan.total)}원" else "${partOf.number}회차",
+                            color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    }
+                    Divider()
+                }
+                if (canSplit) {
                     Row(Modifier.fillMaxWidth().height(50.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("할부", color = c.sub, fontSize = 13.sp, modifier = Modifier.width(58.dp))
                         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -265,12 +278,13 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             }
             // 할부 미리보기
             val total = Calc.eval(amount) ?: 0
-            if (fresh && months > 1 && kind == Kind.EXPENSE && total > 0) {
+            if (split > 1 && total > 0) {
                 val d0 = LocalDate.parse(date)
                 Column(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(16.dp)).background(c.priSoft).padding(horizontal = 14.dp, vertical = 12.dp)) {
                     Text("매월 ${num(kr.co.chagok.data.Recur.partAmount(total, months, 2))}원 × ${months}회 · ${d0.year}년 ${d0.monthValue}월 ~ " +
                         kr.co.chagok.data.Recur.partDate(d0, months).let { "${it.year}년 ${it.monthValue}월" }, color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("매달 이날 그 달 몫이 자동으로 들어가요" + if (total % months != 0L) " (첫 달 ${num(kr.co.chagok.data.Recur.partAmount(total, months, 1))}원)" else "",
+                    Text((if (original != null) "저장하면 이 내역 대신 할부로 나눠 들어가요" else "매달 이날 그 달 몫이 자동으로 들어가요") +
+                        if (total % months != 0L) " (첫 달 ${num(kr.co.chagok.data.Recur.partAmount(total, months, 1))}원)" else "",
                         color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 }
             }
@@ -284,7 +298,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                 Box(Modifier.weight(3f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(accent)
                     .clickable(role = Role.Button) {
                         build()?.let { e ->
-                            if (fresh && months > 1 && e.kind == Kind.EXPENSE) vm.createInstallment(e, months) else vm.save(e) { id -> onSaved(id) }
+                            if (split > 1) vm.createInstallment(e, split, replace = original) { id -> if (id > 0) onSaved(id) } else vm.save(e) { id -> onSaved(id) }
                             onClose()
                         }
                     }, contentAlignment = Alignment.Center) {
@@ -294,7 +308,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                     Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(c.card)
                         .clickable(role = Role.Button) {
                             build()?.let { e ->
-                                if (months > 1 && e.kind == Kind.EXPENSE) vm.createInstallment(e, months) else vm.save(e)
+                                if (split > 1) vm.createInstallment(e, split) else vm.save(e)
                                 amount = ""; fee = ""; note = ""; party = ""; memo = ""; photos = ""; error = ""; months = 1; active = Field.AMOUNT
                             }
                         }.semantics { contentDescription = "저장하고 이어서 입력" }, contentAlignment = Alignment.Center) {

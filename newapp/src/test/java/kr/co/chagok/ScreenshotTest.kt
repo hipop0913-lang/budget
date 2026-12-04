@@ -463,6 +463,9 @@ class ScreenshotTest {
         rule.activityRule.scenario.recreate()
         rule.waitForIdle()
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
+        rule.runOnIdle { vm.openMonth(java.time.YearMonth.of(2026, 11)) }
+        settle()
+        shot("$prefix-list-dense")
         rule.runOnIdle { vm.setTab(1); vm.select(java.time.LocalDate.of(2026, 11, 8)) }
         settle()
         shot("$prefix-week")
@@ -487,6 +490,47 @@ class ScreenshotTest {
 
     @Test fun photoWeek() = photoWeekFlow("light")
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun photoWeekDark() = photoWeekFlow("dark")
+
+    /** 일시불로 저장한 카드 내역을 수정에서 할부로 바꾸기 */
+    private fun editInstallmentFlow(prefix: String) {
+        seed()
+        val app = RuntimeEnvironment.getApplication() as ChagokApp
+        runBlocking {
+            app.db.dao().insertEntries(listOf(kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = 1_200_000, category = "생활비",
+                note = "노트북", date = "2026-11-20", account = "생활 신용카드", memo = "보증 2년")))
+        }
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
+        rule.runOnIdle { vm.openMonth(java.time.YearMonth.of(2026, 11)) }
+        settle()
+        rule.onNodeWithContentDescription("노트북", substring = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle()
+        rule.onNodeWithContentDescription("3개월").performClick()
+        settle()
+        shot("$prefix-edit-installment")
+        rule.onNodeWithText("저장하기").performScrollTo().performClick()
+        settle()
+        // 저장은 비동기라 할부가 생길 때까지 기다림
+        repeat(50) { if (runBlocking { app.db.dao().allEntries().any { it.note == "노트북 (1/3)" } }) return@repeat; Thread.sleep(100); settle() }
+        runBlocking {
+            val dao = app.db.dao()
+            val all = dao.allEntries()
+            org.junit.Assert.assertTrue(all.none { it.note == "노트북" && it.amount == 1_200_000L })
+            val plan = dao.allInstallments().single { it.name == "노트북" }
+            org.junit.Assert.assertEquals(3, plan.months)
+            org.junit.Assert.assertEquals("생활 신용카드", plan.account)
+            val first = all.single { it.note == "노트북 (1/3)" }
+            org.junit.Assert.assertEquals(400_000L, first.amount)
+            org.junit.Assert.assertEquals("보증 2년", first.memo)
+        }
+        rule.onNodeWithContentDescription("노트북 (1/3)", substring = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle()
+        rule.onNodeWithText("3개월 중 1회차 · 전체 1,200,000원").assertExists()
+        shot("$prefix-edit-installment-part")
+    }
+
+    @Test fun editInstallment() = editInstallmentFlow("light")
 
     @Test fun extras() = extrasFlow("light")
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun extrasDark() = extrasFlow("dark")

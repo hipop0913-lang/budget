@@ -630,11 +630,11 @@ class ScreenshotTest {
         rule.mainClock.autoAdvance = false
         rule.activityRule.scenario.recreate()
         rule.mainClock.advanceTimeBy(500)
-        rule.onNodeWithContentDescription("차곡 가계부 시작 화면").performTouchInput { down(center); up() }
+        rule.onNodeWithContentDescription("bud. 시작 화면").performTouchInput { down(center); up() }
         rule.mainClock.advanceTimeBy(1000)
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-        org.junit.Assert.assertEquals(0, rule.onAllNodesWithContentDescription("차곡 가계부 시작 화면").fetchSemanticsNodes().size)
+        org.junit.Assert.assertEquals(0, rule.onAllNodesWithContentDescription("bud. 시작 화면").fetchSemanticsNodes().size)
         rule.onNodeWithText("월별").performClick()
         rule.waitForIdle()
         org.junit.Assert.assertTrue(rule.onAllNodesWithText("년 지출", substring = true).fetchSemanticsNodes().isNotEmpty())

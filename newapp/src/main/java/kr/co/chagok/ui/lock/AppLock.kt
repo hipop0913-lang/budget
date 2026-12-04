@@ -96,20 +96,20 @@ fun LockScreen(onUnlock: () -> Unit, onLeave: () -> Unit, auto: Boolean = true) 
         val activity = context.findActivity() ?: return
         if (!AppLock.deviceSecure(context)) { onUnlock(); return } // 휴대폰 잠금을 없앴으면 열어 둠 (갇히지 않게)
         AppLock.authenticating = true
-        authenticate(activity, "차곡 열기", subtitle = "휴대폰 잠금으로 본인 확인",
+        authenticate(activity, "bud. 열기", subtitle = "휴대폰 잠금으로 본인 확인",
             onOk = { AppLock.authenticating = false; AppLock.lastAuthAt = SystemClock.elapsedRealtime(); message = ""; onUnlock() },
             onFail = { AppLock.authenticating = false; message = it },
             onCancel = { AppLock.authenticating = false })
     }
     BackHandler(onBack = onLeave)
     LaunchedEffect(Unit) { if (auto) ask() }
-    Box(Modifier.fillMaxSize().background(coral).statusBarsPadding().navigationBarsPadding().semantics { contentDescription = "차곡 잠김" }) {
+    Box(Modifier.fillMaxSize().background(coral).statusBarsPadding().navigationBarsPadding().semantics { contentDescription = "bud. 잠김" }) {
         Column(Modifier.align(Alignment.Center).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(76.dp).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Lock, Color.White, 36.dp)
             }
-            Text("차곡 가계부", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 18.dp))
-            Text("잠겨 있어요", color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
+            androidx.compose.foundation.Image(kr.co.chagok.ui.common.BudLogo.vector(Color.White, kr.co.chagok.ui.common.BudLogo.GOLD, 30f), contentDescription = null, modifier = Modifier.padding(top = 20.dp))
+            Text("잠겨 있어요", color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
             Box(Modifier.padding(top = 48.dp).size(76.dp).clip(CircleShape).background(Color.White).clickable(role = Role.Button) { ask() }
                 .semantics { contentDescription = "지문으로 열기" }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Finger, coral, 34.dp)

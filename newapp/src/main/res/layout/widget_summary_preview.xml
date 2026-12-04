@@ -25,7 +25,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:maxLines="1"
-                android:text="차곡 · 12월 쓴 돈"
+                android:text="bud. · 12월 쓴 돈"
                 android:textColor="@color/widget_coral_ink"
                 android:textSize="12sp"
                 android:textStyle="bold" />

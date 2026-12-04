@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/launcher_art"
-    android:insetLeft="16%"
-    android:insetRight="16%"
-    android:insetTop="16%"
-    android:insetBottom="16%"/>
+<!-- bud. 로고 (Inter Bold, SIL OFL · 글자를 경로로 바꿈). cal. · pic. 시리즈와 같은 모양, 마침표만 앱 색 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.012133" android:scaleY="0.012133" android:translateX="27.4470" android:translateY="62.9235">
+        <path android:fillColor="@color/launcher_foreground" android:pathData="M754 19C1012 19 1209 -185 1209 -557C1209 -939 1004 -1132 756 -1132C566 -1132 478 -1019 437 -930H428V-1490H128V0H423V-179H437C479 -89 571 19 754 19ZM662 -222C509 -222 421 -356 421 -558C421 -761 508 -892 662 -892C819 -892 902 -754 902 -558C902 -361 818 -222 662 -222ZM1763.04 14C1933.04 14 2047.04 -74 2110.04 -232L2114.04 0H2398.04V-1118H2097.04V-471C2097.04 -323 2007.04 -237 1880.04 -237C1754.04 -237 1678.04 -320 1678.04 -459V-1118H1378.04V-407C1378.04 -145 1531.04 14 1763.04 14ZM3021.08 19C3203.08 19 3296.08 -89 3337.08 -179H3352.08V0H3647.08V-1490H3347.08V-930H3337.08C3297.08 -1019 3209.08 -1132 3019.08 -1132C2771.08 -1132 2565.08 -939 2565.08 -557C2565.08 -185 2763.08 19 3021.08 19ZM3113.08 -222C2957.08 -222 2873.08 -361 2873.08 -558C2873.08 -754 2955.08 -892 3113.08 -892C3267.08 -892 3353.08 -761 3353.08 -558C3353.08 -356 3266.08 -222 3113.08 -222Z"/>
+        <path android:fillColor="@color/launcher_accent" android:pathData="M4076.12 19C4174.12 19 4249.12 -56 4249.12 -153C4249.12 -250 4174.12 -325 4076.12 -325C3978.12 -325 3903.12 -250 3903.12 -153C3903.12 -56 3978.12 19 4076.12 19Z"/>
+    </group>
+</vector>

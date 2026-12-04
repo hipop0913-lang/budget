@@ -71,6 +71,8 @@
   0.17.1 통계 위쪽을 가계부와 같은 모양으로: 달 이름("12월", 다른 해면 "2025년 12월"), "이번 달 지출 / N월 지출", 큰 빨간 금액, "지난달보다 N원 더 씀 / 덜 씀". 화면 `docs/design/newapp-0.17.1.png`.
   0.17.2 통계에 정기지출 카드: 정기 일정에 등록한 지출만 셈(할부 · 이체 · 수입 · 건너뛴 날 빠짐), 완료 금액은 실제 입력 금액.
   카드 머리를 누르면 항목 목록을 펴고 접음(상태 기억), 아래 "정기 일정 관리"로 정기·할부 화면. 정기·할부 화면 "낸 것 · 남은 것" → "완료 · 예정". 화면 `docs/design/newapp-0.17.2.png`.
+  0.18.0 이름을 **bud.** 로 (cal. · pic. 시리즈): 크림 배경(#F4F1EA) + 검은 Inter Bold 글자, 마침표만 코랄(#F25B50). 앱 이름 · 아이콘(적응형 · 단색) · 시작 화면 · 잠금 화면 · 위젯 · 초대 문구 · 웹 이름과 아이콘.
+  앱 내부 ID `kr.co.chagok` 과 Firestore 경로(`users/{uid}/meta/chagok` 등, cal. 이 읽음)는 그대로라 덮어 설치 · 가족 연결 · cal. 연동 유지. 로고는 Inter Bold(SIL OFL) 글자를 경로로 바꾼 것(`ui/common/BudLogo.kt`). 화면 `docs/design/newapp-0.18.0.png`, 시안 `docs/design/newapp-name-mock.png`.
 - 가족 가계부: `docs/family-sync.md` — Firebase(cal.과 같은 프로젝트) 동기화 설계·시안, 보안 규칙 `firestore.rules`
   (cal. 규칙 포함 전체본), 규칙 시험 `firebase/` (`npm i && npm test`, Firestore 에뮬레이터).
 - 검증: `:app` 의 `LegacyBackupSampleTest` 가 기존 앱 코드로 실제 백업을 만들고,

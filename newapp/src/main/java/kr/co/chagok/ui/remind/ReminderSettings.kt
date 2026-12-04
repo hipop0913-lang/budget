@@ -102,7 +102,7 @@ fun ReminderSettings(vm: LedgerViewModel, onBack: () -> Unit) {
                 AppLock.skipNext()
                 runCatching { context.startActivity(Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName)) }
             }.padding(14.dp)) {
-            Text("휴대폰 설정에서 차곡 알림이 꺼져 있어요 · 눌러서 켜기", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("휴대폰 설정에서 bud. 알림이 꺼져 있어요 · 눌러서 켜기", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(vertical = 4.dp).alpha(if (on) 1f else 0.45f)) {
             Row(Modifier.fillMaxWidth().clickable(enabled = on, role = Role.Button) { picking = true }.padding(horizontal = 16.dp, vertical = 14.dp)

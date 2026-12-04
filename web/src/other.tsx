@@ -17,12 +17,12 @@ export function Intro({ onDone }: { onDone: () => void }) {
   return (
     <div class="screen">
       <div class="hero">
-        <div class="logo">차곡</div>
+        <div class="logo">bud<span class="dot">.</span></div>
         <h2>아이폰에선<br />홈 화면에 추가해서 써요</h2>
         <div class="sub small">앱처럼 아이콘이 생기고, 주소창 없이 열려요.</div>
       </div>
       <div class="card steps">
-        {['아래 공유 버튼 누르기', '\'홈 화면에 추가\' 고르기', '홈 화면의 차곡 아이콘으로 열기', 'Google로 로그인 → 초대 코드 입력'].map((t, i) => (
+        {['아래 공유 버튼 누르기', '\'홈 화면에 추가\' 고르기', '홈 화면의 bud. 아이콘으로 열기', 'Google로 로그인 → 초대 코드 입력'].map((t, i) => (
           <div class="step" key={i}><span class="n">{i + 1}</span>{t}</div>
         ))}
       </div>
@@ -37,9 +37,9 @@ export function Login() {
   return (
     <div class="screen">
       <div class="hero">
-        <div class="logo">차곡</div>
+        <div class="logo">bud<span class="dot">.</span></div>
         <h2>가족 가계부에<br />로그인해요</h2>
-        <div class="sub small">안드로이드 차곡에서 가족을 만든 사람에게 초대 코드를 받아 두세요.</div>
+        <div class="sub small">안드로이드 bud.에서 가족을 만든 사람에게 초대 코드를 받아 두세요.</div>
       </div>
       <div style={{ marginTop: 28 }}><button class="btn" onClick={() => { clearError(); signIn() }}>Google로 로그인</button></div>
       {s.error && <div class="err">{s.error}</div>}
@@ -48,7 +48,7 @@ export function Login() {
 }
 
 export function NotConfigured() {
-  return <div class="center"><div><div class="logo" style={{ margin: '0 auto 16px' }}>차곡</div><div class="b">아직 준비 중이에요</div><div class="sub small">Firebase 웹 설정 없이 만든 화면이에요.</div></div></div>
+  return <div class="center"><div><div class="logo" style={{ margin: '0 auto 16px' }}>bud<span class="dot">.</span></div><div class="b">아직 준비 중이에요</div><div class="sub small">Firebase 웹 설정 없이 만든 화면이에요.</div></div></div>
 }
 
 /** 초대 코드 8자리로 들어가기 */
@@ -83,7 +83,7 @@ export function Join() {
     <div class="screen">
       <div class="hero" style={{ paddingTop: 20 }}>
         <h2 style={{ marginTop: 0 }}>초대 코드를 넣어 주세요</h2>
-        <div class="sub small">{s.removed ? '가족 가계부에서 빠졌어요. 다시 들어가려면 새 코드가 필요해요.' : '안드로이드 차곡 › 더보기 › 가족 가계부에서 만든 8자리예요.'}</div>
+        <div class="sub small">{s.removed ? '가족 가계부에서 빠졌어요. 다시 들어가려면 새 코드가 필요해요.' : '안드로이드 bud. › 더보기 › 가족 가계부에서 만든 8자리예요.'}</div>
       </div>
       <div class="code">
         {Array.from({ length: 8 }, (_, i) => <span key={i} class={`box ${i === code.length ? 'cur' : ''}`}>{code[i] ?? ''}</span>)}
@@ -126,7 +126,7 @@ export function Settings({ onBack, onGuide, onPaste, onIntro }: { onBack: () => 
       <Back title="설정" onBack={onBack} />
       <div class="card" style={{ padding: '16px 18px' }}>
         <div class="b" style={{ fontSize: 20 }}>{s.household?.name}</div>
-        <div class="sub small">{members.length}명 · 안드로이드 차곡과 같은 가계부예요</div>
+        <div class="sub small">{members.length}명 · 안드로이드 bud.과 같은 가계부예요</div>
         <div style={{ marginTop: 12 }}>
           {members.map(m => (
             <div class="row" key={m.uid} style={{ gap: 10, padding: '7px 0' }}>
@@ -147,7 +147,7 @@ export function Settings({ onBack, onGuide, onPaste, onIntro }: { onBack: () => 
         <button onClick={() => signOut()}>로그아웃</button>
         {!owner && <button style={{ color: 'var(--pri-ink)' }} onClick={() => setConfirm(true)}>가족 가계부 나가기</button>}
       </div>
-      {owner && <p class="sub small" style={{ margin: '12px 6px' }}>초대 · 구성원 관리는 안드로이드 차곡에서 해요.</p>}
+      {owner && <p class="sub small" style={{ margin: '12px 6px' }}>초대 · 구성원 관리는 안드로이드 bud.에서 해요.</p>}
       {confirm && (
         <div class="center" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', minHeight: 0 }} onClick={() => setConfirm(false)}>
           <div class="card" style={{ padding: 22, width: '100%', maxWidth: 340, textAlign: 'left' }} onClick={e => e.stopPropagation()}>
@@ -164,7 +164,7 @@ export function Settings({ onBack, onGuide, onPaste, onIntro }: { onBack: () => 
   )
 }
 
-/** 단축어 만드는 법 (문자 오면 웹 차곡을 열어 채움) */
+/** 단축어 만드는 법 (문자 오면 웹 bud.을 열어 채움) */
 export function Guide({ onBack }: { onBack: () => void }) {
   const url = `${location.origin}/add#sms=`
   const [copied, setCopied] = useState(false)

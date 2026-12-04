@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="launcher_background">#F25B50</color>
+    <!-- cal. · pic. 시리즈 공통: 크림 배경 + 검은 글자, 앱마다 다른 마침표 색 (bud. = 코랄) -->
+    <color name="launcher_background">#F4F1EA</color>
+    <color name="launcher_foreground">#1C1C1E</color>
+    <color name="launcher_accent">#F25B50</color>
     <style name="Theme.Chagok" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#F25B50</item><!-- 시작 모션과 같은 코랄 -->
         <item name="android:statusBarColor">@android:color/transparent</item>

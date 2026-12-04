@@ -551,7 +551,7 @@ private fun InFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean)
                             Toast.makeText(context, "코드를 복사했어요", Toast.LENGTH_SHORT).show()
                         }
                         Pill("보내기", c.card, c.ink, Modifier.weight(1f)) {
-                            val text = "차곡 가족 가계부 '${ui.name}' 초대 코드예요\n${Remote.showCode(inv.code)}\n\n차곡 › 더보기 › 가족 가계부 › 초대받았어요 에서 넣어 주세요. 24시간 동안 쓸 수 있어요."
+                            val text = "bud. 가족 가계부 '${ui.name}' 초대 코드예요\n${Remote.showCode(inv.code)}\n\nbud. › 더보기 › 가족 가계부 › 초대받았어요 에서 넣어 주세요. 24시간 동안 쓸 수 있어요."
                             AppLock.skipNext()
                             runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "초대 코드 보내기")) }
                         }

@@ -119,7 +119,7 @@ fun Intro(full: Boolean, onDone: () -> Unit) {
                     }
                 }
             }
-            .semantics { contentDescription = "차곡 가계부 시작 화면" },
+            .semantics { contentDescription = "bud. 시작 화면" },
         contentAlignment = Alignment.Center,
     ) {
         val density = LocalDensity.current
@@ -137,8 +137,9 @@ fun Intro(full: Boolean, onDone: () -> Unit) {
         ) {
             Canvas(Modifier.size(184.dp)) { drawArt(time.value) }
             Spacer(Modifier.height(23.dp))
-            Text("차곡 가계부", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.1).sp, textAlign = TextAlign.Center,
-                modifier = Modifier.height(40.dp).graphicsLayer {
+            // 이름: bud. 글자 로고 (마침표는 동전과 같은 금색)
+            androidx.compose.foundation.Image(kr.co.chagok.ui.common.BudLogo.vector(Color.White, kr.co.chagok.ui.common.BudLogo.GOLD, 34f), contentDescription = null,
+                modifier = Modifier.height(40.dp).padding(top = 3.dp, bottom = 3.dp).graphicsLayer {
                     val e = easeOut(p(time.value, 950f, 1350f)); alpha = e; translationY = 8.dp.toPx() * (1f - e)
                 })
             Text("하루하루, 차곡차곡", color = Color(0xFFFFF4EF), fontSize = 12.sp, letterSpacing = 0.5.sp, textAlign = TextAlign.Center,

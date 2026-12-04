@@ -39,7 +39,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
     fun inspect(text: String): Map<String, Int> {
         val root = JSONObject(text)
         val format = root.optString("format")
-        require(format == "pocket-ledger" || format == "chagok") { "차곡 가계부 백업 파일이 아닙니다" }
+        require(format == "pocket-ledger" || format == "chagok") { "가계부 백업 파일이 아니에요" }
         val tables = root.getJSONObject("tables")
         val out = linkedMapOf<String, Int>()
         for (key in tables.keys()) out[key] = tables.getJSONArray(key).length()
@@ -50,7 +50,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
     suspend fun import(text: String, settings: Settings): ImportResult {
         val root = JSONObject(text)
         val format = root.optString("format")
-        require(format == "pocket-ledger" || format == "chagok") { "차곡 가계부 백업 파일이 아닙니다" }
+        require(format == "pocket-ledger" || format == "chagok") { "가계부 백업 파일이 아니에요" }
         val tables = root.getJSONObject("tables")
         val legacy = format == "pocket-ledger"
 

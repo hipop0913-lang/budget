@@ -37,6 +37,11 @@ class Settings(context: Context) {
         get() = prefs.getString("imported_at", "") ?: ""
         set(v) = prefs.edit().putString("imported_at", v).apply()
 
+    /** 마지막으로 백업 파일을 저장한 날 (yyyy-MM-dd) */
+    var exportedAt: String
+        get() = prefs.getString("exported_at", "") ?: ""
+        set(v) = prefs.edit().putString("exported_at", v).apply()
+
     /** 첫 화면 모션을 한 번 다 봤는지 (다음부터 짧게) */
     var introSeen: Boolean
         get() = prefs.getBoolean("intro_seen", false)

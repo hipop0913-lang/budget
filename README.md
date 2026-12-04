@@ -66,6 +66,8 @@
   0.16.0 가계부 위쪽 시안 ①: 탭은 알약 버튼, 지출을 크게, "잔액" 대신 "수입보다 N원 더 씀 / N원 남음" 문장,
   예산이 있으면 막대와 이번 달 하루에 쓸 수 있는 돈(넘으면 "N원 넘음"). 시안 `docs/design/newapp-top-mock.png`.
   0.16.1 시작 모션을 눌러 건너뛰면 투명한 시작 화면이 남아 버튼이 안 눌리던 문제 고침(시험 `introSkipByTap`).
+  0.17.0 더보기 시안 ③: 더보기엔 가족 카드 · 예산 · 정기·할부 · 분류 · 자산 · 알림 모으기와 `설정` 한 줄만(한 화면에 다 보임).
+  잠금 · 기록 알림 · 테마 · 자산 화면 · 한 달 시작일 · 백업은 `설정` 화면으로. 화면 `docs/design/newapp-0.17.0.png`.
 - 가족 가계부: `docs/family-sync.md` — Firebase(cal.과 같은 프로젝트) 동기화 설계·시안, 보안 규칙 `firestore.rules`
   (cal. 규칙 포함 전체본), 규칙 시험 `firebase/` (`npm i && npm test`, Firestore 에뮬레이터).
 - 검증: `:app` 의 `LegacyBackupSampleTest` 가 기존 앱 코드로 실제 백업을 만들고,

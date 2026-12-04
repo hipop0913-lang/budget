@@ -123,6 +123,44 @@ object Icons {
     val Swap = line("swap") { moveTo(7f, 4f); verticalLineTo(20f); moveTo(4f, 7f); lineTo(7f, 4f); lineTo(10f, 7f); moveTo(17f, 20f); verticalLineTo(4f); moveTo(14f, 17f); lineTo(17f, 20f); lineTo(20f, 17f) }
     val Trash = line("trash") { moveTo(4f, 7f); horizontalLineTo(20f); moveTo(10f, 11f); verticalLineTo(17f); moveTo(14f, 11f); verticalLineTo(17f); moveTo(6f, 7f); lineTo(7f, 20f); horizontalLineTo(17f); lineTo(18f, 7f); moveTo(9f, 7f); verticalLineTo(4f); horizontalLineTo(15f); verticalLineTo(7f) }
     val Chevron = Right
+    val Pie = line("pie") {
+        moveTo(20f, 12f); arcTo(8f, 8f, 0f, true, true, 4f, 12f); arcTo(8f, 8f, 0f, true, true, 20f, 12f)
+        moveTo(12f, 4f); verticalLineTo(12f); lineTo(17.7f, 17.7f)
+    }
+    val Repeat = line("repeat") {
+        moveTo(4.5f, 11f); arcTo(7.5f, 7.5f, 0f, false, true, 18f, 7f); moveTo(18.5f, 3.5f); verticalLineTo(7.5f); horizontalLineTo(14.5f)
+        moveTo(19.5f, 13f); arcTo(7.5f, 7.5f, 0f, false, true, 6f, 17f); moveTo(5.5f, 20.5f); verticalLineTo(16.5f); horizontalLineTo(9.5f)
+    }
+    val Tag = line("tag") {
+        moveTo(4f, 4f); horizontalLineTo(11.5f); lineTo(20f, 12.5f); lineTo(12.5f, 20f); lineTo(4f, 11.5f); close()
+        moveTo(9.5f, 8f); arcTo(1.5f, 1.5f, 0f, true, true, 6.5f, 8f); arcTo(1.5f, 1.5f, 0f, true, true, 9.5f, 8f)
+    }
+    val Card = line("card") {
+        moveTo(5f, 6f); horizontalLineTo(19f); arcTo(2f, 2f, 0f, false, true, 21f, 8f); verticalLineTo(16f); arcTo(2f, 2f, 0f, false, true, 19f, 18f)
+        horizontalLineTo(5f); arcTo(2f, 2f, 0f, false, true, 3f, 16f); verticalLineTo(8f); arcTo(2f, 2f, 0f, false, true, 5f, 6f); close()
+        moveTo(3f, 10.5f); horizontalLineTo(21f); moveTo(15f, 14.5f); horizontalLineTo(18f)
+    }
+    val Inbox = line("inbox") {
+        moveTo(4f, 13f); lineTo(6.5f, 5f); horizontalLineTo(17.5f); lineTo(20f, 13f); verticalLineTo(19f); horizontalLineTo(4f); close()
+        moveTo(4f, 13f); horizontalLineTo(8.5f); lineTo(10f, 15.5f); horizontalLineTo(14f); lineTo(15.5f, 13f); horizontalLineTo(20f)
+    }
+    val Moon = line("moon") { moveTo(19.5f, 14.5f); arcTo(8f, 8f, 0f, true, true, 9.5f, 4.5f); arcTo(6.5f, 6.5f, 0f, false, false, 19.5f, 14.5f); close() }
+    val Rows = line("rows") {
+        moveTo(6f, 4.5f); horizontalLineTo(18f); arcTo(2f, 2f, 0f, false, true, 20f, 6.5f); verticalLineTo(9.5f); arcTo(2f, 2f, 0f, false, true, 18f, 11.5f)
+        horizontalLineTo(6f); arcTo(2f, 2f, 0f, false, true, 4f, 9.5f); verticalLineTo(6.5f); arcTo(2f, 2f, 0f, false, true, 6f, 4.5f); close()
+        moveTo(6f, 12.5f); horizontalLineTo(18f); arcTo(2f, 2f, 0f, false, true, 20f, 14.5f); verticalLineTo(17.5f); arcTo(2f, 2f, 0f, false, true, 18f, 19.5f)
+        horizontalLineTo(6f); arcTo(2f, 2f, 0f, false, true, 4f, 17.5f); verticalLineTo(14.5f); arcTo(2f, 2f, 0f, false, true, 6f, 12.5f); close()
+    }
+    val Calendar = line("calendar") {
+        moveTo(5f, 5.5f); horizontalLineTo(19f); verticalLineTo(20f); horizontalLineTo(5f); close()
+        moveTo(5f, 10f); horizontalLineTo(19f); moveTo(9f, 3.5f); verticalLineTo(7f); moveTo(15f, 3.5f); verticalLineTo(7f)
+    }
+    val Download = line("download") { moveTo(12f, 4f); verticalLineTo(15f); moveTo(7.5f, 10.5f); lineTo(12f, 15f); lineTo(16.5f, 10.5f); moveTo(5f, 19.5f); horizontalLineTo(19f) }
+    val Upload = line("upload") { moveTo(12f, 20f); verticalLineTo(9f); moveTo(7.5f, 13.5f); lineTo(12f, 9f); lineTo(16.5f, 13.5f); moveTo(5f, 4.5f); horizontalLineTo(19f) }
+    val Info = line("info") {
+        moveTo(20f, 12f); arcTo(8f, 8f, 0f, true, true, 4f, 12f); arcTo(8f, 8f, 0f, true, true, 20f, 12f)
+        moveTo(12f, 11f); verticalLineTo(16f); moveTo(12f, 8f); verticalLineTo(8.01f)
+    }
     val Star = line("star") { moveTo(12f, 3.5f); lineTo(14.6f, 8.9f); lineTo(20.5f, 9.6f); lineTo(16.1f, 13.6f); lineTo(17.3f, 19.5f); lineTo(12f, 16.6f); lineTo(6.7f, 19.5f); lineTo(7.9f, 13.6f); lineTo(3.5f, 9.6f); lineTo(9.4f, 8.9f); close() }
     val Gear = line("gear") {
         moveTo(15f, 12f); arcTo(3f, 3f, 0f, true, true, 9f, 12f); arcTo(3f, 3f, 0f, true, true, 15f, 12f)

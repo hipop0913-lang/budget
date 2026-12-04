@@ -174,12 +174,13 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     var lockOpen by rememberSaveable { mutableStateOf(false) }
     var remindOpen by rememberSaveable { mutableStateOf(false) }
     var familyOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val requestNew by vm.requestNew.collectAsStateWithLifecycle()
     // 위젯 · 알림 "바로 입력": 열려 있던 화면을 닫고 입력 화면
     LaunchedEffect(requestNew) {
         if (requestNew && started) {
             vm.requestNew.value = false
-            budgetOpen = false; lockOpen = false; remindOpen = false; familyOpen = false; searchOpen = false; managingCategories = false; collectOpen = false; inboxOpen = false
+            budgetOpen = false; lockOpen = false; remindOpen = false; familyOpen = false; settingsOpen = false; searchOpen = false; managingCategories = false; collectOpen = false; inboxOpen = false
             recurOpen = false; scheduleNew = false; scheduleEdit = null; installmentId = 0L; assetCreating = false; assetEditing = null
             inboxDraft = null; confirmRun = null; editing = null
             vm.goToday(); creating = true
@@ -215,6 +216,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     if (familyOpen) { kr.co.chagok.ui.family.FamilyScreen((context0.applicationContext as ChagokApp).family, onRestore = { text, done -> vm.importBackup(text) { done(it.isSuccess) } }) { familyOpen = false }; return }
     if (remindOpen) { kr.co.chagok.ui.remind.ReminderSettings(vm) { remindOpen = false }; return }
     if (lockOpen) { kr.co.chagok.ui.lock.LockSettings(vm, onBack = { lockOpen = false }, onHideRecent = onHideRecent); return }
+    if (settingsOpen) { kr.co.chagok.ui.more.SettingsScreen(vm, onThemeChange, onAssetView = { assetView = it }, onLock = { lockOpen = true }, onRemind = { remindOpen = true }) { settingsOpen = false }; return }
     if (searchOpen && !creating && editing == null) { kr.co.chagok.ui.search.SearchScreen(vm, onBack = { searchOpen = false }) { editing = it }; return }
     if (creating || editing != null) {
         EntryEditor(vm, editing, if (view.tab == 1) view.selected else java.time.LocalDate.now()) { creating = false; editing = null }
@@ -247,7 +249,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
                     0 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true }, onBudget = { budgetOpen = true }) { editing = it }
                     1 -> StatsScreen(vm, bottom) { editing = it }
                     2 -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
-                    else -> MoreScreen(vm, bottom, onThemeChange, onAssetView = { assetView = it }, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onRecur = { recurOpen = true }, onBudget = { budgetOpen = true }, onLock = { lockOpen = true }, onRemind = { remindOpen = true }, onFamily = { familyOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
+                    else -> MoreScreen(vm, bottom, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onRecur = { recurOpen = true }, onBudget = { budgetOpen = true }, onFamily = { familyOpen = true }, onSettings = { settingsOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
                 }
             }
         }

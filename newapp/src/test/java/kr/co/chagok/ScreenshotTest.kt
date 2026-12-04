@@ -124,7 +124,10 @@ class ScreenshotTest {
         // 이전 테스트 설정이 남아 있을 수 있어 목록형으로 맞춤
         rule.onNodeWithContentDescription("더보기").performClick()
         settle()
-        if (rule.onAllNodesWithText("목록형 (A-2)").fetchSemanticsNodes().isEmpty()) { tapMore("자산 화면"); settle() }
+        tapMore("설정")
+        if (rule.onAllNodesWithText("목록형").fetchSemanticsNodes().isEmpty()) { tapMore("자산 화면"); settle() }
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        settle()
         rule.onNodeWithContentDescription("자산").performClick()
         settle()
         shot("$prefix-assets-list")
@@ -141,9 +144,12 @@ class ScreenshotTest {
         settle()
         rule.onNodeWithContentDescription("더보기").performClick()
         settle()
+        tapMore("설정")
         tapMore("자산 화면")
+        if (rule.onAllNodesWithText("카드 넘기기").fetchSemanticsNodes().isEmpty()) { tapMore("자산 화면"); settle() }
+        shot("$prefix-settings")
+        rule.onNodeWithContentDescription("뒤로").performClick()
         settle()
-        if (rule.onAllNodesWithText("카드 넘기기 (A-1)").fetchSemanticsNodes().isEmpty()) { tapMore("자산 화면"); settle() }
         shot("$prefix-more")
         rule.onNodeWithContentDescription("자산").performClick()
         settle()
@@ -394,12 +400,15 @@ class ScreenshotTest {
         settle()
         rule.onNodeWithContentDescription("더보기").performClick()
         settle()
+        tapMore("설정")
         tapMore("앱 잠금")
         shot("$prefix-lock-settings")
         rule.onNodeWithContentDescription("뒤로").performClick()
         settle()
         tapMore("매일 기록 알림")
         shot("$prefix-remind")
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        settle()
         rule.onNodeWithContentDescription("뒤로").performClick()
         settle()
         // 월 메모: 결산 탭 아래

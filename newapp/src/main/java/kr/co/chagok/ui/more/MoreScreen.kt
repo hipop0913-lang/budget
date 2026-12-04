@@ -12,6 +12,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import kr.co.chagok.ui.common.IconButton
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -101,19 +112,80 @@ fun rememberImport(vm: LedgerViewModel, onDone: () -> Unit = {}): () -> Unit {
         kr.co.chagok.ui.lock.AppLock.skipNext(); launcher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }
 }
 
+/** 더보기: 자주 쓰는 것만. 잠금 · 알림 · 화면 · 백업은 설정 안으로 */
 @Composable
 fun MoreScreen(
-    vm: LedgerViewModel, bottom: PaddingValues, onThemeChange: (String) -> Unit,
-    onAssetView: (String) -> Unit = {}, onCategories: () -> Unit = {}, onAssets: () -> Unit = {}, onCollect: () -> Unit = {}, onRecur: () -> Unit = {},
-    onBudget: () -> Unit = {}, onLock: () -> Unit = {}, onRemind: () -> Unit = {}, onFamily: () -> Unit = {},
+    vm: LedgerViewModel, bottom: PaddingValues,
+    onCategories: () -> Unit = {}, onAssets: () -> Unit = {}, onCollect: () -> Unit = {}, onRecur: () -> Unit = {},
+    onBudget: () -> Unit = {}, onFamily: () -> Unit = {}, onSettings: () -> Unit = {},
 ) {
     val c = LocalAppColors.current
     val context = LocalContext.current
+    val ledger by vm.data.collectAsStateWithLifecycle()
+    val recur by vm.recur.collectAsStateWithLifecycle()
+    val fam by (context.applicationContext as kr.co.chagok.ChagokApp).family.ui.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(bottom = bottom.calculateBottomPadding() + 96.dp)) {
+        Text("더보기", color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 12.dp))
+        // 가족 카드
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(c).clickable(role = Role.Button, onClick = onFamily).padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (fam.inFamily && fam.members.isNotEmpty()) {
+                val shown = fam.members.take(3)
+                Box(Modifier.width((36 + (shown.size - 1) * 24).dp).height(36.dp)) {
+                    shown.forEachIndexed { i, m ->
+                        kr.co.chagok.ui.family.Avatar(m.name.take(1).ifEmpty { "?" }, Color(kr.co.chagok.family.Family.COLORS[i % kr.co.chagok.family.Family.COLORS.size]), 36.dp,
+                            Modifier.offset(x = (i * 24).dp), ring = i > 0)
+                    }
+                }
+            } else {
+                Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(c.priSoft), contentAlignment = Alignment.Center) { Icon(Icons.Book, c.priInk, 20.dp) }
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(if (fam.inFamily) fam.name.ifEmpty { "가족 가계부" } else "가족 가계부", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(when {
+                    fam.inFamily -> "${fam.members.size}명 · " + (fam.problem.ifEmpty { null } ?: if (fam.lastSyncAt > 0) "최신 상태 · " + clock(fam.lastSyncAt) else "아직 맞추기 전")
+                    fam.user != null -> "가족을 만들거나 초대 코드로 들어가요"
+                    else -> "가족과 같이 쓰기 · Google 로그인"
+                }, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            }
+            Icon(Icons.Chevron, c.mut, 16.dp)
+        }
+        Spacer(Modifier.height(12.dp))
+        // 자주 쓰는 것
+        val month = vm.periods.period(LocalDate.now())
+        val budget = vm.wholeBudget(ledger.budgets, month)
+        val budgetLabel = if (budget > 0) "${vm.summary(vm.inPeriod(ledger.entries, month)).expense * 100 / budget}% 사용" else "정하지 않음"
+        val running = recur.schedules.count { it.enabled } + recur.installments.count { !it.closed }
+        Group {
+            Line(Icons.Pie, c.tones[0], "예산", budgetLabel, onBudget)
+            Line(Icons.Repeat, c.tones[3], "정기·할부", if (running > 0) "${running}개" else "", onRecur)
+            Line(Icons.Tag, c.tones[1], "분류 관리", "", onCategories)
+            Line(Icons.Card, c.tones[5], "자산 관리", "", onAssets)
+            Line(Icons.Inbox, c.tones[4], "은행·카드 알림 모으기",
+                if (kr.co.chagok.collect.Collector.enabled(context)) "앱 ${kr.co.chagok.collect.Collector.apps(context).size}개" else "꺼짐", onCollect, last = true)
+        }
+        Spacer(Modifier.height(12.dp))
+        Group { Line(Icons.Gear, null, "설정", "잠금 · 알림 · 화면 · 백업", onSettings, last = true) }
+        Text("새 차곡 ${appVersion(context)} · 글꼴 Pretendard (SIL OFL)", color = c.mut, fontSize = 12.sp,
+            modifier = Modifier.fillMaxWidth().padding(top = 18.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+/** 설정: 알림 · 보안, 화면, 백업, 앱 정보 */
+@Composable
+fun SettingsScreen(
+    vm: LedgerViewModel, onThemeChange: (String) -> Unit, onAssetView: (String) -> Unit = {},
+    onLock: () -> Unit = {}, onRemind: () -> Unit = {}, onBack: () -> Unit,
+) {
+    val c = LocalAppColors.current
+    val context = LocalContext.current
+    BackHandler(onBack = onBack)
     val import = rememberImport(vm)
     var theme by remember { mutableStateOf(vm.settings.theme) }
     var assetView by remember { mutableStateOf(vm.settings.assetView) }
     var monthStart by remember { mutableStateOf(vm.settings.monthStart) }
     var backupPhotos by remember { mutableStateOf(vm.settings.backupPhotos) }
+    var exportedAt by remember { mutableStateOf(vm.settings.exportedAt) }
     val ledger by vm.data.collectAsStateWithLifecycle()
     val photoCount = remember(ledger.entries) { kr.co.chagok.data.Receipts.referenced(ledger.entries).size }
     var askMonth by remember { mutableStateOf(false) }
@@ -121,63 +193,53 @@ fun MoreScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         vm.exportBackup { json ->
             runCatching { context.contentResolver.openOutputStream(uri)!!.use { it.write(json.toByteArray()) } }
-                .onSuccess { Toast.makeText(context, "백업을 저장했어요", Toast.LENGTH_SHORT).show() }
+                .onSuccess {
+                    exportedAt = LocalDate.now().toString(); vm.settings.exportedAt = exportedAt
+                    Toast.makeText(context, "백업을 저장했어요", Toast.LENGTH_SHORT).show()
+                }
                 .onFailure { Toast.makeText(context, "저장하지 못했어요", Toast.LENGTH_LONG).show() }
         }
     }
-    Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(bottom = bottom.calculateBottomPadding() + 96.dp)) {
-        Text("더보기", color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 8.dp))
-        Section("가족") {
-            val fam by (context.applicationContext as kr.co.chagok.ChagokApp).family.ui.collectAsStateWithLifecycle()
-            Item("가족 가계부", when {
-                fam.inFamily -> "${fam.name} · ${fam.members.size}명"
-                fam.user != null -> "가족을 만들거나 초대 코드로 들어가요"
-                else -> "가족과 같이 쓰기 · Google 로그인"
-            }) { onFamily() }
+    val s = vm.settings
+    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(Icons.Left, "뒤로", onBack)
+            Text("설정", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 2.dp))
         }
-        Section("돈 관리") {
-            Item("예산", "한 달 예산 · 분류별 예산 · 하루에 얼마") { onBudget() }
+        Section("알림 · 보안")
+        Group {
+            Line(Icons.Bell, null, "매일 기록 알림", if (s.reminderOn) kr.co.chagok.remind.Reminder.timeLabel(s.reminderMinutes) else "꺼짐", onRemind)
+            Line(Icons.Lock, null, "앱 잠금", if (s.lockOn) "켜짐" else "꺼짐", onLock, last = true)
         }
-        Section("자동 기록") {
-            Item("정기·할부", "정기지출 · 반복 내역 · 할부 · 즐겨찾기") { onRecur() }
-        }
-        Section("알림") {
-            Item("매일 기록 알림", if (vm.settings.reminderOn) kr.co.chagok.remind.Reminder.daysLabel(vm.settings.reminderDays) + " " + kr.co.chagok.remind.Reminder.timeLabel(vm.settings.reminderMinutes) else "꺼짐 · 정한 시간에 오늘 기록 알려주기") { onRemind() }
-            Item("은행·카드 알림 모으기", if (kr.co.chagok.collect.Collector.enabled(context)) "모으는 중 · 앱 ${kr.co.chagok.collect.Collector.apps(context).size}개" else "꺼짐 · 눌러서 설정") { onCollect() }
-        }
-        Section("보안") {
-            Item("앱 잠금", if (vm.settings.lockOn) "켜짐 · " + (kr.co.chagok.ui.lock.AppLock.DELAYS.firstOrNull { it.first == vm.settings.lockDelay }?.second ?: "") + (if (vm.settings.lockDelay >= 0) " 다시 잠금" else "") else "꺼짐 · 휴대폰 지문 · 얼굴 · 화면 잠금으로 열기") { onLock() }
-        }
-        Section("관리") {
-            Item("분류 관리", "추가 · 이름 바꾸기 · 아이콘 · 순서 · 숨기기 · 삭제") { onCategories() }
-            Item("자산 관리", "통장 · 카드 추가와 꾸미기") { onAssets() }
-        }
-        Section("백업") {
-            Item("백업 파일로 저장", "새 앱의 모든 자료를 파일 하나로 저장") { kr.co.chagok.ui.lock.AppLock.skipNext(); exporter.launch("chagok-backup-${LocalDate.now()}.json") }
-            Item("백업 불러오기", "기존 차곡 가계부 백업이나 새 앱 백업") { import() }
-            Item("백업에 영수증 사진 넣기", if (backupPhotos) "넣음 · 사진 ${photoCount}장 (파일이 커질 수 있어요)" else "안 넣음 · 사진은 이 폰에만 남아요") {
-                backupPhotos = !backupPhotos; vm.settings.backupPhotos = backupPhotos
-            }
-            if (vm.settings.importedAt.isNotEmpty()) Text("마지막 불러오기 ${vm.settings.importedAt.take(16).replace('T', ' ')}", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 18.dp, bottom = 10.dp))
-        }
-        Section("화면") {
-            val labels = mapOf("system" to "휴대폰 설정 따라가기", "light" to "항상 라이트", "dark" to "항상 다크")
-            Item("테마", labels[theme] ?: "") {
+        Section("화면")
+        Group {
+            val labels = mapOf("system" to "휴대폰 설정", "light" to "항상 라이트", "dark" to "항상 다크")
+            Line(Icons.Moon, null, "테마", labels[theme] ?: "", {
                 theme = when (theme) { "system" -> "light"; "light" -> "dark"; else -> "system" }
-                vm.settings.theme = theme; onThemeChange(theme)
-            }
-            Item("자산 화면", if (assetView == "cards") "카드 넘기기 (A-1)" else "목록형 (A-2)") {
+                s.theme = theme; onThemeChange(theme)
+            })
+            Line(Icons.Rows, null, "자산 화면", if (assetView == "cards") "카드 넘기기" else "목록형", {
                 assetView = if (assetView == "cards") "list" else "cards"
-                vm.settings.assetView = assetView; onAssetView(assetView)
-            }
+                s.assetView = assetView; onAssetView(assetView)
+            })
+            Line(Icons.Calendar, null, "한 달 시작일", "${monthStart}일", { askMonth = true }, last = true)
         }
-        Section("기간") {
-            Item("한 달 시작일", "매월 ${monthStart}일부터") { askMonth = true }
+        Section("백업")
+        Group {
+            Line(Icons.Download, null, "백업 파일로 저장", exportedAt.takeIf { it.isNotEmpty() }?.let { dayShort(it) } ?: "", {
+                kr.co.chagok.ui.lock.AppLock.skipNext(); exporter.launch("chagok-backup-${LocalDate.now()}.json")
+            })
+            Line(Icons.Upload, null, "백업 불러오기", "", { import() })
+            Line(Icons.Photo, null, "백업에 영수증 사진", if (backupPhotos) "넣음 · ${photoCount}장" else "안 넣음", {
+                backupPhotos = !backupPhotos; s.backupPhotos = backupPhotos
+            }, last = true)
         }
-        Section("앱 정보") {
-            Item("버전", runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" }.getOrDefault("")) {}
-            Item("글꼴", "Pretendard (SIL Open Font License)") {}
-        }
+        Text(listOfNotNull(
+            if (backupPhotos) "사진을 넣으면 파일이 커질 수 있어요." else "사진은 이 폰에만 남아요.",
+            s.importedAt.takeIf { it.length >= 10 }?.let { "마지막 불러오기 ${dayShort(it.take(10))}" },
+        ).joinToString(" "), color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp))
+        Section("앱 정보")
+        Group { Line(Icons.Info, null, "버전", appVersion(context), null, last = true) }
     }
     if (askMonth) {
         AlertDialog(onDismissRequest = { askMonth = false }, title = { Text("한 달 시작일") }, text = {
@@ -188,9 +250,9 @@ fun MoreScreen(
                         for (i in 0 until 7) {
                             val d = w * 7 + i + 1
                             Box(Modifier.weight(1f).height(40.dp).padding(2.dp).clip(RoundedCornerShape(12.dp))
-                                .background(if (d == monthStart) c.pri else androidx.compose.ui.graphics.Color.Transparent)
+                                .background(if (d == monthStart) c.pri else Color.Transparent)
                                 .then(if (d <= 31) Modifier.clickable {
-                                    monthStart = d; vm.settings.monthStart = d; vm.refreshPeriods(); askMonth = false
+                                    monthStart = d; s.monthStart = d; vm.refreshPeriods(); askMonth = false
                                     (context.applicationContext as kr.co.chagok.ChagokApp).family.syncSoon() // 가족 가계부면 가족에게도
                                 } else Modifier),
                                 contentAlignment = Alignment.Center) {
@@ -206,21 +268,45 @@ fun MoreScreen(
     }
 }
 
+private fun appVersion(context: android.content.Context): String =
+    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" }.getOrDefault("")
+
+private fun clock(ms: Long): String {
+    val zone = java.time.ZoneId.of("Asia/Seoul")
+    val t = java.time.Instant.ofEpochMilli(ms).atZone(zone)
+    val time = t.format(java.time.format.DateTimeFormatter.ofPattern("a h:mm", java.util.Locale.KOREAN))
+    return if (t.toLocalDate() == LocalDate.now(zone)) time else "${t.monthValue}월 ${t.dayOfMonth}일"
+}
+
+private fun dayShort(iso: String): String = runCatching { LocalDate.parse(iso).let { "${it.monthValue}월 ${it.dayOfMonth}일" } }.getOrDefault("")
+
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+private fun Section(title: String) {
     val c = LocalAppColors.current
-    Text(title, color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, top = 14.dp, bottom = 6.dp))
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(c).padding(vertical = 4.dp)) { content() }
+    Text(title, color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, top = 18.dp, bottom = 8.dp))
 }
 
 @Composable
-private fun Item(title: String, sub: String, onClick: () -> Unit) {
+private fun Group(content: @Composable () -> Unit) {
     val c = LocalAppColors.current
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            if (sub.isNotEmpty()) Text(sub, color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(c)) { content() }
+}
+
+/** 한 줄: 아이콘 · 이름 · 오른쪽 상태 · 화살표. tone 이 null 이면 회색 아이콘 */
+@Composable
+private fun Line(icon: ImageVector, tone: Pair<Color, Color>?, title: String, status: String, onClick: (() -> Unit)?, last: Boolean = false) {
+    val c = LocalAppColors.current
+    Column {
+        Row(Modifier.fillMaxWidth().height(56.dp).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(tone?.first ?: c.card2), contentAlignment = Alignment.Center) {
+                Icon(icon, tone?.second ?: c.sub, 18.dp)
+            }
+            Text(title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 12.dp).weight(1f))
+            if (status.isNotEmpty()) Text(status, color = c.sub, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+            if (onClick != null) { Spacer(Modifier.width(6.dp)); Icon(Icons.Chevron, c.mut, 16.dp) }
         }
-        Icon(Icons.Chevron, c.mut, 16.dp)
+        if (!last) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
     }
 }

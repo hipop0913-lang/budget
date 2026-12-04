@@ -88,12 +88,17 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
     val pending by vm.pendingInbox.collectAsStateWithLifecycle()
     val selecting = selection.isNotEmpty()
     val pick = Pick(selection, { vm.toggleSelect(it.id) }, { ids -> vm.toggleGroup(ids) }, onEdit)
-    var weekMode by remember { mutableStateOf(vm.settings.calendarView == "week") }
 
     Column(
         Modifier.fillMaxSize().background(c.bg),
     ) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 96.dp)) {
+        // 달력 탭: 위는 고정, 달력이 목록을 따라 접힘
+        if (view.tab == 1) {
+            if (selecting) SelectHeader(selection.size, { vm.clearSelection() }) { vm.selectAll(periodEntries.map { it.id }) }
+            else Header(label = if (yearly) "${month.year}년" else if (month.year == LocalDate.now().year) "${month.monthValue}월" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now()), onSearch = onSearch)
+            TabLine(listOf("목록", "달력", "월별", "결산"), view.tab, vm::setTab)
+            CalendarPane(vm, data.entries, month, view.selected, periodEntries, budget, sum.expense, iconOf, pick, bottom, pending, onInbox)
+        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 96.dp)) {
             if (selecting) item { SelectHeader(selection.size, { vm.clearSelection() }) { vm.selectAll(periodEntries.map { it.id }) } }
             else item { Header(label = if (yearly) "${month.year}년" else if (month.year == LocalDate.now().year) "${month.monthValue}월" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now()), onSearch = onSearch) }
             item { TabLine(listOf("목록", "달력", "월별", "결산"), view.tab, vm::setTab) }
@@ -108,18 +113,7 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
                     // 시안 ①: 한 장 안에 날짜로만 나눔 (날짜 합계는 달력 탭에서)
                     itemsIndexed(groups, key = { _, g -> g.date.toString() }) { i, g -> DayGroup(g.date, g.entries, iconOf, pick, first = i == 0, last = i == groups.lastIndex) }
                 }
-                1 -> {
-                    if (!selecting) item { CalendarModeToggle(weekMode) { weekMode = it; vm.settings.calendarView = if (it) "week" else "month" } }
-                    item {
-                        Spacer(Modifier.height(10.dp))
-                        if (weekMode) WeekCard(vm, data.entries, view.selected) else MonthCalendar(vm, month, view.selected, periodEntries)
-                    }
-                    val dayList = data.entries.filter { it.date == view.selected.toString() }
-                    item { Spacer(Modifier.height(10.dp)) }
-                    if (dayList.isEmpty()) item { EmptyNote("${view.selected.monthValue}월 ${view.selected.dayOfMonth}일", "이 날은 기록이 없어요.") }
-                    else item { DayCard(view.selected, dayList, iconOf, pick) }
-                    if (!selecting) item { MonthNotes(vm, month) }
-                }
+                1 -> {}
                 2 -> item { Spacer(Modifier.height(10.dp)); YearList(vm, month.year, data.entries) }
                 3 -> {
                     item { Spacer(Modifier.height(10.dp)); Settlement(periodEntries, data.categories, sum) }
@@ -132,7 +126,7 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
 
 /** 확인할 알림 배너 (대기 알림 있을 때만) */
 @Composable
-private fun InboxBanner(pending: List<kr.co.chagok.data.InboxEntity>, onClick: () -> Unit) {
+internal fun InboxBanner(pending: List<kr.co.chagok.data.InboxEntity>, onClick: () -> Unit) {
     val c = LocalAppColors.current
     val first = pending.first()
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).clip(RoundedCornerShape(20.dp)).background(c.ink)
@@ -254,7 +248,8 @@ private fun Stat(label: String, value: String, ink: Color, modifier: Modifier) {
 
 /** 목록 탭: 날짜 묶음 하나 (여럿이 이어져 카드 한 장처럼 보임). 날짜 합계는 안 보임 */
 @Composable
-private fun DayGroup(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> String, pick: Pick, first: Boolean, last: Boolean) {
+internal fun DayGroup(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> String, pick: Pick, first: Boolean, last: Boolean,
+                      total: Pair<Long, Long>? = null, high: Boolean = false) {
     val c = LocalAppColors.current
     val selecting = pick.selected.isNotEmpty()
     val r = 22.dp
@@ -267,6 +262,15 @@ private fun DayGroup(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEnt
             Text(" " + date.format(DateTimeFormatter.ofPattern("E", Locale.KOREAN)), fontSize = 12.sp,
                 color = when (date.dayOfWeek) { DayOfWeek.SUNDAY -> c.sunday; DayOfWeek.SATURDAY -> c.saturday; else -> c.sub })
             if (date == LocalDate.now()) Text(" · 오늘", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            if (high) Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).background(c.pri).padding(horizontal = 6.dp, vertical = 1.dp)) {
+                Text("많이 씀", color = c.onPri, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            // 달력 탭에서만 그날 합계
+            if (total != null) {
+                Spacer(Modifier.weight(1f))
+                if (total.first > 0) Text(num(total.first), color = c.pri, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                if (total.second > 0) Text(num(total.second), color = c.inc, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+            }
         }
         list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e), pick) }
     }
@@ -331,53 +335,6 @@ private fun EntryRow(e: EntryEntity, icon: String, pick: Pick) {
             else -> num(e.amount) to c.pri
         }
         Text(txt, color = col, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-    }
-}
-
-@Composable
-private fun MonthCalendar(vm: LedgerViewModel, month: YearMonth, selected: LocalDate, list: List<EntryEntity>) {
-    val c = LocalAppColors.current
-    val p = vm.periods
-    val start = p.start(month); val end = p.end(month)
-    val gridStart = p.weekStartOf(start)
-    val weeks = ((ChronoUnit.DAYS.between(gridStart, end) / 7) + 1).toInt()
-    val byDay = remember(list) { list.groupBy { it.date } }
-    val names = listOf("일", "월", "화", "수", "목", "금", "토")
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(c).padding(10.dp)) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-            for (i in 0 until 7) {
-                val d = (p.weekStart + i) % 7
-                Text(names[d], Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    color = when (d) { 0 -> c.sunday; 6 -> c.saturday; else -> c.sub })
-            }
-        }
-        for (w in 0 until weeks) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-            Row(Modifier.fillMaxWidth()) {
-                for (i in 0 until 7) {
-                    val day = gridStart.plusDays((w * 7 + i).toLong())
-                    val inside = !day.isBefore(start) && !day.isAfter(end)
-                    val items = byDay[day.toString()].orEmpty()
-                    val inc = items.sumOf { it.incomeAmount }; val exp = items.sumOf { it.expenseAmount }
-                    val sel = day == selected
-                    val dow = day.dayOfWeek.value % 7
-                    Column(
-                        Modifier.weight(1f).height(60.dp).padding(1.dp).clip(RoundedCornerShape(10.dp))
-                            .background(if (sel) c.priSoft else Color.Transparent)
-                            .clickable { vm.select(day) }.alpha(if (inside) 1f else 0.4f)
-                            .semantics { contentDescription = "${day.monthValue}월 ${day.dayOfMonth}일" + (if (inc > 0) " 수입 ${won(inc)}" else "") + (if (exp > 0) " 지출 ${won(exp)}" else "") },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(Modifier.padding(top = 5.dp).size(22.dp).clip(CircleShape).background(if (sel) c.pri else Color.Transparent), contentAlignment = Alignment.Center) {
-                            Text(day.dayOfMonth.toString(), fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                color = if (sel) c.onPri else when (dow) { 0 -> c.sunday; 6 -> c.saturday; else -> c.ink })
-                        }
-                        if (inc > 0) Text(short(inc), color = c.inc, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        if (exp > 0) Text(short(exp), color = c.pri, fontSize = 10.sp, maxLines = 1)
-                    }
-                }
-            }
-        }
     }
 }
 

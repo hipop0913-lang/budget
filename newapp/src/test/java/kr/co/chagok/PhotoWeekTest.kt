@@ -58,6 +58,20 @@ class PhotoWeekTest {
         assertEquals("12.3만", shortWon(123_400)); assertEquals("5만", shortWon(50_000)); assertEquals("9,800", shortWon(9_800))
     }
 
+    @Test fun highDays() {
+        val s = LocalDate.of(2026, 11, 1); val en = LocalDate.of(2026, 11, 30)
+        // 예산이 있으면 하루 예산 (2,000,000 ÷ 30)
+        assertEquals(66_666L, kr.co.chagok.ui.home.HighDays.threshold(300_000, 2_000_000, s, en, LocalDate.of(2026, 11, 10)))
+        // 없으면 지금까지 하루 평균의 1.5배: 300,000 ÷ 10일 × 1.5
+        assertEquals(45_000L, kr.co.chagok.ui.home.HighDays.threshold(300_000, 0, s, en, LocalDate.of(2026, 11, 10)))
+        // 지난 달은 기간 전체 평균
+        assertEquals(15_000L, kr.co.chagok.ui.home.HighDays.threshold(300_000, 0, s, en, LocalDate.of(2026, 12, 4)))
+        assertEquals(0L, kr.co.chagok.ui.home.HighDays.threshold(0, 0, s, en, LocalDate.of(2026, 11, 10)))
+        val list = listOf(e("2026-11-02", 40_000), e("2026-11-02", 30_000), e("2026-11-03", 66_000), e("2026-11-04", 3_000_000, Kind.INCOME))
+        assertEquals(mapOf("2026-11-02" to 70_000L), kr.co.chagok.ui.home.HighDays.of(list, 66_666))
+        assertEquals(emptyMap<String, Long>(), kr.co.chagok.ui.home.HighDays.of(list, 0))
+    }
+
     @Test fun photoRefs() {
         val a = "receipt:0f8fad5b-d9cb-469f-a165-70867728950e.jpg"
         val legacy = "content://kr.co.pocketledger.receipts/abc.jpg"

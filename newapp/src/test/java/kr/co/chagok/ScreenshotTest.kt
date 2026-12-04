@@ -458,7 +458,6 @@ class ScreenshotTest {
                 ex("2026-11-10", 4_500, "커피", "식비 › 간식,음료"), ex("2026-11-11", 6_200, "편의점", "식비 › 간식,음료"),
                 ex("2026-11-12", 38_000, "저녁 모임", "식비"), ex("2026-11-13", 60_000, "주유", "교통/차량"),
                 ex("2026-11-05", 72_000, "마트", "생활비 › 식료품"), ex("2026-11-06", 28_000, "영화", "문화/여가")))
-            app.settings.calendarView = "week"
         }
         rule.activityRule.scenario.recreate()
         rule.waitForIdle()
@@ -468,6 +467,9 @@ class ScreenshotTest {
         shot("$prefix-list-dense")
         rule.runOnIdle { vm.setTab(1); vm.select(java.time.LocalDate.of(2026, 11, 8)) }
         settle()
+        rule.onNodeWithContentDescription("주간 보기", substring = true).performClick() // 달력 → 주간
+        settle()
+        org.junit.Assert.assertEquals("week", vm.settings.calendarView)
         shot("$prefix-week")
         rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = bottom * 0.35f) }
         settle()
@@ -531,6 +533,37 @@ class ScreenshotTest {
     }
 
     @Test fun editInstallment() = editInstallmentFlow("light")
+
+    /** 달력 탭 (시안 ② + 많이 쓴 날 표시 C): 펼침 · 접힘 · 많이 쓴 날만 */
+    private fun calendarFlow(prefix: String) {
+        seed()
+        val app = RuntimeEnvironment.getApplication() as ChagokApp
+        runBlocking {
+            fun ex(d: String, amt: Long, note: String, cat: String) = kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = amt, category = cat, note = note, date = d, account = "현금")
+            app.db.dao().insertEntries(listOf(ex("2026-11-09", 8_000, "점심", "식비 › 점심식대"), ex("2026-11-12", 38_000, "저녁 모임", "식비"),
+                ex("2026-11-13", 60_000, "주유", "교통/차량"), ex("2026-11-18", 129_000, "전기포트 · 청소기", "생활비"), ex("2026-11-21", 85_000, "회식", "식비"),
+                ex("2026-11-21", 12_000, "택시", "교통/차량"), ex("2026-11-11", 6_200, "편의점", "식비 › 간식,음료")))
+        }
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
+        rule.runOnIdle { vm.setTab(1); vm.select(java.time.LocalDate.of(2026, 11, 12)) }
+        settle()
+        rule.onNodeWithContentDescription("달력 보기", substring = true).performClick()
+        settle()
+        shot("$prefix-cal")
+        rule.onNodeWithContentDescription("달력 접기").performClick()
+        settle()
+        shot("$prefix-cal-folded")
+        rule.onNodeWithContentDescription("달력 펴기").performClick()
+        settle()
+        rule.onNodeWithContentDescription("일만 보기", substring = true).performClick()
+        settle()
+        shot("$prefix-cal-high")
+    }
+
+    @Test fun calendar() = calendarFlow("light")
+    @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun calendarDark() = calendarFlow("dark")
 
     @Test fun extras() = extrasFlow("light")
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun extrasDark() = extrasFlow("dark")

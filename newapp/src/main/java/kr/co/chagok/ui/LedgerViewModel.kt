@@ -180,6 +180,15 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         done(if (entry.id != 0L) entry.id else id)
     }
 
+    /** 새 내역 처음 날짜 (EntryDate 참고) */
+    fun newEntryDate(calendarDay: LocalDate?, today: LocalDate = LocalDate.now()): LocalDate =
+        kr.co.chagok.data.EntryDate.default(today, calendarDay, settings.lastEntryDate, settings.lastEntrySavedOn)
+
+    /** 새로 입력한 내역의 날짜를 기억 (다음 입력의 처음 날짜) */
+    fun rememberEntryDate(date: String, today: LocalDate = LocalDate.now()) {
+        settings.lastEntryDate = date; settings.lastEntrySavedOn = today.toString()
+    }
+
     fun delete(entry: EntryEntity) = viewModelScope.launch { dao.deleteEntry(entry) }
 
     // ---------- 정기 · 할부 · 즐겨찾기 ----------

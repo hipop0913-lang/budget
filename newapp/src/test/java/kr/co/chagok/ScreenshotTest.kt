@@ -225,6 +225,13 @@ class ScreenshotTest {
         settle()
         shotOverlay("$prefix-assetpicker")
         rule.onNodeWithContentDescription("체크카드", substring = true).performClick()
+        // 날짜: 아래에서 올라오는 달력, 한 번 누르면 정해짐
+        rule.onNodeWithContentDescription("일시").performClick()
+        settle()
+        shotOverlay("$prefix-datepicker")
+        rule.onNodeWithContentDescription(", 오늘", substring = true).performClick()
+        settle()
+        assert(rule.onAllNodesWithText("날짜를 누르면 바로 정해져요").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithContentDescription("입력 닫기").performClick()
         settle()
         // 분류 관리

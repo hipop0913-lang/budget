@@ -219,7 +219,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     if (settingsOpen) { kr.co.chagok.ui.more.SettingsScreen(vm, onThemeChange, onAssetView = { assetView = it }, onLock = { lockOpen = true }, onRemind = { remindOpen = true }) { settingsOpen = false }; return }
     if (searchOpen && !creating && editing == null) { kr.co.chagok.ui.search.SearchScreen(vm, onBack = { searchOpen = false }) { editing = it }; return }
     if (creating || editing != null) {
-        EntryEditor(vm, editing, if (view.tab == 1) view.selected else java.time.LocalDate.now()) { creating = false; editing = null }
+        EntryEditor(vm, editing, remember(creating, editing) { vm.newEntryDate(if (view.tab == 1) view.selected else null) }) { creating = false; editing = null }
         return
     }
     // 좌우로 끌면 다른 탭으로 (가계부 ↔ 통계 ↔ 자산 ↔ 더보기)

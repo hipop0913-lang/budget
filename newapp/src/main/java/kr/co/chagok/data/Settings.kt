@@ -28,6 +28,14 @@ class Settings(context: Context) {
         get() = prefs.getString("asset_view", "list") ?: "list"
         set(v) = prefs.edit().putString("asset_view", v).apply()
 
+    /** 마지막으로 새로 입력한 내역의 날짜와, 그걸 입력한 날 (yyyy-MM-dd) */
+    var lastEntryDate: String
+        get() = prefs.getString("last_entry_date", "") ?: ""
+        set(v) = prefs.edit().putString("last_entry_date", v).apply()
+    var lastEntrySavedOn: String
+        get() = prefs.getString("last_entry_saved_on", "") ?: ""
+        set(v) = prefs.edit().putString("last_entry_saved_on", v).apply()
+
     /** 기존 앱 반복 · 정기지출 · 할부 · 즐겨찾기를 옮겼는지 */
     var recurAdopted: Boolean
         get() = prefs.getBoolean("recur_adopted", false)
@@ -129,4 +137,17 @@ data class Periods(val monthStart: Int = 1, val weekStart: Int = 0) {
     }
     fun weekStartOf(date: LocalDate): LocalDate =
         date.minusDays((((date.dayOfWeek.value % 7) - weekStart + 7) % 7).toLong())
+}
+
+/**
+ * 새 내역의 처음 날짜.
+ * 달력에서 오늘이 아닌 날을 골라 둔 채 추가하면 그날, 아니면 오늘 마지막으로 입력한 내역의 날짜,
+ * 그것도 없으면(오늘 아직 입력 안 함) 오늘. 어제 입력한 날짜가 다음 날까지 남아 잘못 들어가지 않게 그날만 이어감.
+ */
+object EntryDate {
+    fun default(today: LocalDate, calendarDay: LocalDate?, lastDate: String, savedOn: String): LocalDate {
+        if (calendarDay != null && calendarDay != today) return calendarDay
+        if (savedOn == today.toString()) runCatching { return LocalDate.parse(lastDate) }
+        return today
+    }
 }

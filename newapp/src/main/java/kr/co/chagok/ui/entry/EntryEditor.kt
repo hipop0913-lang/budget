@@ -314,6 +314,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                     .clickable(role = Role.Button) {
                         build()?.let { e ->
                             if (split > 1) vm.createInstallment(e, split, replace = original) { id -> if (id > 0) onSaved(id) } else vm.save(e) { id -> onSaved(id) }
+                            if (original == null && draft == null) vm.rememberEntryDate(e.date)
                             onClose()
                         }
                     }, contentAlignment = Alignment.Center) {
@@ -324,6 +325,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                         .clickable(role = Role.Button) {
                             build()?.let { e ->
                                 if (split > 1) vm.createInstallment(e, split) else vm.save(e)
+                                vm.rememberEntryDate(e.date)
                                 amount = ""; fee = ""; note = ""; party = ""; memo = ""; photos = ""; error = ""; months = 1; active = Field.AMOUNT
                             }
                         }.semantics { contentDescription = "저장하고 이어서 입력" }, contentAlignment = Alignment.Center) {

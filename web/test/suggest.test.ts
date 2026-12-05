@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import { Asset, Category, Entry, blankEntry } from '../src/model'
+import { parse } from '../src/parser'
+import { assetByLast4, duplicate, suggest } from '../src/suggest'
+
+const at = Date.UTC(2026, 11, 3, 3, 45)
+const cat = (name: string, income = false): Category => ({ id: name, income, name, icon: '', archived: false, position: 0 })
+const asset = (name: string, last4 = ''): Asset => ({ id: name, name, groupName: '', kind: '', bankName: '', last4, hidden: false, archived: false, position: 0 })
+const cats = [cat('간식,음료'), cat('급여', true)]
+const assets = [asset('체크카드'), asset('월급통장'), asset('미지정'), asset('생활 신용카드', '1234')]
+const past: Entry[] = [{ ...blankEntry('2026-11-20'), id: 'p1', amount: 5000, category: '간식,음료', account: '체크카드', counterparty: '스타벅스 강남점' }]
+
+describe('추천 (안드로이드 Suggest 와 같은 규칙)', () => {
+  it('지난번 같은 거래처 → 같은 분류 · 자산', () => {
+    const body = '[KB] 12,800원 승인\n스타벅스 강남점'
+    const s = suggest(parse('KB', body, at)!, body, past, cats, assets)
+    expect(s.quick).toBe(true)
+    expect([s.entry.category, s.entry.account, s.entry.amount]).toEqual(['간식,음료', '체크카드', 12800])
+  })
+  it('급여 입금은 말로 짐작', () => {
+    const body = '입금 3,200,000원\n입금자 (주)회사급여'
+    expect(suggest(parse('NH농협', body, at)!, body, past, cats, assets).entry.category).toBe('급여')
+  })
+  it('취소는 바로 저장하지 않음', () => {
+    const body = '54,320원 승인취소 이마트'
+    expect(suggest(parse('현대카드', body, at)!, body, past, cats, assets).quick).toBe(false)
+  })
+  it('카드 끝 4자리 → 그 카드', () => {
+    const body = '신한카드(1234)승인 김*수 9,500원(일시불)12/03 12:10 김밥천국'
+    expect(assetByLast4(body, assets)?.name).toBe('생활 신용카드')
+    expect(assetByLast4('국민카드(5678) 승인', assets)).toBeUndefined()
+    expect(assetByLast4('잔액 12345원', assets)).toBeUndefined()
+  })
+  it('같은 날짜(±1일)·금액은 중복 의심', () => {
+    const body = '[KB] 12,800원 승인\n스타벅스 강남점'
+    const s = suggest(parse('KB', body, at)!, body, past, cats, assets)
+    const dupe = { ...past[0], amount: 12800, date: '2026-12-02' }
+    expect(duplicate(s.entry, [dupe])).toBe(dupe)
+    expect(duplicate(s.entry, [{ ...dupe, date: '2026-11-30' }])).toBeUndefined()
+  })
+})

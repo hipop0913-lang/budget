@@ -1,0 +1,147 @@
+package kr.co.chagok.ui.recur
+
+import kr.co.chagok.data.InstallmentEntity
+import kr.co.chagok.data.Kind
+import kr.co.chagok.data.Recur
+import kr.co.chagok.data.ScheduleEntity
+import kr.co.chagok.data.ScheduleMode
+import kr.co.chagok.ui.RecurData
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+/** 이번 기간 일정 한 줄 */
+data class PlanItem(
+    val date: LocalDate,
+    val title: String,
+    val sub: String,
+    val amount: Long,
+    val kind: Int,
+    /** 금액이 바뀌는 요금 (확인하고 입력) */
+    val approx: Boolean,
+    val status: PlanStatus,
+    val daysLeft: Long = 0,
+    val schedule: ScheduleEntity? = null,
+    val installment: InstallmentEntity? = null,
+    val part: Int = 0,
+)
+
+enum class PlanStatus { AUTO_DONE, DONE, CONFIRM, SKIPPED, TODAY, SOON, LATER }
+
+/** 통계의 정기지출 한 줄. 완료면 실제 입력된 금액 */
+data class FixedItem(val date: LocalDate, val name: String, val category: String, val amount: Long, val approx: Boolean, val state: FixedState, val schedule: ScheduleEntity)
+
+/** 완료 · 확인 필요(날은 지났는데 아직 입력 안 함) · 예정 */
+enum class FixedState { DONE, CONFIRM, PLANNED }
+
+data class Fixed(val items: List<FixedItem>) {
+    val total: Long get() = items.sumOf { it.amount }
+    val done: Long get() = items.filter { it.state == FixedState.DONE }.sumOf { it.amount }
+    val planned: Long get() = total - done
+}
+
+data class Plan(val items: List<PlanItem>, val total: Long, val paid: Long, val installmentLeft: Long) {
+    val remaining: Long get() = total - paid
+}
+
+object PlanCalc {
+    /** [from, to] 기간의 일정 · 할부 회차. 수입은 합계에서 뺌 */
+    fun plan(r: RecurData, from: LocalDate, to: LocalDate, today: LocalDate = LocalDate.now()): Plan {
+        val runs = r.runs.associateBy { it.scheduleId to it.date }
+        val parts = r.parts.associateBy { it.installmentId to it.number }
+        val items = ArrayList<PlanItem>()
+        fun future(d: LocalDate): Pair<PlanStatus, Long> {
+            val left = ChronoUnit.DAYS.between(today, d)
+            return when { left == 0L -> PlanStatus.TODAY to 0; left in 1..7 -> PlanStatus.SOON to left; else -> PlanStatus.LATER to left }
+        }
+        for (s in r.schedules.filter { it.enabled }) {
+            for (d in Recur.between(java.time.LocalDate.parse(s.startDate), s.freq, s.anchor, from, to)) {
+                val run = runs[s.id to d.toString()]
+                val (st, left) = when {
+                    run == null -> if (d.isAfter(today)) future(d) else (if (s.mode == ScheduleMode.CONFIRM) PlanStatus.CONFIRM else PlanStatus.TODAY) to 0L
+                    run.entryId > 0 -> (if (s.mode == ScheduleMode.AUTO) PlanStatus.AUTO_DONE else PlanStatus.DONE) to 0L
+                    run.entryId < 0 -> PlanStatus.SKIPPED to 0L
+                    else -> PlanStatus.CONFIRM to 0L
+                }
+                val sub = Recur.label(s.freq, s.anchor) + " · " + if (s.mode == ScheduleMode.CONFIRM) "확인하고 입력" else when (s.kind) { Kind.TRANSFER -> "${s.account} → ${s.toAccount}"; else -> "자동 입력" }
+                items += PlanItem(d, s.name, sub, s.amount, s.kind, s.mode == ScheduleMode.CONFIRM, st, left, schedule = s)
+            }
+        }
+        for (i in r.installments) {
+            val start = LocalDate.parse(i.startDate)
+            for (n in 1..i.months) {
+                val d = Recur.partDate(start, n)
+                if (d.isBefore(from)) continue
+                if (d.isAfter(to)) break
+                val made = parts[i.id to n]
+                if (i.closed && made == null) continue
+                val (st, left) = if (made != null) PlanStatus.AUTO_DONE to 0L else future(d)
+                items += PlanItem(d, i.name + " 할부", "${i.months}개월 중 ${n}회차", Recur.partAmount(i.total, i.months, n), Kind.EXPENSE, false, st, left, installment = i, part = n)
+            }
+        }
+        items.sortWith(compareBy<PlanItem> { it.date }.thenBy { it.title })
+        val counted = items.filter { it.kind != Kind.INCOME && it.status != PlanStatus.SKIPPED }
+        // 지난달 이전에 확인하지 않은 일정은 맨 위에 (이번 달 합계에는 안 넣음)
+        val byId = r.schedules.associateBy { it.id }
+        val overdue = r.runs.filter { it.entryId == 0L && it.date < from.toString() }.mapNotNull { run ->
+            val s = byId[run.scheduleId] ?: return@mapNotNull null
+            PlanItem(LocalDate.parse(run.date), s.name, "${LocalDate.parse(run.date).monthValue}월 ${LocalDate.parse(run.date).dayOfMonth}일 · 아직 확인 안 함", s.amount, s.kind, s.mode == ScheduleMode.CONFIRM, PlanStatus.CONFIRM, schedule = s)
+        }.sortedBy { it.date }
+        items.addAll(0, overdue)
+        val total = counted.sumOf { it.amount }
+        val paid = counted.filter { it.status == PlanStatus.AUTO_DONE || it.status == PlanStatus.DONE }.sumOf { it.amount }
+        val left = r.installments.filter { !it.closed }.sumOf { i -> remaining(i, r) }
+        return Plan(items, total, paid, left)
+    }
+
+    /**
+     * 정기지출: 정기 일정에 등록한 "지출"만 (할부 · 이체 · 수입 · 건너뛴 날은 뺌).
+     * 완료는 실제 입력된 내역 금액, 아직이면 일정 금액. 멈춘 일정도 이미 입력된 날은 셈.
+     */
+    fun fixed(r: RecurData, entries: List<kr.co.chagok.data.EntryEntity>, from: LocalDate, to: LocalDate, today: LocalDate = LocalDate.now()): Fixed {
+        val runs = r.runs.associateBy { it.scheduleId to it.date }
+        val amountOf = entries.associate { it.id to it.expenseAmount }
+        val items = ArrayList<FixedItem>()
+        for (s in r.schedules.filter { it.kind == Kind.EXPENSE }) {
+            for (d in Recur.between(LocalDate.parse(s.startDate), s.freq, s.anchor, from, to)) {
+                val run = runs[s.id to d.toString()]
+                val item = when {
+                    run != null && run.entryId > 0 -> FixedItem(d, s.name, s.category, amountOf[run.entryId] ?: s.amount, false, FixedState.DONE, s)
+                    run != null && run.entryId < 0 -> null
+                    !s.enabled -> null
+                    else -> FixedItem(d, s.name, s.category, s.amount, s.mode == ScheduleMode.CONFIRM,
+                        if (run != null || d.isBefore(today)) FixedState.CONFIRM else FixedState.PLANNED, s)
+                }
+                if (item != null) items += item
+            }
+        }
+        items.sortWith(compareBy<FixedItem> { it.date }.thenBy { it.name })
+        return Fixed(items)
+    }
+
+    /** 할부 남은 금액 (아직 입력 안 된 회차) */
+    fun remaining(i: InstallmentEntity, r: RecurData): Long {
+        if (i.closed) return 0
+        val made = r.parts.filter { it.installmentId == i.id }.map { it.number }.toSet()
+        return (1..i.months).filter { it !in made }.sumOf { Recur.partAmount(i.total, i.months, it) }
+    }
+
+    fun doneCount(i: InstallmentEntity, r: RecurData): Int = r.parts.count { it.installmentId == i.id }
+
+    /** 끝난 할부: 멈췄거나 모든 회차가 들어감 */
+    fun finished(i: InstallmentEntity, r: RecurData): Boolean = i.closed || doneCount(i, r) >= i.months
+
+    /** 마지막 회차 날짜 */
+    fun lastDate(i: InstallmentEntity): LocalDate = Recur.partDate(LocalDate.parse(i.startDate), i.months)
+
+    /** 아직 안 들어간 다음 회차 (없으면 null) */
+    fun nextPart(i: InstallmentEntity, r: RecurData): Int? {
+        val made = r.parts.filter { it.installmentId == i.id }.map { it.number }.toSet()
+        return (1..i.months).firstOrNull { it !in made }
+    }
+
+    /** 정기 · 할부 탭의 합계 (수입 · 건너뜀은 뺌. 지난달 미확인 줄은 호출 쪽에서 뺌) */
+    fun sum(items: List<PlanItem>): Pair<Long, Long> {
+        val counted = items.filter { it.kind != Kind.INCOME && it.status != PlanStatus.SKIPPED }
+        return counted.sumOf { it.amount } to counted.filter { it.status == PlanStatus.AUTO_DONE || it.status == PlanStatus.DONE }.sumOf { it.amount }
+    }
+}

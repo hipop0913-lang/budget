@@ -1,0 +1,487 @@
+package kr.co.chagok.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kr.co.chagok.ChagokApp
+import kr.co.chagok.data.AssetEntity
+import kr.co.chagok.data.FavoriteEntity
+import kr.co.chagok.data.InstallmentEntity
+import kr.co.chagok.data.InstallmentPartEntity
+import kr.co.chagok.data.Recur
+import kr.co.chagok.data.RecurRunner
+import kr.co.chagok.data.ScheduleEntity
+import kr.co.chagok.data.ScheduleRunEntity
+import kr.co.chagok.data.InboxEntity
+import kr.co.chagok.data.InboxStatus
+import kr.co.chagok.collect.Collector
+import kr.co.chagok.collect.Suggest
+import kr.co.chagok.collect.Suggestion
+import kr.co.chagok.data.AssetGroupEntity
+import kr.co.chagok.data.AssetKind
+import kr.co.chagok.data.CardVault
+import kr.co.chagok.data.BudgetEntity
+import kr.co.chagok.data.CategoryEntity
+import kr.co.chagok.data.Defaults
+import kr.co.chagok.data.EntryEntity
+import kr.co.chagok.data.ImportResult
+import kr.co.chagok.data.Kind
+import kr.co.chagok.data.Periods
+import java.time.LocalDate
+import java.time.YearMonth
+
+data class Summary(val expense: Long = 0, val income: Long = 0) {
+    val balance: Long get() = income - expense
+}
+
+data class DayGroup(val date: LocalDate, val entries: List<EntryEntity>) {
+    val income: Long get() = entries.sumOf { it.incomeAmount }
+    val expense: Long get() = entries.sumOf { it.expenseAmount }
+}
+
+data class AssetBalance(val asset: AssetEntity, val balance: Long)
+
+data class LedgerData(
+    val loaded: Boolean = false,
+    val entries: List<EntryEntity> = emptyList(),
+    val categories: List<CategoryEntity> = emptyList(),
+    val assets: List<AssetEntity> = emptyList(),
+    val groups: List<AssetGroupEntity> = emptyList(),
+    val budgets: List<BudgetEntity> = emptyList(),
+)
+
+data class RecurData(
+    val schedules: List<ScheduleEntity> = emptyList(),
+    val runs: List<ScheduleRunEntity> = emptyList(),
+    val installments: List<InstallmentEntity> = emptyList(),
+    val parts: List<InstallmentPartEntity> = emptyList(),
+    val favorites: List<FavoriteEntity> = emptyList(),
+)
+
+data class ViewState(
+    val month: YearMonth,
+    val tab: Int = 0,
+    val selected: LocalDate,
+)
+
+class LedgerViewModel(app: Application) : AndroidViewModel(app) {
+    private val chagok = app as ChagokApp
+    private val dao = chagok.db.dao()
+    val settings = chagok.settings
+    var periods: Periods = settings.periods()
+        private set
+
+    val data: StateFlow<LedgerData> = combine(
+        dao.entries(), dao.categories(), dao.assets(), dao.assetGroups(), dao.budgets(),
+    ) { e, c, a, g, b -> LedgerData(true, e, c, a, g, b) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LedgerData())
+
+    private val today = LocalDate.now()
+
+    /** 검색 조건 (내역 고치고 돌아와도 남게) */
+    val search = MutableStateFlow(kr.co.chagok.ui.search.SearchQuery())
+
+    /** 위젯 · 알림에서 "바로 입력"으로 열었을 때 */
+    val requestNew = MutableStateFlow(false)
+
+    // ---------- 월 메모 ----------
+    val notes: StateFlow<List<kr.co.chagok.data.NoteEntity>> = dao.notes().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun saveNote(month: YearMonth, id: Long, body: String) = viewModelScope.launch {
+        val b = body.trim()
+        if (b.isEmpty()) { if (id != 0L) dao.deleteNote(kr.co.chagok.data.NoteEntity(id, month.toString(), "")); return@launch }
+        dao.saveNote(kr.co.chagok.data.NoteEntity(id, month.toString(), b))
+    }
+
+    fun deleteNote(n: kr.co.chagok.data.NoteEntity) = viewModelScope.launch { dao.deleteNote(n) }
+
+    /** 앱 잠금 중인지. 앱을 처음 켤 때 잠금이 켜져 있으면 잠긴 채로 시작 */
+    val locked = MutableStateFlow(settings.lockOn && kr.co.chagok.ui.lock.AppLock.deviceSecure(app))
+    val view = MutableStateFlow(ViewState(month = periods.period(today), selected = today))
+
+    fun refreshPeriods() {
+        periods = settings.periods()
+        view.value = view.value.copy(month = periods.period(view.value.selected))
+    }
+
+    fun moveMonth(delta: Long) {
+        val v = view.value
+        val m = v.month.plusMonths(delta)
+        val start = periods.start(m)
+        val sel = if (m == periods.period(today)) today else start
+        view.value = v.copy(month = m, selected = sel)
+    }
+
+    /** 통계에서 막대를 눌러 그 달 보기 (가계부 탭 종류는 그대로) */
+    fun showMonth(m: YearMonth) {
+        val sel = if (m == periods.period(today)) today else periods.start(m)
+        view.value = view.value.copy(month = m, selected = sel)
+    }
+
+    fun moveYear(delta: Long) = moveMonth(12 * delta)
+    fun goToday() { view.value = view.value.copy(month = periods.period(today), selected = today) }
+    fun setTab(t: Int) { view.value = view.value.copy(tab = t) }
+    fun select(d: LocalDate) { view.value = view.value.copy(selected = d, month = periods.period(d)) }
+    fun openMonth(m: YearMonth) { view.value = view.value.copy(month = m, tab = 0, selected = periods.start(m)) }
+
+    // ---------- 계산 ----------
+    fun inPeriod(entries: List<EntryEntity>, month: YearMonth): List<EntryEntity> {
+        val s = periods.start(month).toString(); val e = periods.end(month).toString()
+        return entries.filter { it.date >= s && it.date <= e }
+    }
+
+    fun summary(list: List<EntryEntity>) = Summary(list.sumOf { it.expenseAmount }, list.sumOf { it.incomeAmount })
+
+    fun groups(list: List<EntryEntity>): List<DayGroup> =
+        list.groupBy { LocalDate.parse(it.date) }.toSortedMap(compareByDescending { it }).map { (d, l) -> DayGroup(d, l) }
+
+    fun wholeBudget(budgets: List<BudgetEntity>, month: YearMonth): Long =
+        budgets.firstOrNull { it.month == month.toString() && it.category.isEmpty() }?.amount ?: 0
+
+    // ---------- 예산 ----------
+    fun saveBudget(month: YearMonth, category: String, amount: Long) = viewModelScope.launch {
+        if (amount > 0) dao.saveBudgets(listOf(BudgetEntity(month.toString(), category, amount))) else dao.deleteBudget(month.toString(), category)
+    }
+
+    fun deleteBudget(month: YearMonth, category: String) = viewModelScope.launch { dao.deleteBudget(month.toString(), category) }
+
+    /** 지난달 예산을 이 달로 (이 달 예산은 지난달 것으로 바뀜) */
+    fun copyBudgets(from: YearMonth, to: YearMonth) = viewModelScope.launch {
+        val src = dao.allBudgets().filter { it.month == from.toString() }
+        if (src.isEmpty()) return@launch
+        dao.deleteBudgetsOfMonth(to.toString())
+        dao.saveBudgets(src.map { it.copy(month = to.toString()) })
+    }
+
+    fun balances(d: LedgerData): List<AssetBalance> {
+        val map = HashMap<String, Long>()
+        for (e in d.entries) {
+            when (e.kind) {
+                Kind.INCOME -> map[e.account] = (map[e.account] ?: 0) + e.amount
+                Kind.EXPENSE -> map[e.account] = (map[e.account] ?: 0) - e.amount
+                Kind.TRANSFER -> {
+                    map[e.account] = (map[e.account] ?: 0) - e.amount - e.fee
+                    map[e.toAccount] = (map[e.toAccount] ?: 0) + e.amount
+                }
+            }
+        }
+        return d.assets.filter { !it.archived }.map { AssetBalance(it, it.openingBalance + (map[it.name] ?: 0)) }
+    }
+
+    // ---------- 저장 ----------
+    fun save(entry: EntryEntity, done: (Long) -> Unit = {}) = viewModelScope.launch {
+        val id = dao.saveEntry(entry)
+        done(if (entry.id != 0L) entry.id else id)
+    }
+
+    /** 새 내역 처음 날짜 (EntryDate 참고) */
+    fun newEntryDate(calendarDay: LocalDate?, today: LocalDate = LocalDate.now()): LocalDate =
+        kr.co.chagok.data.EntryDate.default(today, calendarDay, settings.lastEntryDate, settings.lastEntrySavedOn)
+
+    /** 새로 입력한 내역의 날짜를 기억 (다음 입력의 처음 날짜) */
+    fun rememberEntryDate(date: String, today: LocalDate = LocalDate.now()) {
+        settings.lastEntryDate = date; settings.lastEntrySavedOn = today.toString()
+    }
+
+    fun delete(entry: EntryEntity) = viewModelScope.launch { dao.deleteEntry(entry) }
+
+    // ---------- 정기 · 할부 · 즐겨찾기 ----------
+    val recur: StateFlow<RecurData> = combine(
+        dao.schedules(), dao.scheduleRuns(), dao.installments(), dao.installmentParts(), dao.favorites(),
+    ) { s, r, i, p, f -> RecurData(s, r, i, p, f) }.stateIn(viewModelScope, SharingStarted.Eagerly, RecurData())
+
+    /** 그날이 온 일정 · 할부 회차 입력 (앱을 열 때마다). 기존 앱 자료는 처음 한 번 옮김 */
+    fun processDue(afterImport: Boolean = false) = viewModelScope.launch {
+        if (!settings.started) return@launch
+        runCatching { chagok.backup.adoptLegacyRecurOnce(settings) }
+        splitCategories(force = afterImport)
+        RecurRunner(dao).run()
+    }
+
+    /** 고정지출 분류 정리 (이 폰에서 처음 한 번 · 백업을 불러온 뒤). 바뀌었으면 가족에게도 */
+    private suspend fun splitCategories(force: Boolean) {
+        if (!force && settings.categorySplitDone) return
+        val r = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { kr.co.chagok.data.CategorySplit.run(chagok.db) } }
+        if (r.isSuccess) {
+            settings.categorySplitDone = true
+            if (r.getOrDefault(false)) chagok.family.syncSoon()
+        }
+    }
+
+    fun saveSchedule(s: ScheduleEntity, done: () -> Unit = {}) = viewModelScope.launch {
+        val start = LocalDate.parse(s.startDate)
+        // 시작일 · 반복을 바꾸면 다음 날짜를 다시 계산 (오늘 이전이면 오늘부터)
+        val next = Recur.firstOnOrAfter(maxOf(start, if (s.id == 0L) start else LocalDate.now()), s.freq, s.anchor)
+        dao.saveSchedule(s.copy(nextDate = next.toString(), position = if (s.id == 0L) (recur.value.schedules.maxOfOrNull { it.position } ?: 0) + 1 else s.position))
+        RecurRunner(dao).run()
+        done()
+    }
+
+    fun deleteSchedule(s: ScheduleEntity) = viewModelScope.launch { dao.deleteRunsOf(s.id); dao.deleteSchedule(s) }
+
+    /** 확인하고 입력: 저장한 내역 번호를 그날 기록에 */
+    fun markRun(scheduleId: Long, date: String, entryId: Long) = viewModelScope.launch { dao.saveRun(ScheduleRunEntity(scheduleId, date, entryId)) }
+
+    /** 할부 등록: 첫 회 = 고른 날짜, 지난 회차는 바로 입력 */
+    /**
+     * 할부 만들기. replace 가 있으면 그 내역(일시불로 저장했던 것)을 지우고 할부로 바꿈.
+     * 메모 · 사진 · 시각은 1회차 내역에 붙임. done 에 1회차 내역 번호 (아직 날이 안 왔으면 0)
+     */
+    fun createInstallment(entry: EntryEntity, months: Int, replace: EntryEntity? = null, done: (Long) -> Unit = {}) = viewModelScope.launch {
+        if (replace != null && replace.id > 0) dao.deleteEntry(replace)
+        val id = dao.saveInstallment(InstallmentEntity(
+            name = entry.note.ifBlank { entry.counterparty.ifBlank { entry.subCategory.ifBlank { entry.rootCategory.ifBlank { "할부" } } } },
+            total = entry.amount, months = months, startDate = entry.date, category = entry.category, account = entry.account,
+            note = entry.note.ifBlank { entry.counterparty }, counterparty = entry.counterparty,
+        ))
+        RecurRunner(dao).run()
+        val first = dao.allInstallmentParts().firstOrNull { it.installmentId == id && it.number == 1 }?.entryId ?: 0
+        if (first > 0 && (entry.memo.isNotBlank() || entry.photoUri.isNotBlank() || entry.time.isNotBlank())) {
+            dao.allEntries().firstOrNull { it.id == first }?.let { dao.saveEntry(it.copy(memo = entry.memo, photoUri = entry.photoUri, time = entry.time)) }
+        }
+        done(first)
+    }
+
+    /** 남은 금액 한 번에 정리 */
+    fun payOffInstallment(i: InstallmentEntity, remaining: Long) = viewModelScope.launch {
+        if (remaining > 0) dao.saveEntry(EntryEntity(kind = Kind.EXPENSE, amount = remaining, category = i.category, note = "${i.note.ifBlank { i.name }} (남은 금액)",
+            date = LocalDate.now().toString(), account = i.account, counterparty = i.counterparty, createdAt = System.currentTimeMillis()))
+        dao.saveInstallment(i.copy(closed = true))
+    }
+
+    /** 앞으로 회차 멈춤 (입력된 내역은 그대로) */
+    fun stopInstallment(i: InstallmentEntity) = viewModelScope.launch { dao.saveInstallment(i.copy(closed = true)) }
+
+    /** 할부와 입력된 회차 내역까지 삭제 */
+    fun deleteInstallment(i: InstallmentEntity, withEntries: Boolean) = viewModelScope.launch {
+        if (withEntries) dao.deleteEntriesById(recur.value.parts.filter { it.installmentId == i.id && it.entryId > 0 }.map { it.entryId })
+        dao.deletePartsOf(i.id); dao.deleteInstallment(i)
+    }
+
+    fun saveFavorite(f: FavoriteEntity, done: (Boolean) -> Unit = {}) = viewModelScope.launch {
+        val same = recur.value.favorites.any { it.id != f.id && it.kind == f.kind && it.amount == f.amount && it.category == f.category && it.note == f.note && it.counterparty == f.counterparty && it.account == f.account }
+        if (same) { done(false); return@launch }
+        dao.saveFavorite(if (f.id == 0L) f.copy(position = (recur.value.favorites.maxOfOrNull { it.position } ?: 0) + 1) else f)
+        done(true)
+    }
+
+    fun deleteFavorite(f: FavoriteEntity) = viewModelScope.launch { dao.deleteFavorite(f) }
+
+    // ---------- 은행·카드 알림 보관함 ----------
+    val pendingInbox: StateFlow<List<InboxEntity>> = dao.pendingInbox().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val handledInbox: StateFlow<List<InboxEntity>> = dao.handledInbox().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    fun suggest(item: InboxEntity, d: LedgerData = data.value): Suggestion =
+        Suggest.of(item, d.entries, d.categories, d.assets, Collector.assetFor(getApplication(), item.pkg))
+
+    fun duplicateOf(entry: EntryEntity): EntryEntity? = Suggest.duplicate(entry, data.value.entries)
+
+    /** 알림을 내역으로 저장 */
+    fun saveInbox(item: InboxEntity, entry: EntryEntity, done: () -> Unit = {}) = viewModelScope.launch {
+        val id = dao.saveEntry(entry.copy(id = 0, createdAt = System.currentTimeMillis()))
+        dao.markInbox(item.id, InboxStatus.SAVED, id, System.currentTimeMillis())
+        done()
+    }
+
+    /** 이미 다른 화면(입력 화면)에서 저장한 경우 표시만 */
+    fun markInboxSaved(item: InboxEntity, entryId: Long) = viewModelScope.launch { dao.markInbox(item.id, InboxStatus.SAVED, entryId, System.currentTimeMillis()) }
+    fun ignoreInbox(item: InboxEntity) = viewModelScope.launch { dao.markInbox(item.id, InboxStatus.IGNORED, 0, System.currentTimeMillis()) }
+    fun restoreInbox(item: InboxEntity) = viewModelScope.launch { dao.markInbox(item.id, InboxStatus.PENDING, 0, 0) }
+    fun clearInboxHistory() = viewModelScope.launch { dao.clearHandledInbox() }
+
+    /** 추천대로 모두 저장 (확실한 것만, 중복 의심은 남김). 결과: 저장 수 to 남긴 수 */
+    fun saveAllSuggested(done: (Int, Int) -> Unit) = viewModelScope.launch {
+        val d = data.value
+        var saved = 0; var left = 0
+        val added = ArrayList<EntryEntity>()
+        for (item in pendingInbox.value) {
+            val sg = suggest(item, d)
+            if (!sg.quick) { left++; continue }
+            if (Suggest.duplicate(sg.entry, d.entries + added) != null) { left++; continue }
+            val id = dao.saveEntry(sg.entry.copy(createdAt = System.currentTimeMillis()))
+            dao.markInbox(item.id, InboxStatus.SAVED, id, System.currentTimeMillis())
+            added += sg.entry
+            saved++
+        }
+        done(saved, left)
+    }
+
+    fun pasteToInbox(text: String, done: (String?) -> Unit) = viewModelScope.launch { done(Collector.paste(dao, text)) }
+
+    // ---------- 여러 건 선택 (D-2) ----------
+    val selection = MutableStateFlow<Set<Long>>(emptySet())
+    /** 방금 지운 내역 (되돌리기용) */
+    val lastDeleted = MutableStateFlow<List<EntryEntity>>(emptyList())
+
+    fun toggleSelect(id: Long) { selection.value = selection.value.let { if (id in it) it - id else it + id } }
+    /** 한 묶음(그날 전부 등): 모두 골라져 있으면 빼고, 아니면 모두 고르기 */
+    fun toggleGroup(ids: Collection<Long>) { selection.value = selection.value.let { if (it.containsAll(ids)) it - ids.toSet() else it + ids } }
+    fun selectAll(ids: Collection<Long>) { selection.value = ids.toSet() }
+    fun clearSelection() { selection.value = emptySet() }
+
+    fun deleteSelected() = viewModelScope.launch {
+        val ids = selection.value
+        val items = data.value.entries.filter { it.id in ids }
+        dao.deleteEntries(items)
+        lastDeleted.value = items
+        selection.value = emptySet()
+    }
+
+    fun undoDelete() = viewModelScope.launch {
+        val items = lastDeleted.value
+        if (items.isNotEmpty()) dao.restoreEntries(items)
+        lastDeleted.value = emptyList()
+    }
+
+    /** 고른 내역을 오늘 날짜로 다시 입력 */
+    fun copySelectedToToday(done: (Int) -> Unit) = viewModelScope.launch {
+        val ids = selection.value
+        val now = System.currentTimeMillis()
+        val items = data.value.entries.filter { it.id in ids }.map { it.copy(id = 0, date = LocalDate.now().toString(), createdAt = now, time = "") }
+        dao.insertEntries(items)
+        selection.value = emptySet()
+        done(items.size)
+    }
+
+    // ---------- 자산 관리 ----------
+    /** 저장. 이름이 바뀌면 그 이름을 쓰던 내역도 같이 바꾼다. 실패하면 이유를 돌려준다 */
+    fun saveAsset(old: AssetEntity?, edited: AssetEntity, done: (String?) -> Unit) = viewModelScope.launch {
+        val name = edited.name.trim()
+        if (name.isEmpty()) { done("이름을 입력해주세요"); return@launch }
+        val all = dao.allAssets()
+        if (all.any { it.name == name && it.id != edited.id }) { done("같은 이름의 자산이 이미 있어요"); return@launch }
+        val group = if (old != null && old.kind == edited.kind) old.groupName else groupFor(edited.kind)
+        val pos = if (old == null) (all.maxOfOrNull { it.position } ?: 0) + 1 else edited.position
+        dao.saveAsset(edited.copy(name = name, bankName = edited.bankName.trim(), groupName = group, position = pos))
+        if (old != null && old.name != name) {
+            dao.moveAccount(old.name, name); dao.moveToAccount(old.name, name); dao.movePayAccount(old.name, name)
+        }
+        done(null)
+    }
+
+    private suspend fun groupFor(kind: String): String {
+        val groups = dao.allAssetGroups().sortedBy { it.position }
+        val found = when (kind) {
+            AssetKind.CARD -> groups.firstOrNull { it.isCard }
+            AssetKind.CASH -> groups.firstOrNull { it.name == "현금" }
+            else -> groups.firstOrNull { it.name == "은행" } ?: groups.firstOrNull { !it.isCard && it.name != "현금" }
+        }
+        if (found != null) return found.name
+        val name = when (kind) { AssetKind.CARD -> "카드"; AssetKind.CASH -> "현금"; else -> "은행" }
+        dao.insertAssetGroups(listOf(AssetGroupEntity(name = name, isCard = kind == AssetKind.CARD, position = (groups.maxOfOrNull { it.position } ?: 0) + 1)))
+        return name
+    }
+
+    suspend fun assetUsage(name: String): Int = dao.entriesUsingAsset(name)
+
+    /** 삭제. moveTo 가 있으면 내역을 그 자산으로 옮긴 뒤 지운다 */
+    fun deleteAsset(asset: AssetEntity, moveTo: String?) = viewModelScope.launch {
+        if (moveTo != null) { dao.moveAccount(asset.name, moveTo); dao.moveToAccount(asset.name, moveTo) }
+        dao.movePayAccount(asset.name, "")
+        dao.deleteAsset(asset)
+        CardVault(getApplication()).remove(asset.id)
+    }
+
+    // ---------- 분류 관리 ----------
+    /** 추가·수정. parent 가 있으면 하위 분류. 이름이 바뀌면 내역·예산의 분류도 같이 바꾼다 */
+    fun saveCategory(old: CategoryEntity?, income: Boolean, parent: String?, leaf: String, icon: String, archived: Boolean, done: (String?) -> Unit) = viewModelScope.launch {
+        val l = leaf.trim().replace("›", "")
+        if (l.isEmpty()) { done("이름을 입력해주세요"); return@launch }
+        val full = if (parent != null) "$parent › $l" else l
+        val all = dao.allCategories().filter { it.income == income }
+        if (all.any { it.name == full && it.id != (old?.id ?: -1) }) { done("같은 이름의 분류가 이미 있어요"); return@launch }
+        if (old == null) {
+            val siblings = all.filter { if (parent == null) it.isRoot else !it.isRoot && it.parent == parent }
+            dao.saveCategory(CategoryEntity(income = income, name = full, icon = icon, archived = archived, position = (siblings.maxOfOrNull { it.position } ?: 0) + 1))
+        } else {
+            dao.saveCategory(old.copy(name = full, icon = icon, archived = archived))
+            if (old.name != full) {
+                if (old.isRoot) all.filter { !it.isRoot && it.parent == old.name }.forEach { ch ->
+                    dao.saveCategory(ch.copy(name = full + ch.name.substring(old.name.length)))
+                }
+                dao.moveCategory(old.name, full, income)
+                dao.moveBudgetCategory(old.name, full)
+            }
+        }
+        done(null)
+    }
+
+    suspend fun categoryUsage(c: CategoryEntity): Int = dao.entriesUsingCategory(c.name, c.income)
+
+    /** 삭제(하위 분류 포함). moveTo 가 있으면 내역을 그 분류로 옮긴다 */
+    fun deleteCategory(c: CategoryEntity, moveTo: String?) = viewModelScope.launch {
+        if (moveTo != null) dao.reassignCategory(c.name, moveTo, c.income)
+        dao.deleteBudgetsFor(c.name)
+        dao.deleteCategoryTree(c.name, c.income)
+    }
+
+    /** 순서 바꾸기: 받은 순서대로 position 1, 2, 3… */
+    fun reorderCategories(items: List<CategoryEntity>) = viewModelScope.launch {
+        dao.saveCategories(items.mapIndexed { i, c -> c.copy(position = i + 1) })
+    }
+
+    /** 내역까지 함께 삭제 (되돌릴 수 없음). 이 자산이 출금·입금인 이체도 지운다 */
+    fun deleteAssetWithEntries(asset: AssetEntity) = viewModelScope.launch {
+        dao.deleteEntriesOfAsset(asset.name)
+        dao.movePayAccount(asset.name, "")
+        dao.deleteAsset(asset)
+        CardVault(getApplication()).remove(asset.id)
+    }
+
+    fun setAssetHidden(asset: AssetEntity, hidden: Boolean) = viewModelScope.launch { dao.saveAsset(asset.copy(hidden = hidden)) }
+
+    /** 이 자산을 쓴 내역 (최근 순) */
+    fun entriesOf(d: LedgerData, name: String): List<EntryEntity> = d.entries.filter { it.account == name || it.toAccount == name }
+
+    fun reorderAssets(items: List<AssetEntity>) = viewModelScope.launch {
+        dao.saveAssets(items.mapIndexed { i, a -> a.copy(position = i + 1) })
+    }
+
+    fun startFresh() = viewModelScope.launch {
+        if (dao.allCategories().isEmpty()) dao.insertCategories(Defaults.categories())
+        if (dao.allAssetGroups().isEmpty()) dao.insertAssetGroups(Defaults.assetGroups())
+        if (dao.allAssets().isEmpty()) dao.insertAssets(Defaults.assets())
+        settings.started = true
+        started.value = true
+    }
+
+    val started = MutableStateFlow(settings.started)
+
+    init {
+        // 가족이 달 시작일을 바꾸면 기간 다시 계산
+        chagok.family.onConfigChanged = { viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) { refreshPeriods() } }
+        // 저장된 자료가 있으면(백업을 불러왔거나 이미 쓰던 중) 처음 화면을 건너뛴다
+        viewModelScope.launch {
+            data.collect { if (it.loaded && it.categories.isNotEmpty() && !started.value) { settings.started = true; started.value = true } }
+        }
+        // 어느 내역에도 안 쓰는 영수증 사진 정리 (앱을 열 때 한 번)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { kr.co.chagok.data.Receipts.cleanup(getApplication(), kr.co.chagok.data.Receipts.referenced(dao.allEntries())) }
+        }
+        // 내역 · 예산이 바뀌면 홈 화면 위젯도 (잠깐 모아서) 새로 그림
+        viewModelScope.launch {
+            var job: kotlinx.coroutines.Job? = null
+            data.collect { d ->
+                if (!d.loaded) return@collect
+                job?.cancel()
+                job = launch { kotlinx.coroutines.delay(700); kr.co.chagok.widget.Widgets.refresh(getApplication()) }
+            }
+        }
+    }
+
+    fun importBackup(text: String, done: (Result<ImportResult>) -> Unit) = viewModelScope.launch {
+        val r = runCatching { chagok.backup.import(text, settings) }
+        if (r.isSuccess) { started.value = true; refreshPeriods(); CardVault(getApplication()).clearAll(); processDue(afterImport = true) }
+        done(r)
+    }
+
+    fun inspectBackup(text: String): Result<Map<String, Int>> = runCatching { chagok.backup.inspect(text) }
+
+    fun exportBackup(done: (String) -> Unit) = viewModelScope.launch { done(chagok.backup.export(settings)) }
+}

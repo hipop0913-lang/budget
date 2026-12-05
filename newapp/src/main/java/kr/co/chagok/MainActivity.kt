@@ -1,0 +1,270 @@
+package kr.co.chagok
+
+import android.os.Bundle
+import androidx.fragment.app.FragmentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kr.co.chagok.data.EntryEntity
+import kr.co.chagok.ui.LedgerViewModel
+import kr.co.chagok.ui.Welcome
+import kr.co.chagok.ui.Intro
+import kr.co.chagok.data.AssetEntity
+import kr.co.chagok.ui.assets.AssetEditor
+import kr.co.chagok.ui.assets.AssetsScreen
+import kr.co.chagok.ui.more.CategoryManager
+import kr.co.chagok.ui.common.EmptyNote
+import kr.co.chagok.ui.common.FloatingNav
+import kr.co.chagok.ui.common.LocalAssetNames
+import kr.co.chagok.ui.entry.EntryEditor
+import kr.co.chagok.ui.home.HomeScreen
+import kr.co.chagok.ui.stats.StatsScreen
+import kr.co.chagok.ui.inbox.CollectSettings
+import kr.co.chagok.ui.inbox.InboxScreen
+import kr.co.chagok.data.InboxEntity
+import kr.co.chagok.ui.home.SelectionBar
+import kr.co.chagok.ui.home.UndoBar
+import kr.co.chagok.ui.more.MoreScreen
+import kr.co.chagok.ui.theme.ChagokTheme
+import kr.co.chagok.ui.theme.LocalAppColors
+import kr.co.chagok.ui.lock.AppLock
+import kr.co.chagok.ui.lock.LockScreen
+
+/** FragmentActivity: CVC 본인 확인(BiometricPrompt)에 필요 */
+class MainActivity : FragmentActivity() {
+    private val vm: LedgerViewModel by viewModels()
+
+    private var stoppedAt = 0L
+
+    override fun onStop() {
+        super.onStop()
+        kr.co.chagok.widget.Widgets.refresh(this)
+        if (isChangingConfigurations || AppLock.ignore()) return
+        stoppedAt = android.os.SystemClock.elapsedRealtime()
+        // "바로"는 나가는 순간 잠가서 최근 앱 미리보기에도 잠금 화면이 보이게
+        if (vm.settings.lockOn && vm.settings.lockDelay == 0 && AppLock.deviceSecure(this)) vm.locked.value = true
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (AppLock.ignore(now)) { if (!AppLock.authenticating) AppLock.skipNextAt = 0; stoppedAt = 0; return }
+        if (stoppedAt > 0 && AppLock.lockOnReturn(vm.settings.lockOn && AppLock.deviceSecure(this), vm.settings.lockDelay, now - stoppedAt)) vm.locked.value = true
+        stoppedAt = 0
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    /** 위젯 · 알림의 "바로 입력" */
+    private fun handle(intent: android.content.Intent?) {
+        if (intent?.action == kr.co.chagok.widget.Widgets.ACTION_NEW) {
+            vm.requestNew.value = true
+            intent.action = android.content.Intent.ACTION_MAIN // 화면 돌려도 다시 열리지 않게
+            androidx.core.app.NotificationManagerCompat.from(this).cancel(kr.co.chagok.remind.Reminder.NOTIFICATION_ID)
+        }
+    }
+
+    fun applyHideRecent(on: Boolean) {
+        if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 알림 모으기: 끊긴 채 "모으는 중"으로 남지 않게 매번 다시 연결 요청
+        kr.co.chagok.collect.Collector.ensureBound(this)
+        // 그날이 온 정기 · 반복 · 할부 회차 입력
+        vm.processDue()
+        // 기록 알림 · 자정 위젯 알람 다시 맞춤
+        kr.co.chagok.remind.Reminder.schedule(this)
+        // 가족 가계부: 오늘 기준으로 정기지출 다음 날 올리고 맞추기 (가족이 아니면 아무것도 안 함)
+        (application as ChagokApp).family.start()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        applyHideRecent(vm.settings.hideRecent)
+        handle(intent)
+        setContent {
+            var theme by remember { mutableStateOf(vm.settings.theme) }
+            var intro by rememberSaveable { mutableStateOf(true) }
+            ChagokTheme(theme) {
+                val locked by vm.locked.collectAsStateWithLifecycle()
+                val fam by (application as ChagokApp).family.ui.collectAsStateWithLifecycle()
+                val authors = remember(fam.inFamily, fam.members) {
+                    if (!fam.inFamily || fam.members.size < 2) emptyMap() else fam.members.mapIndexed { i, m ->
+                        m.uid to kr.co.chagok.ui.common.Author(m.name.take(1).ifEmpty { "?" }, androidx.compose.ui.graphics.Color(kr.co.chagok.family.Family.COLORS[i % kr.co.chagok.family.Family.COLORS.size]), m.name)
+                    }.toMap()
+                }
+                androidx.compose.runtime.CompositionLocalProvider(kr.co.chagok.ui.common.LocalAuthors provides authors) {
+                Box(Modifier.fillMaxSize()) {
+                    AppRoot(vm, onHideRecent = ::applyHideRecent) { theme = it }
+                    // 잠긴 동안 내용이 비치지 않게 코랄로 덮고, 그 위에 잠금 창 (열려 있던 창들보다 위)
+                    if (locked) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFF25B50)))
+                    if (intro) Intro(full = !vm.settings.introSeen) { vm.settings.introSeen = true; intro = false }
+                }
+                if (locked && !intro) androidx.compose.ui.window.Dialog(onDismissRequest = { moveTaskToBack(true) },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
+                    LockScreen(onUnlock = { vm.locked.value = false }, onLeave = { moveTaskToBack(true) })
+                }
+                }
+            }
+        }
+    }
+}
+
+/** 화면 전환: 하단 탭 + 입력 화면 */
+@Composable
+fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeChange: (String) -> Unit) {
+    val c = LocalAppColors.current
+    val started by vm.started.collectAsStateWithLifecycle()
+    val view by vm.view.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var editing by remember { mutableStateOf<EntryEntity?>(null) }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var assetEditing by remember { mutableStateOf<AssetEntity?>(null) }
+    var assetCreating by rememberSaveable { mutableStateOf(false) }
+    var managingCategories by rememberSaveable { mutableStateOf(false) }
+    var inboxOpen by rememberSaveable { mutableStateOf(false) }
+    var collectOpen by rememberSaveable { mutableStateOf(false) }
+    var inboxDraft by remember { mutableStateOf<Pair<InboxEntity, EntryEntity>?>(null) }
+    var recurOpen by rememberSaveable { mutableStateOf(false) }
+    var scheduleEdit by remember { mutableStateOf<kr.co.chagok.data.ScheduleEntity?>(null) }
+    var scheduleNew by rememberSaveable { mutableStateOf(false) }
+    var installmentId by rememberSaveable { mutableStateOf(0L) }
+    var confirmRun by remember { mutableStateOf<Pair<kr.co.chagok.data.ScheduleEntity, java.time.LocalDate>?>(null) }
+    var assetView by remember { mutableStateOf(vm.settings.assetView) }
+    var budgetOpen by rememberSaveable { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var lockOpen by rememberSaveable { mutableStateOf(false) }
+    var remindOpen by rememberSaveable { mutableStateOf(false) }
+    var familyOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    val requestNew by vm.requestNew.collectAsStateWithLifecycle()
+    // 위젯 · 알림 "바로 입력": 열려 있던 화면을 닫고 입력 화면
+    LaunchedEffect(requestNew) {
+        if (requestNew && started) {
+            vm.requestNew.value = false
+            budgetOpen = false; lockOpen = false; remindOpen = false; familyOpen = false; settingsOpen = false; searchOpen = false; managingCategories = false; collectOpen = false; inboxOpen = false
+            recurOpen = false; scheduleNew = false; scheduleEdit = null; installmentId = 0L; assetCreating = false; assetEditing = null
+            inboxDraft = null; confirmRun = null; editing = null
+            vm.goToday(); creating = true
+        }
+    }
+    val context0 = androidx.compose.ui.platform.LocalContext.current
+    if (!started) { Welcome(vm); return }
+    if (assetCreating || assetEditing != null) {
+        AssetEditor(vm, assetEditing) { assetCreating = false; assetEditing = null }
+        return
+    }
+    if (managingCategories) { CategoryManager(vm) { managingCategories = false }; return }
+    inboxDraft?.let { (item, draft) ->
+        // 알림을 고쳐서 저장: 미리 채운 입력 화면, 저장하면 알림을 "저장됨"으로
+        EntryEditor(vm, null, java.time.LocalDate.parse(draft.date), draft = draft, onSaved = { id -> vm.markInboxSaved(item, id) }) { inboxDraft = null }
+        return
+    }
+    confirmRun?.let { (s, d) ->
+        // 확인하고 입력: 일정으로 채운 입력 화면, 저장하면 그날 기록에 연결
+        EntryEditor(vm, null, d, draft = kr.co.chagok.data.Recur.entryOf(s, d), onSaved = { id -> vm.markRun(s.id, d.toString(), id) }) { confirmRun = null }
+        return
+    }
+    if (scheduleNew || scheduleEdit != null) { kr.co.chagok.ui.recur.ScheduleEditor(vm, scheduleEdit) { scheduleNew = false; scheduleEdit = null }; return }
+    if (installmentId != 0L && editing == null) { kr.co.chagok.ui.recur.InstallmentDetail(vm, installmentId, onClose = { installmentId = 0L }, onEdit = { editing = it }); return }
+    if (recurOpen && !creating && editing == null) {
+        kr.co.chagok.ui.recur.RecurScreen(vm, onBack = { recurOpen = false }, onSchedule = { s -> if (s == null) scheduleNew = true else scheduleEdit = s },
+            onInstallment = { installmentId = it.id }, onConfirm = { s, d -> confirmRun = s to d }, onNewEntry = { creating = true })
+        return
+    }
+    if (collectOpen) { CollectSettings(vm, onBack = { collectOpen = false }, onHistory = { collectOpen = false; inboxOpen = true }); return }
+    if (inboxOpen) { InboxScreen(vm, onBack = { inboxOpen = false }, onSettings = { collectOpen = true }, onEdit = { item, e -> inboxDraft = item to e }); return }
+    if (budgetOpen) { kr.co.chagok.ui.budget.BudgetScreen(vm, onRecur = { recurOpen = true }) { budgetOpen = false }; return }
+    if (familyOpen) { kr.co.chagok.ui.family.FamilyScreen((context0.applicationContext as ChagokApp).family, onRestore = { text, done -> vm.importBackup(text) { done(it.isSuccess) } }) { familyOpen = false }; return }
+    if (remindOpen) { kr.co.chagok.ui.remind.ReminderSettings(vm) { remindOpen = false }; return }
+    if (lockOpen) { kr.co.chagok.ui.lock.LockSettings(vm, onBack = { lockOpen = false }, onHideRecent = onHideRecent); return }
+    if (settingsOpen) { kr.co.chagok.ui.more.SettingsScreen(vm, onThemeChange, onAssetView = { assetView = it }, onLock = { lockOpen = true }, onRemind = { remindOpen = true }) { settingsOpen = false }; return }
+    if (searchOpen && !creating && editing == null) { kr.co.chagok.ui.search.SearchScreen(vm, onBack = { searchOpen = false }) { editing = it }; return }
+    if (creating || editing != null) {
+        EntryEditor(vm, editing, remember(creating, editing) { vm.newEntryDate(if (view.tab == 1) view.selected else null) }) { creating = false; editing = null }
+        return
+    }
+    // 좌우로 끌면 다른 탭으로 (가계부 ↔ 통계 ↔ 자산 ↔ 더보기)
+    val pager = rememberPagerState(initialPage = tab) { 4 }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { tab = it } }
+    val selection by vm.selection.collectAsStateWithLifecycle()
+    val lastDeleted by vm.lastDeleted.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    BackHandler(pager.currentPage != 0 && selection.isEmpty()) { scope.launch { pager.animateScrollToPage(0) } }
+    BackHandler(selection.isNotEmpty()) { vm.clearSelection() }
+    // 되돌리기 줄은 5초 뒤 사라짐
+    LaunchedEffect(lastDeleted) { if (lastDeleted.isNotEmpty()) { kotlinx.coroutines.delay(5000); vm.lastDeleted.value = emptyList() } }
+    val bottom = WindowInsets.navigationBars.asPaddingValues()
+    val data by vm.data.collectAsStateWithLifecycle()
+    val names = remember(data.assets) { data.assets.associate { it.name to it.display } }
+    CompositionLocalProvider(LocalAssetNames provides names) {
+    Box(Modifier.fillMaxSize().background(c.bg)) {
+        HorizontalPager(pager, Modifier.fillMaxSize().statusBarsPadding(), beyondViewportPageCount = 1, userScrollEnabled = selection.isEmpty()) { page ->
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                // 넘어가는 화면은 살짝 작아지고 흐려짐
+                val off = kotlin.math.abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+                val s = 1f - 0.06f * off
+                scaleX = s; scaleY = s; alpha = 1f - 0.35f * off
+            }) {
+                when (page) {
+                    0 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true }, onBudget = { budgetOpen = true }) { editing = it }
+                    1 -> StatsScreen(vm, bottom, onRecur = { recurOpen = true }) { editing = it }
+                    2 -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
+                    else -> MoreScreen(vm, bottom, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onRecur = { recurOpen = true }, onBudget = { budgetOpen = true }, onFamily = { familyOpen = true }, onSettings = { settingsOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
+                }
+            }
+        }
+        if (selection.isNotEmpty()) {
+            SelectionBar(data.entries.filter { it.id in selection }, onCopy = {
+                vm.copySelectedToToday { n -> android.widget.Toast.makeText(context, "${n}건을 오늘 날짜로 복사했어요", android.widget.Toast.LENGTH_SHORT).show() }
+            }, onDelete = { vm.deleteSelected() }, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        } else {
+            FloatingNav(pager.currentPage, { scope.launch { pager.animateScrollToPage(it) } }, { creating = true }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        }
+        androidx.compose.animation.AnimatedVisibility(lastDeleted.isNotEmpty(), Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp),
+            enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.fadeOut()) {
+            UndoBar(lastDeleted.size, onUndo = { vm.undoDelete() })
+        }
+    }
+    }
+}

@@ -1,0 +1,22 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+*.jks
+*.keystore
+captures/
+keystore.properties
+*.p12
+.kotlin/
+# Firebase 설정 파일은 커밋하지 않음 (newapp/google-services.json)
+google-services.json
+firebase/node_modules/
+firebase-debug.log
+firestore-debug.log
+# 웹 (web/) — 빌드 결과 · 설정값은 커밋하지 않음
+web/node_modules/
+web/dist/
+web/.env*
+!web/.env.example
+.firebaserc

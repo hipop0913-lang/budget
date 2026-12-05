@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="calendar_saturday">#8FB4FF</color>
+    <color name="calendar_sunday">#FF6B5F</color>
+    <color name="ledger_background">#1C1E23</color>
+    <color name="ledger_blue">#8FB4FF</color>
+    <color name="ledger_coral">#FF6B5F</color>
+    <color name="ledger_info">#3A2C2E</color>
+    <color name="ledger_info_text">#FFB3AC</color>
+    <color name="ledger_ink">#F1F2F5</color>
+    <color name="ledger_line">#353941</color>
+    <color name="ledger_list_ink">#F1F2F5</color>
+    <color name="ledger_list_muted">#ADB3BE</color>
+    <color name="ledger_memo_text">#ADB3BE</color>
+    <color name="ledger_muted">#ADB3BE</color>
+    <color name="ledger_nav_muted">#80868F</color>
+    <color name="ledger_panel">#30343C</color>
+    <color name="ledger_surface">#272A31</color>
+    <color name="ledger_tab_muted">#ADB3BE</color>
+    <color name="ledger_total_label">#D5D9E0</color>
+    <color name="ledger_transfer">#ADB3BE</color>
+    <color name="ledger_weekday_badge">#ADB3BE</color>
+    <color name="statistics_track">#30343C</color>
+    <color name="ledger_accent">#FF6B5F</color>
+    <color name="ledger_nav_selected">#FF6B5F</color>
+    <color name="ledger_red">#FF6B5F</color>
+    <color name="ledger_saturday">#8FB4FF</color>
+    <color name="ledger_save">#FF6B5F</color>
+    <color name="ledger_sunday">#FF6B5F</color>
+</resources>

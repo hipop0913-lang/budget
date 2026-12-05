@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#1F2126</color>
+    <color name="widget_ink">#ECEDF0</color>
+    <color name="widget_sub">#A3A7B2</color>
+    <color name="widget_track">#2C2F36</color>
+    <color name="widget_coral">#F2675C</color>
+    <color name="widget_coral_ink">#FF8A80</color>
+    <color name="widget_coral_soft">#3A2523</color>
+</resources>

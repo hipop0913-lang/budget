@@ -110,11 +110,15 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("내역 추가").performClick()
         shot("$prefix-editor")
         // 계산기
-        listOf("숫자 1", "숫자 2", "숫자 00", "숫자 0", "더하기", "숫자 3", "숫자 5", "숫자 00").forEach { rule.onNodeWithContentDescription(it).performClick() }
+        listOf("숫자 1", "숫자 2").forEach { rule.onNodeWithContentDescription(it).performClick() }
+        shot("$prefix-editor-amount") // 입력 막대는 숫자 뒤, "원" 앞
+        listOf("숫자 00", "숫자 0", "더하기", "숫자 3", "숫자 5", "숫자 00").forEach { rule.onNodeWithContentDescription(it).performClick() }
         shot("$prefix-editor-calc")
         rule.onNodeWithContentDescription("키패드 닫기").performClick()
         // S-1 추천 → S-3 지난번 기록
         rule.onNodeWithContentDescription("내용").performClick()
+        settle()
+        shot("$prefix-editor-note") // 빈 칸을 누르면 안내 글자가 입력 막대 뒤로 비켜남
         rule.onNodeWithContentDescription("내용").performTextInput("장")
         settle()
         shot("$prefix-suggest")

@@ -518,16 +518,19 @@ private fun Row1(label: String, height: Dp = 50.dp, onClick: () -> Unit, trailin
 @Composable
 private fun TextRow(label: String, value: String, onChange: (String) -> Unit, hint: String, onFocus: (Boolean) -> Unit, single: Boolean = true) {
     val c = LocalAppColors.current
+    var focused by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp).height(if (single) 50.dp else 64.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = c.sub, fontSize = 13.sp, modifier = Modifier.width(58.dp))
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(hint, color = c.mut, fontSize = 15.sp)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            // 누르면 입력 막대가 맨 앞에 서고 안내 글자는 그 뒤로 비켜남 (겹치지 않게). 글자 크기 · 굵기도 입력 글자와 같게
+            if (value.isEmpty()) Text(hint, color = c.mut, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = Pretendard,
+                modifier = Modifier.padding(start = if (focused) 5.dp else 0.dp))
             BasicTextField(
                 value, onChange, singleLine = single, maxLines = if (single) 1 else 3,
                 textStyle = TextStyle(color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = Pretendard),
                 cursorBrush = SolidColor(c.pri),
                 keyboardOptions = KeyboardOptions(imeAction = if (single) ImeAction.Next else ImeAction.Default),
-                modifier = Modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) }.semantics { contentDescription = label },
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }.semantics { contentDescription = label },
             )
         }
     }
@@ -543,13 +546,17 @@ private fun MoneyText(expr: String, focused: Boolean, accent: Color, size: andro
             Text(Calc.pretty(expr), color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             if (focused) Box(Modifier.padding(start = 2.dp).width(2.dp).height(15.dp).background(accent))
         }
+        // 입력 막대는 다음 숫자가 들어갈 자리: 숫자 바로 뒤, "원" 앞. 비어 있으면 맨 앞
         Row(verticalAlignment = Alignment.CenterVertically) {
             val v = if (calc) Calc.eval(expr) else expr.toLongOrNull()
+            val bar = @Composable { Box(Modifier.padding(horizontal = 1.dp).width(2.dp).height((size.value + 2).dp).background(accent)) }
+            if (focused && expr.isEmpty()) bar()
             Text(
-                when { expr.isEmpty() -> "0원"; v == null -> "= ?"; calc -> "= " + num(v) + "원"; else -> num(v) + "원" },
+                when { expr.isEmpty() -> "0"; v == null -> "= ?"; calc -> "= " + num(v); else -> num(v) },
                 color = if (expr.isEmpty()) c.mut else c.ink, fontSize = size, fontWeight = FontWeight.ExtraBold,
             )
-            if (focused && !calc) Box(Modifier.padding(start = 3.dp).width(2.dp).height((size.value + 2).dp).background(accent))
+            if (focused && !calc && expr.isNotEmpty()) bar()
+            Text("원", color = if (expr.isEmpty()) c.mut else c.ink, fontSize = size, fontWeight = FontWeight.ExtraBold)
         }
     }
 }

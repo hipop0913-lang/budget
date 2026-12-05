@@ -183,13 +183,18 @@ fun AmountSheet(
         Column(Modifier.fillMaxWidth().padding(top = 14.dp).semantics(mergeDescendants = true) {
             contentDescription = "$title ${value ?: 0}$suffix"
         }, horizontalAlignment = Alignment.CenterHorizontally) {
-            if (calc) Text(Calc.pretty(expr), color = c.sub, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Row(verticalAlignment = Alignment.Bottom) {
+            // 입력 막대는 다음 숫자가 들어갈 자리(숫자 바로 뒤, 단위 앞). 비어 있으면 맨 앞
+            if (calc) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(Calc.pretty(expr), color = c.sub, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Box(Modifier.padding(start = 2.dp).width(2.dp).height(16.dp).background(c.pri))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 val shown = when { expr.isEmpty() -> "0"; value == null -> "?"; else -> if (money) num(value) else value.toString() }
-                Text((if (calc) "= " else "") + shown, color = if (expr.isEmpty()) c.mut else c.ink, fontSize = if (shown.length > 11) 30.sp else 38.sp,
-                    fontWeight = FontWeight.Black, maxLines = 1, modifier = Modifier.alignByBaseline())
-                Text(suffix, color = c.sub, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.alignByBaseline().padding(start = 3.dp))
-                Box(Modifier.padding(start = 4.dp, bottom = 6.dp).width(2.dp).height(30.dp).background(c.pri))
+                val big = if (shown.length > 11) 30.sp else 38.sp
+                if (expr.isEmpty()) Box(Modifier.padding(end = 3.dp).width(2.dp).height(34.dp).background(c.pri))
+                Text((if (calc) "= " else "") + shown, color = if (expr.isEmpty()) c.mut else c.ink, fontSize = big, fontWeight = FontWeight.Black, maxLines = 1)
+                if (!calc && expr.isNotEmpty()) Box(Modifier.padding(start = 2.dp, end = 1.dp).width(2.dp).height(34.dp).background(c.pri))
+                Text(suffix, color = c.sub, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 3.dp, top = 6.dp))
             }
             if (error.isNotEmpty()) Text(error, color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
             else if (!hint.isNullOrEmpty()) Text(hint, color = c.sub, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
@@ -224,7 +229,8 @@ fun SheetField(
         Text(label, color = c.sub, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         Box(Modifier.fillMaxWidth().heightIn(min = maxOf(minHeight, 52.dp)).clip(RoundedCornerShape(14.dp)).background(c.card2)
             .border(if (focused) 2.dp else 1.dp, if (focused) c.pri else c.line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 14.dp)) {
-            if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = c.mut, fontSize = 16.sp)
+            if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = c.mut, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = Pretendard,
+                modifier = Modifier.padding(start = if (focused) 5.dp else 0.dp))
             BasicTextField(value, { onChange(it.take(maxLen)) }, singleLine = !multiline, keyboardOptions = keyboard, visualTransformation = visual,
                 textStyle = TextStyle(color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = Pretendard), cursorBrush = SolidColor(c.pri),
                 modifier = Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
@@ -247,7 +253,8 @@ fun TextSheet(
     BudSheet(onDismiss, title, text) {
         Box(Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = if (multiline) 140.dp else 58.dp).clip(RoundedCornerShape(16.dp)).background(c.card2)
             .border(2.dp, c.pri, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 16.dp)) {
-            if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = c.mut, fontSize = 17.sp)
+            if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = c.mut, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = Pretendard,
+                modifier = Modifier.padding(start = 5.dp)) // 이 창은 열리면 바로 입력 중
             BasicTextField(value, { value = it.take(maxLen) }, singleLine = !multiline,
                 textStyle = TextStyle(color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = Pretendard), cursorBrush = SolidColor(c.pri),
                 modifier = Modifier.fillMaxWidth().padding(end = if (multiline) 0.dp else 44.dp).focusRequester(focus).semantics { contentDescription = label })

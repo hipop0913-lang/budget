@@ -391,6 +391,15 @@ class ScreenshotTest {
             dao.saveBudgets(listOf("" to 2_000_000L, "식비" to 400_000L, "고정지출" to 300_000L, "교통/차량" to 100_000L, "문화/여가" to 50_000L)
                 .map { (c, a) -> kr.co.chagok.data.BudgetEntity("2026-11", c, a) })
             app.settings.recentSearches = listOf("스타벅스", "관리비", "택시")
+            // 예산 화면 정기지출 칸: 11월에 들어간 정기 일정 (완료 2 · 확인 필요 1)
+            app.db.openHelper.writableDatabase.execSQL("DELETE FROM schedule_runs")
+            app.db.openHelper.writableDatabase.execSQL("DELETE FROM schedules")
+            listOf(Triple("관리비", 214_000L, 1), Triple("통신료 · 인터넷", 98_000L, 3), Triple("보험료", 308_000L, 25)).forEach { (n, a, d) ->
+                dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = n, amount = a, category = "고정지출", account = "생활 신용카드", anchor = d,
+                    startDate = "2026-11-%02d".format(d), nextDate = "2026-11-%02d".format(d),
+                    mode = if (d == 25) kr.co.chagok.data.ScheduleMode.CONFIRM else kr.co.chagok.data.ScheduleMode.AUTO))
+            }
+            kr.co.chagok.data.RecurRunner(dao).run(java.time.LocalDate.of(2026, 11, 30))
             app.db.openHelper.writableDatabase.execSQL("DELETE FROM notes")
             dao.insertNotes(listOf(kr.co.chagok.data.NoteEntity(month = "2026-11", body = "카드 혜택: 현대카드 마트 5% (월 1만원까지)"),
                 kr.co.chagok.data.NoteEntity(month = "2026-11", body = "자동차 보험 갱신 12/10, 견적 받아두기"),

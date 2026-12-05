@@ -212,7 +212,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     }
     if (collectOpen) { CollectSettings(vm, onBack = { collectOpen = false }, onHistory = { collectOpen = false; inboxOpen = true }); return }
     if (inboxOpen) { InboxScreen(vm, onBack = { inboxOpen = false }, onSettings = { collectOpen = true }, onEdit = { item, e -> inboxDraft = item to e }); return }
-    if (budgetOpen) { kr.co.chagok.ui.budget.BudgetScreen(vm) { budgetOpen = false }; return }
+    if (budgetOpen) { kr.co.chagok.ui.budget.BudgetScreen(vm, onRecur = { recurOpen = true }) { budgetOpen = false }; return }
     if (familyOpen) { kr.co.chagok.ui.family.FamilyScreen((context0.applicationContext as ChagokApp).family, onRestore = { text, done -> vm.importBackup(text) { done(it.isSuccess) } }) { familyOpen = false }; return }
     if (remindOpen) { kr.co.chagok.ui.remind.ReminderSettings(vm) { remindOpen = false }; return }
     if (lockOpen) { kr.co.chagok.ui.lock.LockSettings(vm, onBack = { lockOpen = false }, onHideRecent = onHideRecent); return }

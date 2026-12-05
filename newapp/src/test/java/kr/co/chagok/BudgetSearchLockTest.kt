@@ -33,6 +33,13 @@ class BudgetSearchLockTest {
         assertEquals(0, BudgetCalc.perDay(-5, 10))
     }
 
+    @Test fun unbudgetedRoots() {
+        val list = listOf(e("식비 › 점심식대", 9_500, "2026-11-03"), e("쇼핑", 52_000, "2026-11-04"), e("쇼핑 › 옷", 1_000, "2026-11-05"),
+            e("문화/여가", 27_000, "2026-11-04"), e("급여", 100, "2026-11-01", kind = Kind.INCOME), e("", 5_000, "2026-11-02"))
+        // 예산 정한 식비는 빠지고, 하위 분류는 큰 분류로 묶여 쓴 돈 많은 순
+        assertEquals(listOf("쇼핑" to 53_000L, "문화/여가" to 27_000L), BudgetCalc.unbudgeted(list, setOf("식비")))
+    }
+
     @Test fun searchMatchesFieldsAndFilters() {
         val list = listOf(
             e("간식,음료", 5_600, "2026-12-03", note = "스타벅스 강남점"),

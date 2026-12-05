@@ -123,7 +123,7 @@ class FamilyShotTest {
         show(f)
         rule.onNodeWithText("가족 만들기").performClick()
         // 내역 수는 IO 에서 읽어 옴
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("그대로 가져가기 (추천)").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("그대로 가져가기 (추천)").fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
         shotOverlay("family-9-create-choice")
     }

@@ -172,7 +172,8 @@ fun SettingsScreen(
 ) {
     val c = LocalAppColors.current
     val context = LocalContext.current
-    BackHandler(onBack = onBack)
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    BackHandler { if (page.isNotEmpty()) page = "" else onBack() }
     val import = rememberImport(vm)
     var theme by remember { mutableStateOf(vm.settings.theme) }
     var assetView by remember { mutableStateOf(vm.settings.assetView) }
@@ -180,8 +181,8 @@ fun SettingsScreen(
     var backupPhotos by remember { mutableStateOf(vm.settings.backupPhotos) }
     var exportedAt by remember { mutableStateOf(vm.settings.exportedAt) }
     val ledger by vm.data.collectAsStateWithLifecycle()
-    val photoCount = remember(ledger.entries) { kr.co.chagok.data.Receipts.referenced(ledger.entries).size }
-    var askMonth by remember { mutableStateOf(false) }
+    val photos = remember(ledger.entries) { kr.co.chagok.data.Receipts.referenced(ledger.entries) }
+    val photoCount = photos.size
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         vm.exportBackup { json ->
@@ -194,6 +195,22 @@ fun SettingsScreen(
         }
     }
     val s = vm.settings
+    when (page) {
+        "theme" -> { ThemePage(theme, { theme = it; s.theme = it; onThemeChange(it) }) { page = "" }; return }
+        "assets" -> { AssetViewPage(assetView, { assetView = it; s.assetView = it; onAssetView(it) }) { page = "" }; return }
+        "month" -> {
+            MonthStartPage(monthStart, { d ->
+                monthStart = d; s.monthStart = d; vm.refreshPeriods()
+                (context.applicationContext as kr.co.chagok.ChagokApp).family.syncSoon() // 가족 가계부면 가족에게도
+            }) { page = "" }
+            return
+        }
+        "photos" -> {
+            val bytes = remember(photos) { photos.sumOf { name -> java.io.File(kr.co.chagok.data.Receipts.dir(context), name).length() } }
+            PhotosPage(backupPhotos, photoCount, bytes, { backupPhotos = it; s.backupPhotos = it }) { page = "" }
+            return
+        }
+    }
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icons.Left, "뒤로", onBack)
@@ -206,16 +223,9 @@ fun SettingsScreen(
         }
         Section("화면")
         Group {
-            val labels = mapOf("system" to "휴대폰 설정", "light" to "항상 라이트", "dark" to "항상 다크")
-            Line(Icons.Moon, null, "테마", labels[theme] ?: "", {
-                theme = when (theme) { "system" -> "light"; "light" -> "dark"; else -> "system" }
-                s.theme = theme; onThemeChange(theme)
-            })
-            Line(Icons.Rows, null, "자산 화면", if (assetView == "cards") "카드 넘기기" else "목록형", {
-                assetView = if (assetView == "cards") "list" else "cards"
-                s.assetView = assetView; onAssetView(assetView)
-            })
-            Line(Icons.Calendar, null, "한 달 시작일", "${monthStart}일", { askMonth = true }, last = true)
+            Line(Icons.Moon, null, "테마", THEME_LABELS[theme] ?: "", { page = "theme" })
+            Line(Icons.Rows, null, "자산 화면", if (assetView == "cards") "카드 넘기기" else "목록형", { page = "assets" })
+            Line(Icons.Calendar, null, "한 달 시작일", "${monthStart}일", { page = "month" }, last = true)
         }
         Section("백업")
         Group {
@@ -223,9 +233,7 @@ fun SettingsScreen(
                 kr.co.chagok.ui.lock.AppLock.skipNext(); exporter.launch("bud-backup-${LocalDate.now()}.json")
             })
             Line(Icons.Upload, null, "백업 불러오기", "", { import() })
-            Line(Icons.Photo, null, "백업에 영수증 사진", if (backupPhotos) "넣음 · ${photoCount}장" else "안 넣음", {
-                backupPhotos = !backupPhotos; s.backupPhotos = backupPhotos
-            }, last = true)
+            Line(Icons.Photo, null, "백업에 영수증 사진", if (backupPhotos) "넣음 · ${photoCount}장" else "안 넣음", { page = "photos" }, last = true)
         }
         Text(listOfNotNull(
             if (backupPhotos) "사진을 넣으면 파일이 커질 수 있어요." else "사진은 이 폰에만 남아요.",
@@ -233,29 +241,6 @@ fun SettingsScreen(
         ).joinToString(" "), color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp))
         Section("앱 정보")
         Group { Line(Icons.Info, null, "버전", appVersion(context), null, last = true) }
-    }
-    if (askMonth) {
-        kr.co.chagok.ui.common.BudSheet({ askMonth = false }, "한 달 시작일", "월급날 등 한 달을 시작할 날을 고르세요.") {
-                Spacer(Modifier.height(12.dp))
-                for (w in 0 until 5) {
-                    Row(Modifier.fillMaxWidth()) {
-                        for (i in 0 until 7) {
-                            val d = w * 7 + i + 1
-                            Box(Modifier.weight(1f).height(40.dp).padding(2.dp).clip(RoundedCornerShape(12.dp))
-                                .background(if (d == monthStart) c.pri else Color.Transparent)
-                                .then(if (d <= 31) Modifier.clickable {
-                                    monthStart = d; s.monthStart = d; vm.refreshPeriods(); askMonth = false
-                                    (context.applicationContext as kr.co.chagok.ChagokApp).family.syncSoon() // 가족 가계부면 가족에게도
-                                } else Modifier),
-                                contentAlignment = Alignment.Center) {
-                                if (d <= 31) Text("$d", fontSize = 15.sp, fontWeight = if (d == monthStart) FontWeight.ExtraBold else FontWeight.Normal,
-                                    color = if (d == monthStart) c.onPri else c.ink)
-                            }
-                        }
-                    }
-                }
-                Text("29~31일로 정하면 그 날이 없는 달은 말일부터 시작해요.", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-        }
     }
 }
 

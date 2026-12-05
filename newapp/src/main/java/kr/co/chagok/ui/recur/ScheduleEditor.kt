@@ -243,10 +243,8 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
             start = d.toString(); anchor = anchorFor(freq, d).let { if (freq == Freq.MONTHLY && anchor in 1..31 && original != null) anchor else it }; picker = ""
         }
     }
-    if (askDelete && original != null) AlertDialog(onDismissRequest = { askDelete = false }, title = { Text("${original.name} 일정을 삭제할까요?") },
-        text = { Text("앞으로 더 들어가지 않아요. 이미 가계부에 들어간 내역은 그대로예요.") },
-        confirmButton = { TextButton({ vm.deleteSchedule(original); askDelete = false; onClose() }) { Text("삭제", color = c.pri) } },
-        dismissButton = { TextButton({ askDelete = false }) { Text("취소") } })
+    if (askDelete && original != null) kr.co.chagok.ui.common.ConfirmSheet("${original.name} 일정을 삭제할까요?", "앞으로 더 들어가지 않아요. 이미 가계부에 들어간 내역은 그대로예요.", "삭제",
+        onConfirm = { vm.deleteSchedule(original); askDelete = false; onClose() }, onDismiss = { askDelete = false })
 }
 
 @Composable

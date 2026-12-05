@@ -317,24 +317,30 @@ private fun AmountRangeDialog(min: Long, max: Long, onDismiss: () -> Unit, onSav
     val c = LocalAppColors.current
     var lo by remember { mutableStateOf(if (min > 0) min.toString() else "") }
     var hi by remember { mutableStateOf(if (max > 0) max.toString() else "") }
-    fun clean(v: String) = v.filter { it.isDigit() }.take(12).trimStart('0')
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("금액으로 좁히기") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(lo, { lo = clean(it) }, Modifier.fillMaxWidth(), label = { Text("이상") }, singleLine = true, suffix = { Text("원") },
-                visualTransformation = MoneyCommas, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            OutlinedTextField(hi, { hi = clean(it) }, Modifier.fillMaxWidth(), label = { Text("이하") }, singleLine = true, suffix = { Text("원") },
-                visualTransformation = MoneyCommas, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            Text("한 칸만 써도 돼요", color = c.mut, fontSize = 12.sp)
+    var editHi by remember { mutableStateOf(false) }
+    kr.co.chagok.ui.common.BudSheet(onDismiss, "금액으로 좁히기", "한 칸만 써도 돼요") {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(false to "이상", true to "이하").forEach { (h, label) ->
+                val v = if (h) hi else lo
+                val on = editHi == h
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(c.card2)
+                    .then(if (on) Modifier.border(2.dp, c.pri, RoundedCornerShape(16.dp)) else Modifier)
+                    .clickable { editHi = h }.semantics { contentDescription = "$label ${v.ifEmpty { "0" }}원" }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text(label, color = c.sub, fontSize = 12.sp)
+                    Text((v.toLongOrNull()?.let { num(it) } ?: "0") + "원", color = if (v.isEmpty()) c.mut else c.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                }
+            }
         }
-    }, confirmButton = {
-        TextButton({
+        if (min > 0 || max > 0) Text("범위 풀기", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 10.dp).clip(RoundedCornerShape(8.dp)).clickable { onSave(0, 0) }.padding(6.dp))
+        Spacer(Modifier.height(12.dp))
+        kr.co.chagok.ui.common.NumberPad(c.pri, ops = false, doneLabel = "적용", onClose = null, onKey = { k ->
+            val cur = if (editHi) hi else lo
+            val next = when (k) { "C" -> ""; "⌫" -> cur.dropLast(1); else -> (cur + k).trimStart('0').take(12) }
+            if (editHi) hi = next else lo = next
+        }, onDone = {
             val a = lo.toLongOrNull() ?: 0; val b = hi.toLongOrNull() ?: 0
             if (a > 0 && b > 0 && a > b) onSave(b, a) else onSave(a, b)
-        }) { Text("적용", color = c.pri) }
-    }, dismissButton = {
-        Row {
-            if (min > 0 || max > 0) TextButton({ onSave(0, 0) }) { Text("풀기", color = c.sub) }
-            TextButton(onDismiss) { Text("취소") }
-        }
-    })
+        })
+    }
 }

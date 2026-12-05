@@ -178,13 +178,12 @@ fun LockSettings(vm: LedgerViewModel, onBack: () -> Unit, onHideRecent: (Boolean
         Text("알림 모으기 · 정기 입력은 잠겨 있어도 그대로 동작해요", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp))
         Spacer(Modifier.height(24.dp))
     }
-    if (needLock) AlertDialog(onDismissRequest = { needLock = false }, title = { Text("휴대폰 잠금이 필요해요") },
-        text = { Text("앱 잠금은 휴대폰에 등록한 지문 · 얼굴 · 화면 잠금을 그대로 써요. 휴대폰 설정에서 화면 잠금을 먼저 켜 주세요.") },
-        confirmButton = { TextButton({
+    if (needLock) kr.co.chagok.ui.common.ConfirmSheet("휴대폰 잠금이 필요해요",
+        "앱 잠금은 휴대폰에 등록한 지문 · 얼굴 · 화면 잠금을 그대로 써요. 휴대폰 설정에서 화면 잠금을 먼저 켜 주세요.", "설정 열기",
+        onConfirm = {
             needLock = false; AppLock.skipNext()
             runCatching { context.startActivity(Intent(SystemSettings.ACTION_SECURITY_SETTINGS)) }
-        }) { Text("설정 열기", color = c.pri) } },
-        dismissButton = { TextButton({ needLock = false }) { Text("닫기") } })
+        }, onDismiss = { needLock = false }, cancel = "닫기")
 }
 
 @Composable

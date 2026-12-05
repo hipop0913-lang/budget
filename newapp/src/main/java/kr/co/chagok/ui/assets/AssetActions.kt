@@ -156,44 +156,26 @@ fun AssetDeleteFlow(vm: LedgerViewModel, a: AssetEntity, onCancel: () -> Unit, o
     var step by remember { mutableStateOf("ask") } // ask | move | sure
 
     when {
-        count == 0 && step == "ask" -> AlertDialog(onDismissRequest = onCancel, title = { Text("${a.display} 삭제") },
-            text = { Text("이 자산을 쓴 내역이 없어요. 삭제할까요?") },
-            confirmButton = { TextButton({ vm.deleteAsset(a, null); onDone() }) { Text("삭제", color = c.pri) } },
-            dismissButton = { TextButton(onCancel) { Text("취소") } })
-        step == "ask" -> AlertDialog(onDismissRequest = onCancel, title = { Text("${a.display} 삭제") },
-            text = {
-                Column {
-                    Text("이 자산으로 쓴 내역이 ${num(count.toLong())}건 있어요. 어떻게 할까요?", color = c.sub, fontSize = 14.sp)
-                    listOf(
-                        Triple("숨기기", "내역은 그대로, 목록에서만 빼요 (추천)", c.ink),
-                        Triple("다른 자산으로 옮기고 삭제", "${num(count.toLong())}건을 고른 자산으로 옮겨요", c.ink),
-                        Triple("내역도 함께 삭제", "${num(count.toLong())}건이 지워져요 · 되돌릴 수 없어요", c.pri),
-                    ).forEachIndexed { i, (t, s, col) ->
-                        val on = i == choice
-                        Column(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c.priSoft else c.card2)
-                            .then(if (on) Modifier.border(2.dp, c.pri, RoundedCornerShape(14.dp)) else Modifier)
-                            .clickable(role = Role.RadioButton) { choice = i }.padding(horizontal = 14.dp, vertical = 11.dp)
-                            .semantics { contentDescription = "$t, $s" + if (on) ", 선택됨" else "" }) {
-                            Text(t, color = col, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                            Text(s, color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-                        }
-                    }
+        count == 0 && step == "ask" -> kr.co.chagok.ui.common.ConfirmSheet("${a.display} 삭제", "이 자산을 쓴 내역이 없어요. 삭제할까요?", "삭제",
+            onConfirm = { vm.deleteAsset(a, null); onDone() }, onDismiss = onCancel)
+        step == "ask" -> kr.co.chagok.ui.common.BudSheet(onCancel, "${a.display} 삭제", "이 자산으로 쓴 내역이 ${num(count.toLong())}건 있어요. 어떻게 할까요?") {
+            Spacer(Modifier.height(6.dp))
+            listOf(
+                Triple("숨기기", "내역은 그대로, 목록에서만 빼요 (추천)", false),
+                Triple("다른 자산으로 옮기고 삭제", "${num(count.toLong())}건을 고른 자산으로 옮겨요", false),
+                Triple("내역도 함께 삭제", "${num(count.toLong())}건이 지워져요 · 되돌릴 수 없어요", true),
+            ).forEachIndexed { i, (t, s, danger) -> kr.co.chagok.ui.common.ChoiceRow(t, s, i == choice, danger) { choice = i } }
+            kr.co.chagok.ui.common.SheetButtons(listOf("숨기기", "옮길 자산 고르기", "다음")[choice], {
+                when (choice) {
+                    0 -> { vm.setAssetHidden(a, true); onDone() }
+                    1 -> step = "move"
+                    else -> step = "sure"
                 }
-            },
-            confirmButton = {
-                TextButton({
-                    when (choice) {
-                        0 -> { vm.setAssetHidden(a, true); onDone() }
-                        1 -> step = "move"
-                        else -> step = "sure"
-                    }
-                }) { Text(listOf("숨기기", "옮길 자산 고르기", "다음")[choice], color = c.pri, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onCancel) { Text("취소") } })
-        step == "sure" -> AlertDialog(onDismissRequest = { step = "ask" }, title = { Text("정말 내역까지 지울까요?") },
-            text = { Text("${a.display}와 이 자산으로 쓴 내역 ${num(count.toLong())}건(이체 포함)이 모두 지워져요.\n지운 뒤에는 되돌릴 수 없어요. 걱정되면 먼저 더보기 → 백업 파일로 저장을 해두세요.") },
-            confirmButton = { TextButton({ vm.deleteAssetWithEntries(a); onDone() }) { Text("${num(count.toLong())}건과 함께 삭제", color = c.pri, fontWeight = FontWeight.Bold) } },
-            dismissButton = { TextButton({ step = "ask" }) { Text("뒤로") } })
+            }, onCancel)
+        }
+        step == "sure" -> kr.co.chagok.ui.common.ConfirmSheet("정말 내역까지 지울까요?",
+            "${a.display}와 이 자산으로 쓴 내역 ${num(count.toLong())}건(이체 포함)이 모두 지워져요.\n지운 뒤에는 되돌릴 수 없어요. 걱정되면 먼저 더보기 → 백업 파일로 저장을 해두세요.",
+            "${num(count.toLong())}건과 함께 삭제", onConfirm = { vm.deleteAssetWithEntries(a); onDone() }, onDismiss = { step = "ask" }, cancel = "뒤로")
         step == "move" -> ModalBottomSheet(onDismissRequest = { step = "ask" }, containerColor = c.card) {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
                 Text("${num(count.toLong())}건을 옮길 자산", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))

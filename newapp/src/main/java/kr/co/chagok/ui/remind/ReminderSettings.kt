@@ -151,11 +151,14 @@ fun ReminderSettings(vm: LedgerViewModel, onBack: () -> Unit) {
     }
     if (picking) {
         val state = rememberTimePickerState(minutes / 60, minutes % 60, is24Hour = false)
-        AlertDialog(onDismissRequest = { picking = false }, title = { Text("알림 시간") }, text = {
-            TimePicker(state, colors = TimePickerDefaults.colors(selectorColor = c.pri, timeSelectorSelectedContainerColor = c.priSoft, timeSelectorSelectedContentColor = c.priInk,
-                periodSelectorSelectedContainerColor = c.priSoft, periodSelectorSelectedContentColor = c.priInk))
-        }, confirmButton = {
-            TextButton({ minutes = state.hour * 60 + state.minute; s.reminderMinutes = minutes; apply(); picking = false }) { Text("확인", color = c.pri) }
-        }, dismissButton = { TextButton({ picking = false }) { Text("취소") } })
+        kr.co.chagok.ui.common.BudSheet({ picking = false }, "알림 시간") {
+            Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
+                TimePicker(state, colors = TimePickerDefaults.colors(clockDialColor = c.card2, selectorColor = c.pri, timeSelectorSelectedContainerColor = c.priSoft,
+                    timeSelectorSelectedContentColor = c.priInk, timeSelectorUnselectedContainerColor = c.card2, timeSelectorUnselectedContentColor = c.ink,
+                    periodSelectorSelectedContainerColor = c.priSoft, periodSelectorSelectedContentColor = c.priInk, periodSelectorUnselectedContentColor = c.sub,
+                    periodSelectorBorderColor = c.line, clockDialUnselectedContentColor = c.ink))
+            }
+            kr.co.chagok.ui.common.SheetButtons("확인", { minutes = state.hour * 60 + state.minute; s.reminderMinutes = minutes; apply(); picking = false }, { picking = false }, modifier = Modifier.padding(top = 8.dp))
+        }
     }
 }

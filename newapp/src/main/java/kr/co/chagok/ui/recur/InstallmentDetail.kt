@@ -122,18 +122,15 @@ fun InstallmentDetail(vm: LedgerViewModel, installmentId: Long, onClose: () -> U
         }
     }
     when (ask) {
-        "payoff" -> AlertDialog(onDismissRequest = { ask = "" }, title = { Text("남은 금액을 한 번에 정리할까요?") },
-            text = { Text("오늘 날짜로 ${won(remaining)} 내역을 하나 넣고, 앞으로 회차는 더 들어가지 않아요.") },
-            confirmButton = { TextButton({ vm.payOffInstallment(i, remaining); ask = "" }) { Text("정리하기", color = c.pri) } },
-            dismissButton = { TextButton({ ask = "" }) { Text("취소") } })
-        "delete" -> AlertDialog(onDismissRequest = { ask = "" }, title = { Text("${i.name} 할부") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("• 멈추기: 앞으로 회차만 안 들어가요. 입력된 ${done}회 내역은 그대로", fontSize = 14.sp)
-                    Text("• 내역까지 삭제: 할부와 입력된 회차 내역을 모두 지워요 (되돌릴 수 없음)", fontSize = 14.sp, color = c.pri)
-                }
-            },
-            confirmButton = { TextButton({ vm.stopInstallment(i); ask = "" }) { Text("멈추기", color = c.pri) } },
-            dismissButton = { Row { TextButton({ vm.deleteInstallment(i, true); ask = ""; onClose() }) { Text("내역까지 삭제") }; TextButton({ ask = "" }) { Text("취소") } } })
+        "payoff" -> kr.co.chagok.ui.common.ConfirmSheet("남은 금액을 한 번에 정리할까요?", "오늘 날짜로 ${won(remaining)} 내역을 하나 넣고, 앞으로 회차는 더 들어가지 않아요.", "정리하기",
+            onConfirm = { vm.payOffInstallment(i, remaining); ask = "" }, onDismiss = { ask = "" })
+        "delete" -> kr.co.chagok.ui.common.BudSheet({ ask = "" }, "${i.name} 할부") {
+            Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("• 멈추기: 앞으로 회차만 안 들어가요. 입력된 ${done}회 내역은 그대로", fontSize = 14.5.sp, color = c.sub, lineHeight = 22.sp)
+                Text("• 내역까지 삭제: 할부와 입력된 회차 내역을 모두 지워요 (되돌릴 수 없음)", fontSize = 14.5.sp, color = c.pri, lineHeight = 22.sp)
+            }
+            kr.co.chagok.ui.common.SheetButtons("멈추기", { vm.stopInstallment(i); ask = "" }, { ask = "" })
+            kr.co.chagok.ui.common.SheetTextButton("내역까지 삭제", danger = true) { vm.deleteInstallment(i, true); ask = ""; onClose() }
+        }
     }
 }

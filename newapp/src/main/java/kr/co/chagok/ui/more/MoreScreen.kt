@@ -78,17 +78,12 @@ fun rememberImport(vm: LedgerViewModel, onDone: () -> Unit = {}): () -> Unit {
     val family = (context.applicationContext as? kr.co.chagok.ChagokApp)?.family
     pending?.let { text ->
         val shared = family?.ui?.value?.inFamily == true
-        AlertDialog(
-            onDismissRequest = { pending = null },
-            title = { Text(if (shared) "가족 가계부를 이 백업으로 바꿀까요?" else "이 백업으로 바꿀까요?") },
-            text = {
-                Column {
-                    Text(if (shared) "가족 모두의 폰에서 지금 내용이 지워지고 백업 내용으로 바뀌어요." else "지금 이 앱에 있는 내용은 지워지고 백업 내용으로 바뀌어요.", color = c.sub, fontSize = 14.sp)
-                    Spacer(Modifier.height(10.dp))
-                    preview.filter { it.value > 0 }.forEach { (k, v) -> Text("· ${TABLE_NAMES[k] ?: k} ${v}건", fontSize = 14.sp) }
-                }
-            },
-            confirmButton = { TextButton({
+        kr.co.chagok.ui.common.BudSheet({ pending = null }, if (shared) "가족 가계부를 이 백업으로 바꿀까요?" else "이 백업으로 바꿀까요?",
+            if (shared) "가족 모두의 폰에서 지금 내용이 지워지고 백업 내용으로 바뀌어요." else "지금 이 앱에 있는 내용은 지워지고 백업 내용으로 바뀌어요.") {
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(c.card2).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                preview.filter { it.value > 0 }.forEach { (k, v) -> Text("${TABLE_NAMES[k] ?: k} ${v}건", color = c.ink, fontSize = 14.sp, modifier = Modifier.padding(vertical = 2.dp)) }
+            }
+            kr.co.chagok.ui.common.SheetButtons("바꾸기", {
                 pending = null
                 vm.importBackup(text) { r ->
                     r.onSuccess { ir ->
@@ -98,13 +93,11 @@ fun rememberImport(vm: LedgerViewModel, onDone: () -> Unit = {}): () -> Unit {
                         onDone()
                     }.onFailure { result = "불러오지 못했어요: ${it.message}" }
                 }
-            }) { Text("바꾸기", color = c.pri) } },
-            dismissButton = { TextButton({ pending = null }) { Text("취소") } },
-        )
+            }, { pending = null })
+        }
     }
     result?.let { msg ->
-        AlertDialog(onDismissRequest = { result = null }, title = { Text("백업 불러오기") }, text = { Text(msg) },
-            confirmButton = { TextButton({ result = null }) { Text("확인") } })
+        kr.co.chagok.ui.common.ConfirmSheet("백업 불러오기", msg, "확인", onConfirm = { result = null }, onDismiss = { result = null }, cancel = null)
     }
     return fun() {
         val st = family?.ui?.value
@@ -242,9 +235,8 @@ fun SettingsScreen(
         Group { Line(Icons.Info, null, "버전", appVersion(context), null, last = true) }
     }
     if (askMonth) {
-        AlertDialog(onDismissRequest = { askMonth = false }, title = { Text("한 달 시작일") }, text = {
-            Column {
-                Text("월급날 등 한 달을 시작할 날을 고르세요.", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+        kr.co.chagok.ui.common.BudSheet({ askMonth = false }, "한 달 시작일", "월급날 등 한 달을 시작할 날을 고르세요.") {
+                Spacer(Modifier.height(12.dp))
                 for (w in 0 until 5) {
                     Row(Modifier.fillMaxWidth()) {
                         for (i in 0 until 7) {
@@ -263,8 +255,7 @@ fun SettingsScreen(
                     }
                 }
                 Text("29~31일로 정하면 그 날이 없는 달은 말일부터 시작해요.", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-            }
-        }, confirmButton = { TextButton({ askMonth = false }) { Text("닫기") } })
+        }
     }
 }
 

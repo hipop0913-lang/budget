@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
@@ -136,7 +137,7 @@ class ScreenshotTest {
         settle()
         rule.onNodeWithContentDescription("삭제").performClick()
         settle()
-        shotDialog("$prefix-asset-delete3")
+        shotOverlay("$prefix-asset-delete3")
         rule.onNodeWithText("취소").performClick()
         rule.onNodeWithContentDescription("수정").performClick() // 시트 닫고 수정 화면
         settle()
@@ -173,7 +174,7 @@ class ScreenshotTest {
         // ④ 아래 숨기기·삭제 → ⑤ 삭제 확인
         rule.onNodeWithContentDescription("자산 삭제").performScrollTo().performClick()
         settle()
-        shotDialog("$prefix-asset-delete")
+        shotOverlay("$prefix-asset-delete")
         rule.onNodeWithText("취소").performClick()
         rule.onNodeWithContentDescription("닫기").performClick()
         // ② 편집 모드
@@ -403,7 +404,12 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("예산", substring = true).performClick() // 요약 카드의 예산 줄
         settle()
         shot("$prefix-budget")
-        // 금액 창은 Robolectric 에서 대화상자 안 입력칸이 멈춰서 그리지 않음 (기기에서는 정상)
+        // 금액 창 (0.22.0): 아래에서 올라오는 창 + 앱 숫자판
+        rule.onNodeWithContentDescription("눌러서 바꾸기", substring = true).performClick()
+        settle()
+        shotOverlay("$prefix-budget-amount")
+        rule.onAllNodesWithContentDescription("닫기").onLast().performClick()
+        settle()
         rule.onNodeWithContentDescription("뒤로").performClick()
         settle()
         rule.onNodeWithContentDescription("내역 찾기").performClick()
@@ -424,6 +430,10 @@ class ScreenshotTest {
         tapMore("매일 기록 알림")
         shot("$prefix-remind")
         rule.onNodeWithContentDescription("뒤로").performClick()
+        settle()
+        tapMore("한 달 시작일")
+        shotOverlay("$prefix-month-start")
+        rule.onAllNodesWithContentDescription("닫기").onLast().performClick()
         settle()
         rule.onNodeWithContentDescription("뒤로").performClick()
         settle()

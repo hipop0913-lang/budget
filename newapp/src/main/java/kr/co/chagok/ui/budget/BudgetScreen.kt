@@ -162,10 +162,8 @@ fun BudgetScreen(vm: LedgerViewModel, onBack: () -> Unit) {
             onDismiss = { editing = null },
         )
     }
-    if (askCopy) AlertDialog(onDismissRequest = { askCopy = false }, title = { Text("지난달 예산으로 바꿀까요?") },
-        text = { Text("${ym.monthValue}월에 정한 예산은 ${prev.monthValue}월 예산과 같게 바뀌어요.") },
-        confirmButton = { TextButton({ vm.copyBudgets(prev, ym); askCopy = false }) { Text("바꾸기", color = c.pri) } },
-        dismissButton = { TextButton({ askCopy = false }) { Text("취소") } })
+    if (askCopy) kr.co.chagok.ui.common.ConfirmSheet("지난달 예산으로 바꿀까요?", "${ym.monthValue}월에 정한 예산은 ${prev.monthValue}월 예산과 같게 바뀌어요.", "바꾸기",
+        onConfirm = { vm.copyBudgets(prev, ym); askCopy = false }, onDismiss = { askCopy = false })
 }
 
 @Composable
@@ -234,27 +232,8 @@ private fun Bar(value: Long, total: Long, modifier: Modifier, height: androidx.c
     }
 }
 
-/** 금액 입력 창 (천 단위 반점) */
+/** 금액 입력 창: 아래에서 올라오는 창 + 앱 숫자판 (숫자판의 큰 버튼이 저장) */
 @Composable
-fun AmountDialog(title: String, hint: String, initial: Long, onSave: (Long) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit, autoFocus: Boolean = true) {
-    val c = LocalAppColors.current
-    var text by remember { mutableStateOf(if (initial > 0) initial.toString() else "") }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (autoFocus) runCatching { focus.requestFocus() } }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
-        Column {
-            OutlinedTextField(text, { v -> text = v.filter { it.isDigit() }.take(12).trimStart('0') }, Modifier.fillMaxWidth().focusRequester(focus),
-                singleLine = true, suffix = { Text("원") }, visualTransformation = MoneyCommas,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), placeholder = { Text("0") })
-            Spacer(Modifier.height(8.dp))
-            Text(hint, color = c.sub, fontSize = 13.sp)
-        }
-    }, confirmButton = {
-        TextButton({ onSave(text.toLongOrNull() ?: 0) }, enabled = (text.toLongOrNull() ?: 0) > 0) { Text("저장", color = c.pri) }
-    }, dismissButton = {
-        Row {
-            if (onDelete != null) TextButton(onDelete) { Text("예산 없애기", color = c.sub) }
-            TextButton(onDismiss) { Text("취소") }
-        }
-    })
+fun AmountDialog(title: String, hint: String, initial: Long, onSave: (Long) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit) {
+    kr.co.chagok.ui.common.AmountSheet(title, hint, initial, onSave, onDismiss, extraLabel = if (onDelete != null) "예산 없애기" else null, onExtra = onDelete)
 }

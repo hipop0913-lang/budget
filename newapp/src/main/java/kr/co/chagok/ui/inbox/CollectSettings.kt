@@ -176,17 +176,12 @@ fun CollectSettings(vm: LedgerViewModel, onBack: () -> Unit, onHistory: () -> Un
             }
         }
     }
-    if (pasting) AlertDialog(onDismissRequest = { pasting = false }, title = { Text("문자 내용 붙여넣기") },
-        text = {
-            Column {
-                Text("은행·카드 문자를 복사해 붙여넣으면 확인할 알림에 넣어요. 문자함을 직접 읽지 않아요.", color = c.sub, fontSize = 13.sp)
-                OutlinedTextField(pasteText, { pasteText = it.take(32_000) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 120.dp), placeholder = { Text("[Web발신] ...") })
-            }
-        },
-        confirmButton = { TextButton({
+    if (pasting) kr.co.chagok.ui.common.BudSheet({ pasting = false }, "문자 내용 붙여넣기", "은행·카드 문자를 복사해 붙여넣으면 확인할 알림에 넣어요. 문자함을 직접 읽지 않아요.") {
+        kr.co.chagok.ui.common.SheetField("문자 내용", pasteText, { pasteText = it }, Modifier.padding(top = 14.dp), maxLen = 32_000, placeholder = "[Web발신] ...", multiline = true, minHeight = 130.dp)
+        kr.co.chagok.ui.common.SheetButtons("넣기", {
             vm.pasteToInbox(pasteText) { err -> if (err != null) toast(err) else { pasting = false; toast("확인할 알림에 넣었어요"); onHistory() } }
-        }) { Text("넣기", color = c.pri) } },
-        dismissButton = { TextButton({ pasting = false }) { Text("취소") } })
+        }, { pasting = false }, enabled = pasteText.isNotBlank())
+    }
 }
 
 @Composable

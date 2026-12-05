@@ -170,9 +170,8 @@ fun RecurScreen(
         }
     }
     fav?.let { f ->
-        AlertDialog(onDismissRequest = { fav = null }, title = { Text(f.name) }, text = { Text("입력 화면 위 즐겨찾기에서 빼요. 이미 입력한 내역은 그대로예요.") },
-            confirmButton = { TextButton({ vm.deleteFavorite(f); fav = null }) { Text("즐겨찾기 삭제", color = c.pri) } },
-            dismissButton = { TextButton({ fav = null }) { Text("닫기") } })
+        kr.co.chagok.ui.common.ConfirmSheet(f.name, "입력 화면 위 즐겨찾기에서 빼요. 이미 입력한 내역은 그대로예요.", "즐겨찾기 삭제",
+            onConfirm = { vm.deleteFavorite(f); fav = null }, onDismiss = { fav = null }, cancel = "닫기")
     }
 }
 

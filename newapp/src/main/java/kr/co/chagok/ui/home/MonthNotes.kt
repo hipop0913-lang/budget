@@ -73,9 +73,7 @@ fun MonthNotes(vm: LedgerViewModel, month: YearMonth) {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
                 Text(if (n.id == 0L) "${month.monthValue}월 메모 쓰기" else "${month.monthValue}월 메모", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
-                OutlinedTextField(text, { text = it.take(1000) }, Modifier.fillMaxWidth().heightIn(min = 140.dp).semantics { contentDescription = "메모 내용" },
-                    placeholder = { Text("예) 자동차 보험 갱신 12/10, 견적 받아두기") },
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = c.pri, cursorColor = c.pri))
+                kr.co.chagok.ui.common.SheetField("메모 내용", text, { text = it }, maxLen = 1000, placeholder = "예) 자동차 보험 갱신 12/10, 견적 받아두기", multiline = true, minHeight = 140.dp)
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
                     if (n.id != 0L) {
                         Box(Modifier.height(50.dp).clip(RoundedCornerShape(16.dp)).background(c.card2).clickable(role = Role.Button) { vm.deleteNote(n); editing = null }

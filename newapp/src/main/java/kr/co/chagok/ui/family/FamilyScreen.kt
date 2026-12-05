@@ -104,10 +104,9 @@ fun FamilyScreen(family: Family, onRestore: (String, (Boolean) -> Unit) -> Unit 
             else -> InFamily(family, ui, onRestore)
         }
     }
-    if (ui.removed && !ui.inFamily) AlertDialog(onDismissRequest = { family.dismissRemoved() },
-        title = { Text("가족 가계부에서 빠졌어요") },
-        text = { Text("관리자가 내보냈거나 가족 가계부가 삭제됐어요. 지금까지 받은 자료는 이 폰에 그대로 있어요.") },
-        confirmButton = { TextButton({ family.dismissRemoved() }) { Text("확인") } })
+    if (ui.removed && !ui.inFamily) kr.co.chagok.ui.common.ConfirmSheet("가족 가계부에서 빠졌어요",
+        "관리자가 내보냈거나 가족 가계부가 삭제됐어요. 지금까지 받은 자료는 이 폰에 그대로 있어요.", "확인",
+        onConfirm = { family.dismissRemoved() }, onDismiss = { family.dismissRemoved() }, cancel = null)
 }
 
 @Composable
@@ -214,47 +213,24 @@ private fun NoFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean)
         var fresh by remember { mutableStateOf(false) }
         var count by remember { mutableStateOf(-1) }
         LaunchedEffect(Unit) { count = family.entryCount() }
-        AlertDialog(onDismissRequest = { if (!ui.busy) creating = false },
-            title = { Text("가족 만들기") },
-            text = {
-                Column {
-                    NameField("가족 이름", familyName) { familyName = it }
-                    Spacer(Modifier.height(10.dp))
-                    NameField("가족에게 보일 내 이름", myName) { myName = it }
-                    if (count > 0) {
-                        Text("이 폰에 있는 가계부는", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
-                        StartChoice("그대로 가져가기 (추천)", "내역 %,d건과 정기지출·예산이 가족 가계부가 돼요".format(count), !fresh) { fresh = false }
-                        Spacer(Modifier.height(8.dp))
-                        StartChoice("빈 가계부로 시작", "지금 내역은 백업 파일로 남기고 비워요. 분류와 자산 목록은 그대로예요", fresh) { fresh = true }
-                    } else if (count == 0) {
-                        Text("분류와 자산 목록이 가족 가계부로 올라가요.", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
-                    }
+        kr.co.chagok.ui.common.BudSheet({ if (!ui.busy) creating = false }, "가족 만들기") {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                NameField("가족 이름", familyName, Modifier.padding(top = 14.dp)) { familyName = it }
+                NameField("가족에게 보일 내 이름", myName, Modifier.padding(top = 12.dp)) { myName = it }
+                if (count > 0) {
+                    Text("이 폰에 있는 가계부는", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 2.dp))
+                    kr.co.chagok.ui.common.ChoiceRow("그대로 가져가기 (추천)", "내역 %,d건과 정기지출·예산이 가족 가계부가 돼요".format(count), !fresh) { fresh = false }
+                    kr.co.chagok.ui.common.ChoiceRow("빈 가계부로 시작", "지금 내역은 백업 파일로 남기고 비워요. 분류와 자산 목록은 그대로예요", fresh) { fresh = true }
+                } else if (count == 0) {
+                    Text("분류와 자산 목록이 가족 가계부로 올라가요.", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 14.dp))
                 }
-            },
-            confirmButton = {
-                TextButton({
-                    scope.launch {
-                        family.create(familyName, myName, fresh = fresh && count > 0).onSuccess { creating = false }
-                            .onFailure { Toast.makeText(context, "만들지 못했어요. " + failText(it), Toast.LENGTH_LONG).show() }
-                    }
-                }, enabled = !ui.busy && familyName.isNotBlank() && myName.isNotBlank()) { Text(if (ui.busy) "만드는 중…" else "만들기", color = c.pri) }
-            },
-            dismissButton = { TextButton({ creating = false }, enabled = !ui.busy) { Text("취소") } })
-    }
-}
-
-/** 가족 만들 때 고르는 칸 (동그라미 + 제목 + 설명) */
-@Composable
-private fun StartChoice(title: String, sub: String, on: Boolean, onClick: () -> Unit) {
-    val c = LocalAppColors.current
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(if (on) 2.dp else 1.dp, if (on) c.pri else c.line, RoundedCornerShape(14.dp))
-        .clickable(role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick).padding(12.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.padding(top = 2.dp).size(18.dp).clip(CircleShape).border(2.dp, if (on) c.pri else c.mut, CircleShape), contentAlignment = Alignment.Center) {
-            if (on) Box(Modifier.size(9.dp).clip(CircleShape).background(c.pri))
-        }
-        Column(Modifier.padding(start = 10.dp)) {
-            Text(title, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-            Text(sub, color = c.sub, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+            kr.co.chagok.ui.common.SheetButtons(if (ui.busy) "만드는 중…" else "만들기", {
+                scope.launch {
+                    family.create(familyName, myName, fresh = fresh && count > 0).onSuccess { creating = false }
+                        .onFailure { Toast.makeText(context, "만들지 못했어요. " + failText(it), Toast.LENGTH_LONG).show() }
+                }
+            }, { if (!ui.busy) creating = false }, enabled = !ui.busy && familyName.isNotBlank() && myName.isNotBlank())
         }
     }
 }
@@ -310,21 +286,16 @@ private fun Backups(family: Family, ui: FamilyUi, onRestore: (String, (Boolean) 
         }
     }
     confirmRestore?.let { b ->
-        AlertDialog(onDismissRequest = { confirmRestore = null }, title = { Text("이 백업으로 되돌릴까요?") },
-            text = { Text("지금 이 폰의 가계부는 지워지고 '${b.label}' 상태로 바뀌어요.") },
-            confirmButton = { TextButton({
-                confirmRestore = null
-                val text = runCatching { b.file.readText() }.getOrNull()
-                if (text == null) Toast.makeText(context, "백업 파일을 읽지 못했어요", Toast.LENGTH_LONG).show()
-                else onRestore(text) { ok -> Toast.makeText(context, if (ok) "백업으로 되돌렸어요" else "되돌리지 못했어요", Toast.LENGTH_LONG).show() }
-            }) { Text("되돌리기", color = c.pri) } },
-            dismissButton = { TextButton({ confirmRestore = null }) { Text("취소") } })
+        kr.co.chagok.ui.common.ConfirmSheet("이 백업으로 되돌릴까요?", "지금 이 폰의 가계부는 지워지고 '${b.label}' 상태로 바뀌어요.", "되돌리기", onConfirm = {
+            confirmRestore = null
+            val text = runCatching { b.file.readText() }.getOrNull()
+            if (text == null) Toast.makeText(context, "백업 파일을 읽지 못했어요", Toast.LENGTH_LONG).show()
+            else onRestore(text) { ok -> Toast.makeText(context, if (ok) "백업으로 되돌렸어요" else "되돌리지 못했어요", Toast.LENGTH_LONG).show() }
+        }, onDismiss = { confirmRestore = null })
     }
     confirmRemove?.let { b ->
-        AlertDialog(onDismissRequest = { confirmRemove = null }, title = { Text("백업을 지울까요?") },
-            text = { Text("'${b.label}' 백업 파일을 지우면 되살릴 수 없어요.") },
-            confirmButton = { TextButton({ family.deleteBackup(b); list = family.backups(); confirmRemove = null }) { Text("지우기", color = c.pri) } },
-            dismissButton = { TextButton({ confirmRemove = null }) { Text("취소") } })
+        kr.co.chagok.ui.common.ConfirmSheet("백업을 지울까요?", "'${b.label}' 백업 파일을 지우면 되살릴 수 없어요.", "지우기",
+            onConfirm = { family.deleteBackup(b); list = family.backups(); confirmRemove = null }, onDismiss = { confirmRemove = null })
     }
 }
 
@@ -356,10 +327,8 @@ private fun BigChoice(title: String, sub: String, bg: Color, ink: Color, mark: S
 }
 
 @Composable
-private fun NameField(label: String, value: String, onChange: (String) -> Unit) {
-    val c = LocalAppColors.current
-    OutlinedTextField(value, { onChange(it.take(20)) }, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = c.pri, focusedLabelColor = c.pri, cursorColor = c.pri))
+private fun NameField(label: String, value: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+    kr.co.chagok.ui.common.SheetField(label, value, onChange, modifier, maxLen = 20)
 }
 
 // ───────── P3 초대 코드 입력 ─────────
@@ -579,16 +548,12 @@ private fun InFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean)
     if (editing) {
         var fName by remember { mutableStateOf(ui.name) }
         var myName by remember { mutableStateOf(ui.me?.name ?: "") }
-        AlertDialog(onDismissRequest = { editing = false }, title = { Text("이름 바꾸기") },
-            text = {
-                Column {
-                    if (ui.isOwner) { NameField("가족 이름", fName) { fName = it }; Spacer(Modifier.height(10.dp)) }
-                    NameField("가족에게 보일 내 이름", myName) { myName = it }
-                }
-            },
-            confirmButton = { TextButton({ run("바꾸지", { family.rename(if (ui.isOwner) fName else null, myName) }) { editing = false } },
-                enabled = !ui.busy && fName.isNotBlank() && myName.isNotBlank()) { Text("저장", color = c.pri) } },
-            dismissButton = { TextButton({ editing = false }) { Text("취소") } })
+        kr.co.chagok.ui.common.BudSheet({ editing = false }, "이름 바꾸기") {
+            if (ui.isOwner) NameField("가족 이름", fName, Modifier.padding(top = 14.dp)) { fName = it }
+            NameField("가족에게 보일 내 이름", myName, Modifier.padding(top = if (ui.isOwner) 12.dp else 14.dp)) { myName = it }
+            kr.co.chagok.ui.common.SheetButtons("저장", { run("바꾸지", { family.rename(if (ui.isOwner) fName else null, myName) }) { editing = false } }, { editing = false },
+                enabled = !ui.busy && fName.isNotBlank() && myName.isNotBlank())
+        }
     }
     sheet?.let { m ->
         ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = c.card) {
@@ -607,19 +572,13 @@ private fun InFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean)
         }
     }
     confirmKick?.let { m ->
-        AlertDialog(onDismissRequest = { confirmKick = null }, title = { Text("${josa(m.name, "을", "를")} 내보낼까요?") },
-            text = { Text("${m.name} 폰에서는 더 이상 같이 바뀌지 않아요. 다시 들어오려면 새 초대 코드가 필요해요.") },
-            confirmButton = { TextButton({ run("내보내지", { family.removeMember(m.uid) }) { confirmKick = null } }, enabled = !ui.busy) { Text("내보내기", color = c.pri) } },
-            dismissButton = { TextButton({ confirmKick = null }) { Text("취소") } })
+        kr.co.chagok.ui.common.ConfirmSheet("${josa(m.name, "을", "를")} 내보낼까요?", "${m.name} 폰에서는 더 이상 같이 바뀌지 않아요. 다시 들어오려면 새 초대 코드가 필요해요.", "내보내기",
+            onConfirm = { run("내보내지", { family.removeMember(m.uid) }) { confirmKick = null } }, onDismiss = { confirmKick = null }, enabled = !ui.busy)
     }
-    if (confirmLeave) AlertDialog(onDismissRequest = { confirmLeave = false }, title = { Text("가족 가계부에서 나갈까요?") },
-        text = { Text("지금까지 받은 자료는 이 폰에 남고, 앞으로는 혼자 쓰는 가계부가 돼요.") },
-        confirmButton = { TextButton({ run("나가지", { family.leave() }) { confirmLeave = false } }, enabled = !ui.busy) { Text("나가기", color = c.pri) } },
-        dismissButton = { TextButton({ confirmLeave = false }) { Text("취소") } })
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("'${ui.name}'${if (hasBatchim(ui.name)) "을" else "를"} 삭제할까요?") },
-        text = { Text("가족 모두의 연결이 끊겨요. 각자 폰에 있는 자료는 그대로 남아요. 되돌릴 수 없어요.") },
-        confirmButton = { TextButton({ run("삭제하지", { family.deleteFamily() }) { confirmDelete = false } }, enabled = !ui.busy) { Text("삭제", color = c.pri) } },
-        dismissButton = { TextButton({ confirmDelete = false }) { Text("취소") } })
+    if (confirmLeave) kr.co.chagok.ui.common.ConfirmSheet("가족 가계부에서 나갈까요?", "지금까지 받은 자료는 이 폰에 남고, 앞으로는 혼자 쓰는 가계부가 돼요.", "나가기",
+        onConfirm = { run("나가지", { family.leave() }) { confirmLeave = false } }, onDismiss = { confirmLeave = false }, enabled = !ui.busy)
+    if (confirmDelete) kr.co.chagok.ui.common.ConfirmSheet("'${ui.name}'${if (hasBatchim(ui.name)) "을" else "를"} 삭제할까요?", "가족 모두의 연결이 끊겨요. 각자 폰에 있는 자료는 그대로 남아요. 되돌릴 수 없어요.", "삭제",
+        onConfirm = { run("삭제하지", { family.deleteFamily() }) { confirmDelete = false } }, onDismiss = { confirmDelete = false }, enabled = !ui.busy)
 }
 
 @Composable

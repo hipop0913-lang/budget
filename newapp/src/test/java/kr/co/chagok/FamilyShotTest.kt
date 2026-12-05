@@ -68,10 +68,9 @@ class FamilyShotTest {
 
     @Test fun p2Create() {
         show(family("mom", mom))
-        rule.mainClock.autoAdvance = false
         rule.onNodeWithText("가족 만들기").performClick()
-        rule.mainClock.advanceTimeBy(1000)
-        shotDialog("family-3-create")
+        rule.waitForIdle()
+        shotOverlay("family-3-create")
     }
 
     @Test fun p3Join() {
@@ -122,11 +121,11 @@ class FamilyShotTest {
         val f = family("mom", mom)
         runBlocking { db.dao().insertEntries((1..3482).map { kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = 1000, category = "식비", note = "n", date = "2026-12-01", account = "현금") }) }
         show(f)
-        rule.mainClock.autoAdvance = false
         rule.onNodeWithText("가족 만들기").performClick()
-        // 글 칸이 든 대화상자라 idle 을 기다리지 않고 시계만 돌림 (내역 수는 IO 에서 읽어 옴)
-        repeat(5) { rule.mainClock.advanceTimeBy(300); Thread.sleep(150) }
-        shotDialog("family-9-create-choice")
+        // 내역 수는 IO 에서 읽어 옴
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("그대로 가져가기 (추천)").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        shotOverlay("family-9-create-choice")
     }
 
     /** 이 폰에 저장된 백업 목록 (가족에 들어가기 전 등) */

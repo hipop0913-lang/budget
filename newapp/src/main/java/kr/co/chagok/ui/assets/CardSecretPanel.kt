@@ -233,47 +233,35 @@ fun CardSecretPanel(a: AssetEntity, onLast4: (String) -> Unit = {}) {
 
     if (entering) {
         val editing = hasNum || hasCvc || hasExp
-        AlertDialog(
-            onDismissRequest = { closeInput() },
-            title = { Text(if (editing) "카드 정보 수정" else "카드 정보 넣기") },
-            text = {
-                SecureDialog()
-                Column {
-                    OutlinedTextField(numIn, { v -> numIn = CardVault.cleanNumber(v).take(19) }, singleLine = true,
-                        label = { Text(if (hasNum) "카드번호 (비우면 그대로)" else "카드번호") },
-                        visualTransformation = CardNumberSpacing, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(expIn, { v -> expIn = v.filter { it.isDigit() }.take(4) }, singleLine = true, modifier = Modifier.weight(1f),
-                            label = { Text(if (hasExp) "유효기간 (그대로)" else "유효기간 월/년") }, placeholder = { Text("08/29") },
-                            visualTransformation = ExpirySlash, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                        OutlinedTextField(cvcIn, { v -> cvcIn = v.filter { it.isDigit() }.take(4) }, singleLine = true, modifier = Modifier.weight(1f),
-                            label = { Text(if (hasCvc) "CVC (그대로)" else "CVC 3자리") },
-                            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
-                    }
-                    Text(
-                        "· 휴대폰 보안 칩으로 암호화해 이 폰에만 저장해요\n· 볼 때마다 지문이나 화면 잠금으로 확인하고, 10초 뒤 자동으로 가려요\n· 화면 캡처가 막혀요\n· 백업 파일에는 들어가지 않아 폰을 바꾸면 다시 넣어야 해요\n· 가장 안전한 건 저장하지 않는 거예요",
-                        color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp),
-                    )
+        kr.co.chagok.ui.common.BudSheet({ closeInput() }, if (editing) "카드 정보 수정" else "카드 정보 넣기", secure = true) {
+            SecureDialog()
+            kr.co.chagok.ui.common.SheetField(if (hasNum) "카드번호 (비우면 그대로)" else "카드번호", numIn, { v -> numIn = CardVault.cleanNumber(v).take(19) }, Modifier.padding(top = 14.dp),
+                maxLen = 40, visual = CardNumberSpacing, keyboard = KeyboardOptions(keyboardType = KeyboardType.Number))
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                kr.co.chagok.ui.common.SheetField(if (hasExp) "유효기간 (그대로)" else "유효기간 월/년", expIn, { v -> expIn = v.filter { it.isDigit() }.take(4) }, Modifier.weight(1f),
+                    maxLen = 8, placeholder = "08/29", visual = ExpirySlash, keyboard = KeyboardOptions(keyboardType = KeyboardType.Number))
+                kr.co.chagok.ui.common.SheetField(if (hasCvc) "CVC (그대로)" else "CVC 3자리", cvcIn, { v -> cvcIn = v.filter { it.isDigit() }.take(4) }, Modifier.weight(1f),
+                    maxLen = 8, visual = PasswordVisualTransformation(), keyboard = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+            }
+            Text(
+                "· 휴대폰 보안 칩으로 암호화해 이 폰에만 저장해요\n· 볼 때마다 지문이나 화면 잠금으로 확인하고, 10초 뒤 자동으로 가려요\n· 화면 캡처가 막혀요\n· 백업 파일에는 들어가지 않아 폰을 바꾸면 다시 넣어야 해요\n· 가장 안전한 건 저장하지 않는 거예요",
+                color = c.sub, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 12.dp, start = 4.dp),
+            )
+            kr.co.chagok.ui.common.SheetButtons("저장", save@{
+                val n = numIn; val v = cvcIn; val e = expIn
+                when {
+                    n.isEmpty() && v.isEmpty() && e.isEmpty() -> { toast("카드번호·유효기간·CVC 중 하나는 넣어주세요"); return@save }
+                    n.isNotEmpty() && !CardVault.validNumber(n) -> { toast("카드번호를 다시 확인해주세요"); return@save }
+                    e.isNotEmpty() && !CardVault.validExpiry(e) -> { toast("유효기간은 월/년 4자리예요 (예: 08/29)"); return@save }
+                    v.isNotEmpty() && v.length < 3 -> { toast("CVC는 숫자 3~4자리예요"); return@save }
                 }
-            },
-            confirmButton = {
-                TextButton({
-                    val n = numIn; val v = cvcIn; val e = expIn
-                    when {
-                        n.isEmpty() && v.isEmpty() && e.isEmpty() -> { toast("카드번호·유효기간·CVC 중 하나는 넣어주세요"); return@TextButton }
-                        n.isNotEmpty() && !CardVault.validNumber(n) -> { toast("카드번호를 다시 확인해주세요"); return@TextButton }
-                        e.isNotEmpty() && !CardVault.validExpiry(e) -> { toast("유효기간은 월/년 4자리예요 (예: 08/29)"); return@TextButton }
-                        v.isNotEmpty() && v.length < 3 -> { toast("CVC는 숫자 3~4자리예요"); return@TextButton }
-                    }
-                    closeInput()
-                    if (activity == null) return@TextButton
-                    authenticate(activity, "카드 정보 저장", onOk = {
-                        vault.save(a.id, n, v, e).onSuccess { refresh(); if (n.isNotEmpty()) onLast4(n.takeLast(4)) }.onFailure { e -> toast(e.message ?: "") }
-                    }, onFail = ::toast)
-                }) { Text("저장", color = c.pri) }
-            },
-            dismissButton = { TextButton({ closeInput() }) { Text("취소") } },
-        )
+                closeInput()
+                if (activity == null) return@save
+                authenticate(activity, "카드 정보 저장", onOk = {
+                    vault.save(a.id, n, v, e).onSuccess { refresh(); if (n.isNotEmpty()) onLast4(n.takeLast(4)) }.onFailure { e -> toast(e.message ?: "") }
+                }, onFail = ::toast)
+            }, { closeInput() })
+        }
     }
 }
 

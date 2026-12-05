@@ -259,13 +259,13 @@ private fun CategorySheet(vm: LedgerViewModel, t: EditTarget, income: Boolean, a
     if (n != null && old != null) {
         val subs = if (old.isRoot) all.count { !it.isRoot && it.parent == old.name } else 0
         val subText = if (subs > 0) "\n하위 분류 ${subs}개도 같이 지워져요." else ""
-        if (n == 0) AlertDialog(onDismissRequest = { usage = null }, title = { Text("${old.name} 삭제") }, text = { Text("이 분류를 쓴 내역이 없어요.$subText") },
-            confirmButton = { TextButton({ vm.deleteCategory(old, null); usage = null; onDone() }) { Text("삭제", color = c.pri) } },
-            dismissButton = { TextButton({ usage = null }) { Text("취소") } })
-        else AlertDialog(onDismissRequest = { usage = null }, title = { Text("${old.name} 삭제") },
-            text = { Text("이 분류를 쓴 내역이 ${num(n.toLong())}건 있어요.$subText\n\n내역을 지키려면 숨기기를 권해요. 지우려면 내역을 다른 분류로 옮긴 뒤 삭제해요.") },
-            confirmButton = { TextButton({ usage = null; vm.saveCategory(old, income, t.parent, old.leaf, old.icon, true) { onDone() } }) { Text("숨기기", color = c.pri) } },
-            dismissButton = { Row { TextButton({ usage = null; moving = true }) { Text("옮기고 삭제") }; TextButton({ usage = null }) { Text("취소") } } })
+        if (n == 0) kr.co.chagok.ui.common.ConfirmSheet("${old.name} 삭제", "이 분류를 쓴 내역이 없어요.$subText", "삭제",
+            onConfirm = { vm.deleteCategory(old, null); usage = null; onDone() }, onDismiss = { usage = null })
+        else kr.co.chagok.ui.common.BudSheet({ usage = null }, "${old.name} 삭제",
+            "이 분류를 쓴 내역이 ${num(n.toLong())}건 있어요.$subText\n\n내역을 지키려면 숨기기를 권해요. 지우려면 내역을 다른 분류로 옮긴 뒤 삭제해요.") {
+            kr.co.chagok.ui.common.SheetButtons("숨기기", { usage = null; vm.saveCategory(old, income, t.parent, old.leaf, old.icon, true) { onDone() } }, { usage = null })
+            kr.co.chagok.ui.common.SheetTextButton("옮기고 삭제") { usage = null; moving = true }
+        }
     }
     if (moving && old != null) ModalBottomSheet(onDismissRequest = { moving = false }, containerColor = c.card) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {

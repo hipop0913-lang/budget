@@ -187,10 +187,8 @@ fun InboxScreen(vm: LedgerViewModel, onBack: () -> Unit, onSettings: () -> Unit,
             }
         }
     }
-    if (askClear) AlertDialog(onDismissRequest = { askClear = false }, title = { Text("처리 내역을 비울까요?") },
-        text = { Text("저장하거나 무시한 알림 목록을 지워요. 가계부 내역과 확인 대기 알림은 그대로예요.") },
-        confirmButton = { TextButton({ vm.clearInboxHistory(); askClear = false }) { Text("비우기", color = c.pri) } },
-        dismissButton = { TextButton({ askClear = false }) { Text("취소") } })
+    if (askClear) kr.co.chagok.ui.common.ConfirmSheet("처리 내역을 비울까요?", "저장하거나 무시한 알림 목록을 지워요. 가계부 내역과 확인 대기 알림은 그대로예요.", "비우기",
+        onConfirm = { vm.clearInboxHistory(); askClear = false }, onDismiss = { askClear = false })
 }
 
 @Composable

@@ -346,8 +346,8 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             }
         }
         AnimatedVisibility(active != Field.NONE, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
-            NumberPad(
-                title = if (active == Field.FEE) "수수료" else "금액", accent = accent,
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(c.card).padding(start = 8.dp, end = 8.dp, bottom = 10.dp)) { kr.co.chagok.ui.common.NumberPad(
+                accent = accent,
                 onKey = { k ->
                     error = ""
                     val cur = if (active == Field.FEE) fee else amount
@@ -367,7 +367,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                     }
                 },
                 onClose = { active = Field.NONE },
-            )
+            ) }
         }
     }
 
@@ -411,17 +411,12 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
         if (old != null) renamed = when (old.name) { account -> old.id to "account"; toAccount -> old.id to "to"; else -> null }
     }
     if (askMonths) {
-        var v by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { askMonths = false }, title = { Text("할부 개월") }, text = {
-            androidx.compose.material3.OutlinedTextField(v, { x -> v = x.filter { it.isDigit() }.take(3) }, singleLine = true, label = { Text("2 ~ 60개월") },
-                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
-        }, confirmButton = { TextButton({ v.toIntOrNull()?.takeIf { it in 2..60 }?.let { months = it }; askMonths = false }) { Text("확인", color = c.pri) } },
-            dismissButton = { TextButton({ askMonths = false }) { Text("취소") } })
+        kr.co.chagok.ui.common.AmountSheet("할부 개월", "2 ~ 60개월", 0, onSave = { months = it.toInt(); askMonths = false }, onDismiss = { askMonths = false },
+            money = false, suffix = "개월", maxDigits = 2, check = { if (it in 2..60) null else "2 ~ 60개월로 넣어 주세요" })
     }
     if (confirmDelete && original != null) {
-        AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("이 내역을 삭제할까요?") }, text = { Text("삭제한 내역은 되돌릴 수 없어요.") },
-            confirmButton = { TextButton({ vm.delete(original); confirmDelete = false; onClose() }) { Text("삭제", color = c.pri) } },
-            dismissButton = { TextButton({ confirmDelete = false }) { Text("취소") } })
+        kr.co.chagok.ui.common.ConfirmSheet("이 내역을 삭제할까요?", "삭제한 내역은 되돌릴 수 없어요.", "삭제",
+            onConfirm = { vm.delete(original); confirmDelete = false; onClose() }, onDismiss = { confirmDelete = false })
     }
 }
 
@@ -555,87 +550,6 @@ private fun MoneyText(expr: String, focused: Boolean, accent: Color, size: andro
                 color = if (expr.isEmpty()) c.mut else c.ink, fontSize = size, fontWeight = FontWeight.ExtraBold,
             )
             if (focused && !calc) Box(Modifier.padding(start = 3.dp).width(2.dp).height((size.value + 2).dp).background(accent))
-        }
-    }
-}
-
-/**
- * 앱 숫자 키패드 + 계산기 (0.21.0, 시안 ① 다섯 줄 한 판).
- *  1 2 3 + ⌫
- *  4 5 6 − C
- *  7 8 9 × [완료]
- *  00  0  ÷ [완료]
- * 지우기는 오른쪽 맨 위, 완료는 오른쪽 맨 아래. = 키는 없음(식은 금액 칸에 바로 계산되어 보이고, 완료 때 확정).
- * 맨 위 손잡이를 누르거나 아래로 밀면 닫힘. 누르는 순간 키보드 진동(휴대폰 설정 따름).
- */
-@Composable
-private fun NumberPad(@Suppress("UNUSED_PARAMETER") title: String, accent: Color, onKey: (String) -> Unit, onDone: () -> Unit, onClose: () -> Unit) {
-    val c = LocalAppColors.current
-    val view = LocalView.current
-    val scope = rememberCoroutineScope()
-    val keyH = 56.dp
-    val labels = mapOf("/" to "÷", "*" to "×", "-" to "−", "+" to "+")
-    val names = mapOf("/" to "나누기", "*" to "곱하기", "-" to "빼기", "+" to "더하기", "C" to "모두 지우기", "⌫" to "지우기", "완료" to "완료")
-
-    @Composable
-    fun Key(k: String, modifier: Modifier, height: androidx.compose.ui.unit.Dp = keyH) {
-        val bs = k == "⌫"
-        val done = k == "완료"
-        val op = k in labels
-        Box(
-            modifier.height(height).padding(3.5.dp).clip(RoundedCornerShape(14.dp))
-                .background(when { done -> accent; op -> c.priSoft; else -> c.card2 })
-                .pointerInput(k) {
-                    detectTapGestures(onPress = {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        if (bs) {
-                            // 꾹 누르면 0.4초 뒤부터 연속으로 지움
-                            var repeated = false
-                            val job = scope.launch {
-                                delay(400)
-                                while (true) {
-                                    repeated = true
-                                    onKey("⌫")
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    delay(55)
-                                }
-                            }
-                            val released = tryAwaitRelease()
-                            job.cancel()
-                            if (released && !repeated) onKey(k)
-                        } else if (tryAwaitRelease()) {
-                            if (done) onDone() else onKey(k)
-                        }
-                    })
-                }.semantics { contentDescription = names[k] ?: "숫자 $k" },
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                bs -> Icon(Icons.Backspace, c.ink, 22.dp)
-                else -> Text(labels[k] ?: k, color = when { done -> Color.White; op -> c.priInk; else -> c.ink },
-                    fontSize = when { done -> 17.sp; op -> 24.sp; k == "C" -> 20.sp; else -> 23.sp },
-                    fontWeight = if (done || op) FontWeight.ExtraBold else FontWeight.SemiBold)
-            }
-        }
-    }
-
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(c.card).padding(start = 8.dp, end = 8.dp, bottom = 10.dp)) {
-        // 손잡이: 누르거나 아래로 밀면 닫기
-        Box(Modifier.fillMaxWidth().height(22.dp).pointerInput(Unit) { detectTapGestures { onClose() } }
-            .pointerInput(Unit) { detectVerticalDragGestures { _, dy: Float -> if (dy > 12f) onClose() } }
-            .semantics { contentDescription = "키패드 닫기"; role = Role.Button }, contentAlignment = Alignment.Center) {
-            Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.line))
-        }
-        Row(Modifier.fillMaxWidth()) { listOf("1", "2", "3", "+", "⌫").forEach { Key(it, Modifier.weight(1f)) } }
-        Row(Modifier.fillMaxWidth()) { listOf("4", "5", "6", "-", "C").forEach { Key(it, Modifier.weight(1f)) } }
-        Row(Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(4f)) {
-                Row(Modifier.fillMaxWidth()) { listOf("7", "8", "9", "*").forEach { Key(it, Modifier.weight(1f)) } }
-                Row(Modifier.fillMaxWidth()) {
-                    Key("00", Modifier.weight(1f)); Key("0", Modifier.weight(2f)); Key("/", Modifier.weight(1f))
-                }
-            }
-            Key("완료", Modifier.weight(1f), keyH * 2)
         }
     }
 }

@@ -93,8 +93,8 @@ class FamilyShotTest {
             f.syncNow() // 대기 중인 동기화 정리
             // 이 가족의 폰에 정기지출 두 개 추가 → 올리지 못하고 대기
             val dao = db.dao()
-            dao.saveSchedule(ScheduleEntity(name = "통신비", amount = 55_000, category = "고정지출 › 통신비", account = "생활비통장", startDate = "2026-12-01", nextDate = "2026-12-25"))
-            dao.saveSchedule(ScheduleEntity(name = "관리비", amount = 210_000, category = "고정지출 › 관리비", account = "생활비통장", startDate = "2026-12-01", nextDate = "2026-12-20"))
+            dao.saveSchedule(ScheduleEntity(name = "통신비", amount = 55_000, category = "주거/통신 › 통신료", account = "생활비통장", startDate = "2026-12-01", nextDate = "2026-12-25"))
+            dao.saveSchedule(ScheduleEntity(name = "관리비", amount = 210_000, category = "주거/통신 › 관리비", account = "생활비통장", startDate = "2026-12-01", nextDate = "2026-12-20"))
             f.syncNow()
         }
         show(f); shot("family-6-pending")

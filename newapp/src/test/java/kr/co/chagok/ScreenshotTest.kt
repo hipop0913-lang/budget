@@ -39,6 +39,7 @@ class ScreenshotTest {
     private fun seed() = runBlocking {
         val app = RuntimeEnvironment.getApplication() as ChagokApp
         app.backup.import(File(dir.parentFile, "legacy-sample.json").readText(), app.settings)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { kr.co.chagok.data.CategorySplit.run(app.db) } // 앱에서는 백업을 불러오면 바로 정리됨
         app.settings.assetView = "list"
         app.settings.calendarView = "month"
         // 꾸민 자산 예시
@@ -322,8 +323,8 @@ class ScreenshotTest {
             val prev = ym.minusMonths(1)
             dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "적금", kind = kr.co.chagok.data.Kind.TRANSFER, amount = 500_000, account = "생활비통장", toAccount = "저축통장", freq = "monthly", anchor = 1, startDate = prev.atDay(1).toString(), nextDate = prev.atDay(1).toString()))
             dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "넷플릭스", amount = 17_000, category = "문화/여가", account = "생활 신용카드", freq = "monthly", anchor = today.dayOfMonth, startDate = day(today.dayOfMonth), nextDate = day(today.dayOfMonth)))
-            dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "통신비", amount = 55_000, category = "고정지출 › 통신료", account = "생활비통장", freq = "monthly", anchor = 25, startDate = day(25), nextDate = day(25)))
-            dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "관리비", amount = 180_000, category = "고정지출 › 관리비", account = "생활비통장", freq = "monthly", anchor = 31, startDate = prev.atEndOfMonth().toString(), nextDate = prev.atEndOfMonth().toString(), mode = "confirm"))
+            dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "통신비", amount = 55_000, category = "주거/통신 › 통신료", account = "생활비통장", freq = "monthly", anchor = 25, startDate = day(25), nextDate = day(25)))
+            dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "관리비", amount = 180_000, category = "주거/통신 › 관리비", account = "생활비통장", freq = "monthly", anchor = 31, startDate = prev.atEndOfMonth().toString(), nextDate = prev.atEndOfMonth().toString(), mode = "confirm"))
             dao.saveInstallment(kr.co.chagok.data.InstallmentEntity(name = "노트북", total = 2_390_000, months = 12, startDate = kr.co.chagok.data.Recur.dayIn(ym.minusMonths(2), 10).toString(), category = "문화/여가", account = "생활 신용카드", note = "노트북"))
             dao.saveFavorite(kr.co.chagok.data.FavoriteEntity(name = "점심", amount = 9_500, category = "식비 › 점심식대", account = "체크카드", note = "점심"))
             dao.saveFavorite(kr.co.chagok.data.FavoriteEntity(name = "지하철", amount = 1_450, category = "교통/차량", account = "체크카드", note = "지하철"))
@@ -388,14 +389,14 @@ class ScreenshotTest {
             val app = RuntimeEnvironment.getApplication() as ChagokApp
             val dao = app.db.dao()
             dao.clearBudgets()
-            dao.saveBudgets(listOf("" to 2_000_000L, "식비" to 400_000L, "고정지출" to 300_000L, "교통/차량" to 100_000L, "문화/여가" to 50_000L)
+            dao.saveBudgets(listOf("" to 2_000_000L, "식비" to 400_000L, "주거/통신" to 300_000L, "교통/차량" to 100_000L, "문화/여가" to 50_000L)
                 .map { (c, a) -> kr.co.chagok.data.BudgetEntity("2026-11", c, a) })
             app.settings.recentSearches = listOf("스타벅스", "관리비", "택시")
             // 예산 화면 정기지출 칸: 11월에 들어간 정기 일정 (완료 2 · 확인 필요 1)
             app.db.openHelper.writableDatabase.execSQL("DELETE FROM schedule_runs")
             app.db.openHelper.writableDatabase.execSQL("DELETE FROM schedules")
             listOf(Triple("관리비", 214_000L, 1), Triple("통신료 · 인터넷", 98_000L, 3), Triple("보험료", 308_000L, 25)).forEach { (n, a, d) ->
-                dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = n, amount = a, category = "고정지출", account = "생활 신용카드", anchor = d,
+                dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = n, amount = a, category = "주거/통신", account = "생활 신용카드", anchor = d,
                     startDate = "2026-11-%02d".format(d), nextDate = "2026-11-%02d".format(d),
                     mode = if (d == 25) kr.co.chagok.data.ScheduleMode.CONFIRM else kr.co.chagok.data.ScheduleMode.AUTO))
             }

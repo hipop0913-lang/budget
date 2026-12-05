@@ -107,6 +107,11 @@ class Settings(context: Context) {
         get() = prefs.getString("calendar_view", "month") ?: "month"
         set(v) = prefs.edit().putString("calendar_view", v).apply()
 
+    /** 고정지출 분류 정리(0.24.0)를 이 폰에서 했는지 */
+    var categorySplitDone: Boolean
+        get() = prefs.getBoolean("category_split_done", false)
+        set(v) = prefs.edit().putBoolean("category_split_done", v).apply()
+
     var started: Boolean
         get() = prefs.getBoolean("started", false)
         set(v) = prefs.edit().putBoolean("started", v).apply()

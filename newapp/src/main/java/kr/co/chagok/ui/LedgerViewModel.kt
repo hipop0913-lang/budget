@@ -188,10 +188,21 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     ) { s, r, i, p, f -> RecurData(s, r, i, p, f) }.stateIn(viewModelScope, SharingStarted.Eagerly, RecurData())
 
     /** 그날이 온 일정 · 할부 회차 입력 (앱을 열 때마다). 기존 앱 자료는 처음 한 번 옮김 */
-    fun processDue() = viewModelScope.launch {
+    fun processDue(afterImport: Boolean = false) = viewModelScope.launch {
         if (!settings.started) return@launch
         runCatching { chagok.backup.adoptLegacyRecurOnce(settings) }
+        splitCategories(force = afterImport)
         RecurRunner(dao).run()
+    }
+
+    /** 고정지출 분류 정리 (이 폰에서 처음 한 번 · 백업을 불러온 뒤). 바뀌었으면 가족에게도 */
+    private suspend fun splitCategories(force: Boolean) {
+        if (!force && settings.categorySplitDone) return
+        val r = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { kr.co.chagok.data.CategorySplit.run(chagok.db) } }
+        if (r.isSuccess) {
+            settings.categorySplitDone = true
+            if (r.getOrDefault(false)) chagok.family.syncSoon()
+        }
     }
 
     fun saveSchedule(s: ScheduleEntity, done: () -> Unit = {}) = viewModelScope.launch {
@@ -457,7 +468,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun importBackup(text: String, done: (Result<ImportResult>) -> Unit) = viewModelScope.launch {
         val r = runCatching { chagok.backup.import(text, settings) }
-        if (r.isSuccess) { started.value = true; refreshPeriods(); CardVault(getApplication()).clearAll(); processDue() }
+        if (r.isSuccess) { started.value = true; refreshPeriods(); CardVault(getApplication()).clearAll(); processDue(afterImport = true) }
         done(r)
     }
 

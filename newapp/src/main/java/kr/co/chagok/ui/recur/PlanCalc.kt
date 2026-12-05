@@ -126,4 +126,22 @@ object PlanCalc {
     }
 
     fun doneCount(i: InstallmentEntity, r: RecurData): Int = r.parts.count { it.installmentId == i.id }
+
+    /** 끝난 할부: 멈췄거나 모든 회차가 들어감 */
+    fun finished(i: InstallmentEntity, r: RecurData): Boolean = i.closed || doneCount(i, r) >= i.months
+
+    /** 마지막 회차 날짜 */
+    fun lastDate(i: InstallmentEntity): LocalDate = Recur.partDate(LocalDate.parse(i.startDate), i.months)
+
+    /** 아직 안 들어간 다음 회차 (없으면 null) */
+    fun nextPart(i: InstallmentEntity, r: RecurData): Int? {
+        val made = r.parts.filter { it.installmentId == i.id }.map { it.number }.toSet()
+        return (1..i.months).firstOrNull { it !in made }
+    }
+
+    /** 정기 · 할부 탭의 합계 (수입 · 건너뜀은 뺌. 지난달 미확인 줄은 호출 쪽에서 뺌) */
+    fun sum(items: List<PlanItem>): Pair<Long, Long> {
+        val counted = items.filter { it.kind != Kind.INCOME && it.status != PlanStatus.SKIPPED }
+        return counted.sumOf { it.amount } to counted.filter { it.status == PlanStatus.AUTO_DONE || it.status == PlanStatus.DONE }.sumOf { it.amount }
+    }
 }

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
@@ -341,6 +342,16 @@ class ScreenshotTest {
         rule.onNodeWithText("정기·할부").performClick()
         settle()
         shot("$prefix-recur")
+        val tab = { name: String -> androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab) and androidx.compose.ui.test.hasContentDescription(name, substring = true) }
+        rule.onNode(tab("정기")).performClick()
+        settle()
+        shot("$prefix-recur-regular")
+        rule.onNode(tab("할부")).performClick()
+        settle()
+        assert(rule.onAllNodesWithContentDescription("남은 할부", substring = true).fetchSemanticsNodes().isNotEmpty())
+        shot("$prefix-recur-installments")
+        rule.onNode(tab("전체")).performClick()
+        settle()
         // 통계 정기지출 카드 (할부 · 적금은 빠짐) → 접기 → "정기 일정 관리"로 돌아오기
         rule.onNodeWithContentDescription("뒤로").performClick()
         settle()
@@ -358,7 +369,7 @@ class ScreenshotTest {
         settle()
         rule.onNodeWithText("정기 일정 관리").performScrollTo().performClick()
         settle()
-        rule.onNodeWithContentDescription("노트북 할부", substring = true).performScrollTo().performClick()
+        rule.onAllNodesWithContentDescription("노트북 할부", substring = true).onFirst().performScrollTo().performClick()
         settle()
         shot("$prefix-installment")
         rule.onNodeWithContentDescription("뒤로").performClick()

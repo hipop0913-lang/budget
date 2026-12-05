@@ -106,6 +106,21 @@ class RecurTest {
         assertEquals(listOf("건너뛴 회비", "실손보험"), PlanCalc.fixed(r, entries, d("2027-01-01"), d("2027-01-31"), d("2026-12-20")).items.map { it.name })
     }
 
+    @Test fun installmentTab() {
+        val i = InstallmentEntity(id = 1, name = "노트북", total = 1_200_000, months = 3, startDate = "2026-11-10")
+        val part = { n: Int -> kr.co.chagok.data.InstallmentPartEntity(1, n, 100L + n, "2026-12-10") }
+        val r = { parts: List<kr.co.chagok.data.InstallmentPartEntity> -> RecurData(emptyList(), emptyList(), listOf(i), parts, emptyList()) }
+        assertEquals(d("2027-01-10"), PlanCalc.lastDate(i))
+        assertEquals(2, PlanCalc.nextPart(i, r(listOf(part(1)))))
+        assertEquals(false, PlanCalc.finished(i, r(listOf(part(1), part(2)))))
+        assertEquals(true, PlanCalc.finished(i, r(listOf(part(1), part(2), part(3)))))
+        assertEquals(null, PlanCalc.nextPart(i, r(listOf(part(1), part(2), part(3)))))
+        assertEquals(true, PlanCalc.finished(i.copy(closed = true), r(emptyList())))
+        // 12월 합계: 2회차 400,000 중 들어간 것 400,000
+        val plan = PlanCalc.plan(r(listOf(part(1), part(2))), d("2026-12-01"), d("2026-12-31"), d("2026-12-20"))
+        assertEquals(400_000L to 400_000L, PlanCalc.sum(plan.items))
+    }
+
     @Test fun legacyAdopt() = runBlocking {
         val dao = app.db.dao()
         // 이미 새 앱으로 옮긴 내역 (번호는 기존 앱과 다름)

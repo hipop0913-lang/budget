@@ -140,13 +140,14 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
         if (a <= 0) { error = if (Calc.hasOp(amount)) "계산 결과를 확인해주세요" else "금액을 입력해주세요"; return null }
         if (kind != Kind.TRANSFER && category.isBlank()) { error = "분류를 골라주세요"; return null }
         if (kind == Kind.TRANSFER && (toAccount.isBlank() || toAccount == account)) { error = "입금 자산을 출금과 다르게 골라주세요"; return null }
+        if (kind != Kind.INCOME && Calc.hasOp(fee) && Calc.eval(fee) == null) { error = "계산 결과를 확인해주세요"; return null }
         return EntryEntity(
             id = original?.id ?: 0, kind = kind, amount = a,
             category = if (kind == Kind.TRANSFER) "" else category,
             note = note.trim(), date = date, account = account.ifBlank { "미지정" },
             toAccount = if (kind == Kind.TRANSFER) toAccount else "",
             counterparty = if (kind == Kind.TRANSFER) "" else party.trim(),
-            fee = if (kind == Kind.TRANSFER) Calc.eval(fee) ?: 0 else 0,
+            fee = if (kind == Kind.INCOME) 0 else Calc.eval(fee) ?: 0,
             memo = memo.trim(), remark = original?.remark ?: "", photoUri = photos,
             time = seed?.time ?: "", tags = original?.tags ?: "", autoDebit = original?.autoDebit ?: false,
             createdAt = original?.createdAt ?: System.currentTimeMillis(),
@@ -163,7 +164,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             if (original != null) IconButton(Icons.Trash, "내역 삭제", { confirmDelete = true }, tint = c.sub)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Segmented(listOf("지출", "수입", "이체"), kind, { k -> if (k != kind) { kind = k; category = "" } }, Modifier.padding(top = 4.dp),
+            Segmented(listOf("지출", "수입", "이체"), kind, { k -> if (k != kind) { kind = k; category = ""; fee = "" } }, Modifier.padding(top = 4.dp),
                 colors = listOf(c.pri, c.inc, c.transfer))
             // 즐겨찾기: 누르면 한 번에 채움
             if (fresh && recurData.favorites.isNotEmpty()) {
@@ -191,10 +192,33 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                     Text(dateLabel(LocalDate.parse(date)), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Divider()
-                Row1("금액", height = if (Calc.hasOp(amount)) 72.dp else 60.dp, onClick = { focus.clearFocus(); active = Field.AMOUNT }) {
+                // 지출: 포인트 · 할인 칸은 처음엔 접혀 있고 금액 줄 오른쪽 "+ 포인트"로 펼침
+                val showPoints = kind == Kind.EXPENSE && (fee.isNotEmpty() || active == Field.FEE)
+                Row1("금액", height = if (Calc.hasOp(amount)) 72.dp else 60.dp, onClick = { focus.clearFocus(); active = Field.AMOUNT },
+                    trailing = if (kind == Kind.EXPENSE && !showPoints) {
+                        {
+                            Box(Modifier.padding(end = 4.dp).height(32.dp).clip(RoundedCornerShape(12.dp)).background(c.card2)
+                                .clickable(role = Role.Button) { focus.clearFocus(); active = Field.FEE }.padding(horizontal = 10.dp)
+                                .semantics { contentDescription = "포인트 · 할인 넣기" }, contentAlignment = Alignment.Center) {
+                                Text("+ 포인트", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    } else null) {
                     MoneyText(amount, active == Field.AMOUNT, accent, 22.sp)
                 }
                 Divider(if (active == Field.AMOUNT) accent else null)
+                if (showPoints) {
+                    val paid = Calc.eval(amount) ?: 0
+                    val used = Calc.eval(fee) ?: 0
+                    val sum = paid > 0 && used > 0
+                    Row1("포인트", height = (if (Calc.hasOp(fee)) 64.dp else 50.dp) + (if (sum) 14.dp else 0.dp), onClick = { focus.clearFocus(); active = Field.FEE }) {
+                        Column {
+                            MoneyText(fee, active == Field.FEE, accent, 15.sp)
+                            if (sum) Text("물건 값 ${num(paid + used)}원 (낸 돈 + 포인트)", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 1.dp))
+                        }
+                    }
+                    Divider(if (active == Field.FEE) accent else null)
+                }
                 if (kind != Kind.TRANSFER) {
                     Row1("분류", onClick = { focus.clearFocus(); active = Field.NONE; picker = "category" }) {
                         if (category.isEmpty()) Text("분류 고르기", color = c.mut, fontSize = 15.sp)

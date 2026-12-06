@@ -15,6 +15,7 @@ object Kind {
 /**
  * 내역 한 건. 분류는 기존 앱처럼 "식비 › 점심식대" 형태의 전체 경로 문자열.
  * 이체는 account(출금) → toAccount(입금), fee는 지출로 잡는다.
+ * 지출의 fee 는 포인트 · 할인으로 쓴 금액: amount 가 실제로 낸 돈(지출 합계에 들어감), fee 는 기록만.
  */
 @Entity(tableName = "entries", indices = [Index("date"), Index(value = ["uid"], unique = true)])
 data class EntryEntity(
@@ -48,6 +49,8 @@ data class EntryEntity(
         else -> amount
     }
     val incomeAmount: Long get() = if (kind == Kind.INCOME) amount else 0
+    /** 지출에 쓴 포인트 · 할인 (합계 · 잔액에는 안 들어감) */
+    val points: Long get() = if (kind == Kind.EXPENSE) fee else 0
     val rootCategory: String get() = category.substringBefore(" › ")
     val subCategory: String get() = if (category.contains(" › ")) category.substringAfter(" › ") else ""
 }

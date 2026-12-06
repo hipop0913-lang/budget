@@ -317,7 +317,7 @@ private fun EntryRow(e: EntryEntity, icon: String, pick: Pick) {
     val view = androidx.compose.ui.platform.LocalView.current
     val title = e.note.ifBlank { e.counterparty.ifBlank { if (e.kind == Kind.TRANSFER) "이체" else e.subCategory.ifBlank { e.rootCategory } } }
     val meta = if (e.kind == Kind.TRANSFER) "${assetLabel(e.account)} → ${assetLabel(e.toAccount)}" + (if (e.fee > 0) " · 수수료 ${num(e.fee)}" else "")
-    else e.category.ifBlank { "미분류" } // 지출 수단은 메인 목록에 표시하지 않음
+    else e.category.ifBlank { "미분류" } + (if (e.points > 0) " · 포인트 ${num(e.points)}" else "") // 지출 수단은 메인 목록에 표시하지 않음
     Row(
         Modifier.fillMaxWidth().background(if (on) c.priSoft else Color.Transparent)
             .combinedClickable(

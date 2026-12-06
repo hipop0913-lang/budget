@@ -5,6 +5,9 @@ import kr.co.chagok.data.Kind
 
 /** 통계 계산 (화면과 떼어 시험할 수 있게) */
 object StatsCalc {
+    /** 포인트 · 할인으로 아낀 돈 */
+    fun points(entries: List<kr.co.chagok.data.EntryEntity>): Long = entries.sumOf { it.points }
+
     const val FEE = "이체 수수료"
     const val NONE = "미분류"
     const val OTHER = "기타"

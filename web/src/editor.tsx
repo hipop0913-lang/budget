@@ -38,7 +38,7 @@ export function Editor({ start, fromSms, onClose }: EditorProps) {
     ...start, kind, amount: a, date, note: note.trim(), memo: memo.trim(),
     category: kind === Kind.TRANSFER ? '' : category,
     account: account || '미지정', toAccount: kind === Kind.TRANSFER ? toAccount : '',
-    counterparty: kind === Kind.TRANSFER ? '' : party.trim(), fee: kind === Kind.TRANSFER ? start.fee : 0,
+    counterparty: kind === Kind.TRANSFER ? '' : party.trim(), fee: kind === start.kind && kind !== Kind.INCOME ? start.fee : 0, // 지출은 포인트 · 할인 (앱에서 넣은 값 유지)
   })
   const dupe = useMemo(() => (editing ? undefined : duplicate(draft(), s.entries)), [editing, kind, a, date, s.entries])
 

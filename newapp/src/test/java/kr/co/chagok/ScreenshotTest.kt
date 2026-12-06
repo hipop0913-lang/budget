@@ -115,6 +115,12 @@ class ScreenshotTest {
         shot("$prefix-editor-amount") // 입력 막대는 숫자 뒤, "원" 앞
         listOf("숫자 00", "숫자 0", "더하기", "숫자 3", "숫자 5", "숫자 00").forEach { rule.onNodeWithContentDescription(it).performClick() }
         shot("$prefix-editor-calc")
+        // 포인트 · 할인: 금액 줄 오른쪽에서 펼침
+        rule.onNodeWithContentDescription("포인트 · 할인 넣기").performClick()
+        listOf("숫자 5", "숫자 00").forEach { rule.onNodeWithContentDescription(it).performClick() }
+        settle()
+        rule.onNodeWithText("물건 값 16,000원 (낸 돈 + 포인트)").assertExists()
+        shot("$prefix-editor-points")
         rule.onNodeWithContentDescription("키패드 닫기").performClick()
         // S-1 추천 → S-3 지난번 기록
         rule.onNodeWithContentDescription("내용").performClick()

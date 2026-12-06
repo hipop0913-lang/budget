@@ -117,6 +117,8 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
                     Text("원", color = c.pri, fontSize = 21.sp, fontWeight = FontWeight.Black, modifier = Modifier.alignByBaseline().padding(start = 2.dp))
                 }
                 if (prevTotal > 0 || total > 0) Text(compare, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                val saved = StatsCalc.points(now)
+                if (saved > 0) Text("포인트 · 할인으로 ${num(saved)}원 아꼈어요", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
                 if (total == 0L) Text("이 달에는 지출이 없어요", color = c.mut, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
                 else ShareBar(top, colorOf)
             }

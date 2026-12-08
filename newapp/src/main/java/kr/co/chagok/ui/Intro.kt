@@ -2,8 +2,6 @@ package kr.co.chagok.ui
 
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -18,71 +16,167 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kr.co.chagok.ui.common.MoaLogo
+import kr.co.chagok.ui.theme.Pretendard
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.random.Random
 
 /*
- * 시작 화면 (0.20.0, 시안 ⑤ 더하기 빼기): cal. · pic. 처럼 크림 바탕에 검은 글자, 코랄 마침표.
- *  파란 +(수입)와 코랄 −(지출)가 양쪽에서 와서 부딪치고, 반짝 터진 뒤 남은 코랄 점(남은 돈)이
- *  톡 튀어 마침표 자리에 앉으면 b · u · d 가 차례로 튀어나온다.
- *  2.7초 + 사라지기 0.3초. 누르면 바로 끝 장면으로, 휴대폰 애니메이션 끄기면 건너뜀. 소리 없음.
+ * 시작 화면 (0.31.0, moa. "소용돌이").
+ *  크림 바탕 위로 색색의 점 수백 개가 사방에서 빨려 들어와 o 자리에서 빙글빙글 돌다가,
+ *  o 에 가까운 것부터 풀려나 m · o · a 글자 자리에 하나씩 내려앉는다. 점들이 먹색으로 물들어 하나의 글자로 녹고,
+ *  바깥 궤도를 돌던 코랄 점이 마지막에 빠져나와 마침표 자리에 통 튄다. 아래에 "우리 집 가계부".
+ *  약 2.1초 + 머무름 + 사라지기 0.3초. 누르면 바로 끝 장면으로, 휴대폰 애니메이션 끄기면 건너뜀. 소리 없음.
  *  안드로이드 12+ 시스템 시작 화면은 같은 크림 단색(아이콘 없음)이라 그대로 이어짐.
  *
- * 좌표는 BudLogo 와 같은 글자 단위(Inter Bold, 글자 높이 2048 기준). 기준선 y = 0, 위가 음수.
+ * 좌표는 dp, 원점은 로고 가운데. 로고 폭 204dp (MoaLogo 글자 단위 1 = 0.5dp).
  */
 
-private const val END = 2700f
-private const val TOTAL = 3000f
+private const val END = 2300f
+private const val TOTAL = 2600f
 private val CREAM = Color(0xFFF4F1EA)
 private val INK = Color(0xFF1C1C1E)
 private val CORAL = Color(0xFFF25B50)
-private val BLUE = Color(0xFF3E7BFA)
+private val GOLD = Color(0xFFFFC346)
+private val MINT = Color(0xFF65BA9A)
+private val SMOKE = Color(0xFF2E2E33)
+private val TAG = Color(0xFF9A9184)
+private val PAL = arrayOf(CORAL, GOLD, MINT, CORAL, GOLD, SMOKE)
+private const val TAU = (PI * 2).toFloat()
 
-private val EO = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)   // 빠르게 와서 부드럽게 멈춤
-private val EI = CubicBezierEasing(0.55f, 0f, 1f, 0.45f)   // 천천히 출발해 빨라짐 (떨어질 때)
-private val BK = CubicBezierEasing(0.3f, 1.6f, 0.5f, 1f)   // 살짝 넘쳤다 돌아옴
-private val OUT = CubicBezierEasing(0f, 0f, 0.58f, 1f)
-private val INOUT = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
+private const val S = 0.5f                                    // 글자 단위 → dp
+private const val CXU = 191f; private const val CYU = 50f      // 로고 가운데 (글자 단위)
+private fun ux(u: Float) = (u - CXU) * S
+private fun uy(v: Float) = (v - CYU) * S
+private val OCX = ux(MoaLogo.O_X); private val OCY = uy(MoaLogo.O_Y)
+private val OR = MoaLogo.O_R * S
+private val DX = ux(MoaLogo.DOT_X); private val DY = uy(MoaLogo.DOT_Y); private val DR = MoaLogo.DOT_R * S
+private const val LAND = 2.15f                                // 내려앉은 점 반지름
 
-/** 키 한 점. easing 은 이 점에서 다음 점까지에 쓰임 (CSS 키프레임과 같음) */
-private class K(val t: Float, val v: Float, val e: Easing = LinearEasing)
+private val WORD = PathParser().parsePathString(MoaLogo.M + MoaLogo.O + MoaLogo.A).toPath()
+private val WORD_STROKE = Stroke(MoaLogo.STROKE, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-private fun track(t: Float, vararg k: K): Float {
-    if (t <= k[0].t) return k[0].v
-    for (i in 0 until k.size - 1) {
-        val a = k[i]; val b = k[i + 1]
-        if (t < b.t) return a.v + (b.v - a.v) * a.e.transform((t - a.t) / (b.t - a.t))
-    }
-    return k.last().v
+private fun cl(x: Float) = x.coerceIn(0f, 1f)
+private fun k(t: Float, a: Float, b: Float) = cl((t - a) / (b - a))
+private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
+private fun eOC(x: Float) = 1f - (1f - x).pow(3)
+private fun eIQ(x: Float) = x * x
+private fun eIOC(x: Float) = if (x < .5f) 4f * x * x * x else 1f - (-2f * x + 2f).pow(3) / 2f
+private fun eIOS(x: Float) = -(cos(PI.toFloat() * x) - 1f) / 2f
+private fun eOB(x: Float, s: Float = 1.7f) = if (x <= 0f) 0f else if (x >= 1f) 1f else 1f + (s + 1f) * (x - 1f).pow(3) + s * (x - 1f).pow(2)
+
+/** 점 하나: 도착 자리(tx, ty) · 소용돌이 궤도 · 나타나는 때 · 풀려나는 때 */
+private class Dot(
+    val tx: Float, val ty: Float, val th0: Float, val r0: Float, val w: Float, val r1: Float,
+    val d: Float, val size: Float, val col: Color, val t2: Float,
+)
+
+/** 글자 단위 (u, v) 가 로고 선 안쪽인지 (선 가운데에서 반 굵기 이내) */
+private fun inside(u: Float, v: Float): Boolean {
+    val h = 12.6f
+    for (x in floatArrayOf(0f, 44f, 88f)) if (hypot(u - x, v - v.coerceIn(35f, 87f)) <= h) return true
+    if (hypot(u - 332f, v - v.coerceIn(13f, 87f)) <= h) return true
+    for (cx in floatArrayOf(22f, 66f)) if (v <= 35f && abs(hypot(u - cx, v - 35f) - 22f) <= h) return true
+    for (cx in floatArrayOf(MoaLogo.O_X, 295f)) if (abs(hypot(u - cx, v - MoaLogo.O_Y) - MoaLogo.O_R) <= h) return true
+    return false
 }
 
-// 글자 경로 (BudLogo 와 같은 모양을 글자별로 나눔)
-private val B = PathParser().parsePathString("M754 19C1012 19 1209 -185 1209 -557C1209 -939 1004 -1132 756 -1132C566 -1132 478 -1019 437 -930H428V-1490H128V0H423V-179H437C479 -89 571 19 754 19ZM662 -222C509 -222 421 -356 421 -558C421 -761 508 -892 662 -892C819 -892 902 -754 902 -558C902 -361 818 -222 662 -222Z").toPath()
-private val U = PathParser().parsePathString("M1763.04 14C1933.04 14 2047.04 -74 2110.04 -232L2114.04 0H2398.04V-1118H2097.04V-471C2097.04 -323 2007.04 -237 1880.04 -237C1754.04 -237 1678.04 -320 1678.04 -459V-1118H1378.04V-407C1378.04 -145 1531.04 14 1763.04 14Z").toPath()
-private val D = PathParser().parsePathString("M3021.08 19C3203.08 19 3296.08 -89 3337.08 -179H3352.08V0H3647.08V-1490H3347.08V-930H3337.08C3297.08 -1019 3209.08 -1132 3019.08 -1132C2771.08 -1132 2565.08 -939 2565.08 -557C2565.08 -185 2763.08 19 3021.08 19ZM3113.08 -222C2957.08 -222 2873.08 -361 2873.08 -558C2873.08 -754 2955.08 -892 3113.08 -892C3267.08 -892 3353.08 -761 3353.08 -558C3353.08 -356 3266.08 -222 3113.08 -222Z").toPath()
-private val LETTERS = listOf(Triple(B, 668f, 1340f), Triple(U, 1888f, 1440f), Triple(D, 3106f, 1540f)) // 경로 · 가운데 x · 튀어나오는 때(ms)
+/** 로고 면을 벌집 격자(7.6 간격)로 나눈 자리마다 점 하나 (약 400개). 시드가 같아 매번 같은 움직임 */
+private val DOTS: List<Dot> by lazy {
+    val rnd = Random(21)
+    val out = ArrayList<Dot>()
+    val step = 7.6f
+    var row = 0; var y = 2f
+    while (y < 140f) {
+        var x = 2f + if (row % 2 == 1) step / 2f else 0f
+        while (x < 470f) {
+            val u = x - 25f; val v = y - 20f
+            if (inside(u, v)) {
+                val tx = ux(u); val ty = uy(v)
+                out += Dot(
+                    tx, ty, th0 = rnd.nextFloat() * TAU, r0 = 220f + rnd.nextFloat() * 260f, w = 4.2f + rnd.nextFloat() * 2.4f,
+                    r1 = OR + (rnd.nextFloat() - .5f) * 18f, d = rnd.nextFloat() * 300f, size = 1.6f + rnd.nextFloat() * 2.8f,
+                    col = PAL[min(PAL.size - 1, (rnd.nextFloat() * PAL.size).toInt())],
+                    t2 = 860f + hypot(tx - OCX, ty - OCY) * 2.3f + rnd.nextFloat() * 110f,
+                )
+            }
+            x += step
+        }
+        y += step * .866f; row++
+    }
+    out
+}
 
-private const val LEFT = 128f; private const val RIGHT = 4249f; private const val TOP = -1490f; private const val BOTTOM = 19f
-private const val XC = (LEFT + RIGHT) / 2f        // 글자 묶음 가운데
-private const val DOT_X = 4076f; private const val DOT_Y = -153f; private const val DOT_R = 173f
-private const val SYM_Y = -560f                   // +, − 가 지나가는 높이 (소문자 가운데쯤)
+/** 소용돌이 궤도 위 자리 → o[0], o[1], 각도 o[2]. 안쪽으로 들어올수록 빨리 돈다 */
+private fun vortex(th0: Float, r0: Float, w: Float, r1: Float, d: Float, t: Float, o: FloatArray) {
+    val inf = eIOC(k(t, d, 760f + d * .4f))
+    val th = th0 + w * max(0f, t) / 1000f * (1f + 1.2f * inf)
+    val r = lerp(r0, r1, inf)
+    o[0] = OCX + cos(th) * r; o[1] = OCY + sin(th) * r * .9f; o[2] = th
+}
+
+private fun bez(ax: Float, ay: Float, cx: Float, cy: Float, bx: Float, by: Float, e: Float, o: FloatArray) {
+    val a = (1 - e) * (1 - e); val b = 2 * (1 - e) * e; val c = e * e
+    o[0] = a * ax + b * cx + c * bx; o[1] = a * ay + b * cy + c * by
+}
+
+/** 점의 t 시점 자리: 궤도를 돌다 t2 부터 0.44초 동안 궤도 방향으로 빠져나와 제자리로 */
+private fun place(p: Dot, t: Float, o: FloatArray) {
+    val q = k(t, p.t2, p.t2 + 440f)
+    vortex(p.th0, p.r0, p.w, p.r1, p.d, if (q <= 0f) t else p.t2, o)
+    if (q <= 0f) return
+    val fx = o[0]; val fy = o[1]; val th = o[2]
+    bez(fx, fy, fx - sin(th) * 34f, fy + cos(th) * 34f, p.tx, p.ty, eOC(q), o)
+}
+
+// 마침표: 바깥 궤도를 돌다 1.42초에 빠져나와 1.7초에 내려앉음
+private const val P_TH0 = 1.2f; private const val P_R0 = 300f; private const val P_W = 3.6f
+private val P_R1 = OR + 26f
+
+private fun dotPlace(t: Float, o: FloatArray) {
+    val pq = k(t, 1420f, 1700f)
+    vortex(P_TH0, P_R0, P_W, P_R1, 0f, if (pq <= 0f) t else 1420f, o)
+    if (pq <= 0f) return
+    val fx = o[0]; val fy = o[1]
+    bez(fx, fy, lerp(fx, DX, .6f), min(fy, DY) - 90f, DX, DY, eIQ(pq), o)
+}
 
 @Composable
 fun Intro(@Suppress("UNUSED_PARAMETER") full: Boolean, onDone: () -> Unit) {
     val context = LocalContext.current
     val time = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    val measurer = rememberTextMeasurer()
+    val tag = remember(measurer) {
+        measurer.measure("우리 집 가계부", TextStyle(color = TAG, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Pretendard, letterSpacing = 1.sp))
+    }
 
     LaunchedEffect(Unit) {
         val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
@@ -106,59 +200,52 @@ fun Intro(@Suppress("UNUSED_PARAMETER") full: Boolean, onDone: () -> Unit) {
                     }
                 }
             }
-            .semantics { contentDescription = "bud. 시작 화면" },
-    ) { drawIntro(time.value) }
+            .semantics { contentDescription = "moa. 시작 화면" },
+    ) { drawIntro(min(time.value, END), tag) }
 }
 
-private fun DrawScope.drawIntro(t: Float) {
-    // 글자 높이 64dp (폭 약 175dp), 화면 가운데보다 살짝 위
-    val s = 64.dp.toPx() / (BOTTOM - TOP)
-    val ox = size.width / 2f - XC * s
-    val oy = size.height * 0.46f - (TOP + BOTTOM) / 2f * s
-    withTransform({ translate(ox, oy); scale(s, s, Offset.Zero) }) {
-        // 1) + (수입) 와 − (지출) 가 양쪽에서 와서 부딪침
-        if (t < 800f) {
-            val arm = 400f; val w = 250f
-            val px = track(t, K(0f, -5440f, EO), K(560f, -576f), K(680f, -128f, EI), K(800f, 0f))
-            val rot = track(t, K(0f, -180f, EO), K(560f, 0f))
-            val sx = track(t, K(0f, 1f), K(560f, 1f), K(680f, 0.7f, EI), K(800f, 0f))
-            val sy = track(t, K(0f, 1f), K(560f, 1f), K(680f, 1.2f, EI), K(800f, 0f))
-            withTransform({ translate(XC + px, SYM_Y); scale(sx, sy, Offset.Zero); rotate(rot, Offset.Zero) }) {
-                drawLine(BLUE, Offset(-arm, 0f), Offset(arm, 0f), w, StrokeCap.Round)
-                drawLine(BLUE, Offset(0f, -arm), Offset(0f, arm), w, StrokeCap.Round)
+private fun DrawScope.drawIntro(t: Float, tag: TextLayoutResult) {
+    val cy = size.height * .475f
+    val o = FloatArray(3)
+    val dp = density
+    withTransform({ translate(size.width / 2f, cy); scale(dp, dp, Offset.Zero) }) {
+        // 1) 점들: 나타나서 → 소용돌이 → 글자 자리로. 날아가는 동안은 짧은 잔상
+        val m = k(t, 1520f, 1780f)
+        for (p in DOTS) {
+            val pop = eOB(k(t, p.d * .6f, p.d * .6f + 260f))
+            if (pop <= 0f) continue
+            val q = k(t, p.t2, p.t2 + 440f)
+            val r = lerp(p.size, LAND, eOC(q)) * pop * (1f + m * .5f)
+            val col = lerp(p.col, INK, k(q, .55f, 1f))
+            if (q < 1f && m <= 0f) {
+                if (t >= 36f) { place(p, t - 36f, o); drawCircle(col, r * .8f, Offset(o[0], o[1]), alpha = .12f) }
+                if (t >= 18f) { place(p, t - 18f, o); drawCircle(col, r * .8f, Offset(o[0], o[1]), alpha = .26f) }
             }
-            withTransform({ translate(XC - px, SYM_Y); scale(sx, sy, Offset.Zero) }) {
-                drawLine(CORAL, Offset(-arm, 0f), Offset(arm, 0f), w, StrokeCap.Round)
+            if (m >= 1f) continue
+            place(p, t, o)
+            drawCircle(col, r, Offset(o[0], o[1]), alpha = 1f - m)
+        }
+        // 2) 점들이 녹아 하나의 글자로
+        val solid = eIOS(m)
+        if (solid > 0f) withTransform({ scale(S, S, Offset.Zero); translate(-CXU, -CYU) }) { drawPath(WORD, INK, alpha = solid, style = WORD_STROKE) }
+        // 3) 코랄 마침표: 바깥 궤도 → 빠져나와 → 통 튀며 앉음 (아래쪽 기준으로 눌렸다 펴짐)
+        if (t > 80f) {
+            val pop = eOB(k(t, 80f, 360f))
+            if (t < 1700f) {
+                if (t < 1420f) {
+                    dotPlace(t - 36f, o); drawCircle(CORAL, DR * pop * .8f, Offset(o[0], o[1]), alpha = .12f)
+                    dotPlace(t - 18f, o); drawCircle(CORAL, DR * pop * .8f, Offset(o[0], o[1]), alpha = .26f)
+                }
+                dotPlace(t, o); drawCircle(CORAL, DR * pop, Offset(o[0], o[1]))
+            } else {
+                val d = (t - 1700f) / 1000f
+                val b = abs(sin(d * PI.toFloat() / .15f)) * 9f * exp(-d * 13f)
+                val sq = exp(-(t - 1700f) / 50f) * .45f
+                withTransform({ scale(1f + sq, 1f - sq * .75f, Offset(DX, DY - b + DR)) }) { drawCircle(CORAL, DR, Offset(DX, DY - b)) }
             }
-        }
-        // 2) 반짝: 부딪친 자리에서 짧은 선 6개가 퍼짐
-        if (t in 760f..1000f) {
-            val f = OUT.transform((t - 760f) / 240f)
-            val dist = 320f + 768f * f; val len = 320f * (0.3f + 0.7f * f)
-            for (i in 0 until 6) {
-                val a = Math.toRadians((i * 60 + 30).toDouble())
-                val cx = XC + cos(a).toFloat() * dist; val cy = SYM_Y + sin(a).toFloat() * dist
-                val dx = cos(a).toFloat() * len / 2f; val dy = sin(a).toFloat() * len / 2f
-                drawLine(CORAL.copy(alpha = 1f - f), Offset(cx - dx, cy - dy), Offset(cx + dx, cy + dy), 96f, StrokeCap.Round)
-            }
-        }
-        // 3) 남은 돈 점: 커졌다가 톡 튀어 마침표 자리에 앉음 (아래쪽을 기준으로 눌렸다 펴짐)
-        if (t >= 760f) {
-            val x = track(t, K(0f, XC), K(1160f, XC, INOUT), K(1560f, DOT_X))
-            val lift = SYM_Y - DOT_Y
-            val dy = track(t, K(0f, lift), K(1160f, lift, OUT), K(1360f, lift - 1792f, EI), K(1560f, 0f))
-            val grow = track(t, K(0f, 0f), K(760f, 0f, BK), K(1000f, 1.5f), K(1160f, 1.5f, OUT), K(1360f, 1f))
-            val sx = grow * track(t, K(0f, 1f), K(1540f, 1f, EO), K(1560f, 1.4f, EO), K(1680f, 0.92f), K(1800f, 1f))
-            val sy = grow * track(t, K(0f, 1f), K(1540f, 1f, EO), K(1560f, 0.6f, EO), K(1680f, 1.1f), K(1800f, 1f))
-            val bottom = DOT_Y + DOT_R + dy
-            withTransform({ scale(sx, sy, Offset(x, bottom)) }) { drawCircle(CORAL, DOT_R, Offset(x, bottom - DOT_R)) }
-        }
-        // 4) 글자 b · u · d 가 차례로 튀어나옴 (기준선 가운데에서)
-        for ((path, cx, t0) in LETTERS) {
-            if (t < t0) continue
-            val sx = track(t, K(t0, 0f, EO), K(t0 + 140f, 1.18f), K(t0 + 260f, 0.96f), K(t0 + 360f, 1f))
-            val sy = track(t, K(t0, 0f, EO), K(t0 + 140f, 0.9f), K(t0 + 260f, 1.04f), K(t0 + 360f, 1f))
-            withTransform({ scale(sx, sy, Offset(cx, 0f)) }) { drawPath(path, INK) }
         }
     }
+    // 4) 우리 집 가계부
+    val a = eOC(k(t, 1800f, 2120f))
+    if (a > 0f) drawText(tag, topLeft = Offset((size.width - tag.size.width) / 2f, cy + (53f + (1f - a) * 6f) * density), alpha = a)
 }

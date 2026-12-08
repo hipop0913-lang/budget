@@ -54,7 +54,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
 
     private fun checkVersion(root: JSONObject) {
         if (root.optString("format") == "chagok" && root.optInt("version", 1) > VERSION)
-            throw IllegalArgumentException("더 새로운 bud. 에서 만든 백업이에요. 앱을 업데이트한 뒤 불러와 주세요")
+            throw IllegalArgumentException("더 새로운 moa. 에서 만든 백업이에요. 앱을 업데이트한 뒤 불러와 주세요")
     }
 
     /** 지금 기기의 건수 (복원 전 비교용) */

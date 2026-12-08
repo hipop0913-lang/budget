@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- cal. · pic. 시리즈 공통: 크림 배경 + 검은 글자, 앱마다 다른 마침표 색 (bud. = 코랄) -->
+    <!-- cal. · pic. 시리즈 공통: 크림 배경 + 검은 글자, 앱마다 다른 마침표 색 (moa. = 코랄) -->
     <color name="launcher_background">#F4F1EA</color>
     <color name="launcher_foreground">#1C1C1E</color>
     <color name="launcher_accent">#F25B50</color>

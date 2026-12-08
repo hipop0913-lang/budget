@@ -113,8 +113,8 @@ fun Dashboard(
         // 1) 로고 · 검색 · 알림 · 더보기
         item {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("bud", color = c.ink, fontSize = 26.sp, fontWeight = FontWeight.Black, modifier = Modifier.semantics { heading() })
-                Text(".", color = c.pri, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                androidx.compose.foundation.Image(kr.co.chagok.ui.common.MoaLogo.vector(c.ink, c.pri, 17f), contentDescription = "moa.",
+                    modifier = Modifier.semantics { heading() })
                 Spacer(Modifier.weight(1f))
                 IconButton(Icons.Search, "내역 찾기", onSearch, size = 48.dp)
                 Box {

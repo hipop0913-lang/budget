@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">bud.</string>
-    <string name="widget_summary_label">bud. 이번 달</string>
+    <string name="app_name">moa.</string>
+    <string name="widget_summary_label">moa. 이번 달</string>
     <string name="widget_summary_desc">이번 달 쓴 돈 · 예산 · 오늘 지출, 바로 입력</string>
-    <string name="widget_quick_label">bud. 바로 입력</string>
+    <string name="widget_quick_label">moa. 바로 입력</string>
     <string name="widget_quick_desc">오늘 쓴 돈과 바로 입력 버튼</string>
 </resources>

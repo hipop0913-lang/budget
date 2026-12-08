@@ -33,10 +33,8 @@ fun Welcome(vm: LedgerViewModel) {
     val c = LocalAppColors.current
     val import = rememberImport(vm)
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(c.pri), contentAlignment = Alignment.Center) {
-            Text("차", color = c.onPri, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-        }
-        Text("bud.에 오신 걸 환영해요", color = c.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 20.dp))
+        androidx.compose.foundation.Image(kr.co.chagok.ui.common.MoaLogo.vector(c.ink, c.pri, 24f), contentDescription = "moa.")
+        Text("moa.에 오신 걸 환영해요", color = c.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 20.dp))
         Text("쓰던 차곡 가계부의 백업 파일을 불러오면 내역·분류·자산·예산이 그대로 옮겨져요.\n\n기존 앱의 더보기 → 백업/복원에서 백업 파일을 먼저 저장해 주세요.",
             color = c.sub, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
         Spacer(Modifier.height(32.dp))

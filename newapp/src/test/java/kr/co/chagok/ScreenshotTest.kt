@@ -799,7 +799,7 @@ class ScreenshotTest {
         app.settings.introSeen = false
         rule.mainClock.autoAdvance = false
         rule.activityRule.scenario.recreate()
-        val times = listOf(0L, 400L, 700L, 900L, 1300L, 1500L, 1650L, 2650L)
+        val times = listOf(0L, 300L, 600L, 900L, 1200L, 1450L, 1750L, 2250L)
         for ((i, ms) in times.withIndex()) {
             if (i > 0) rule.mainClock.advanceTimeBy(ms - times[i - 1])
             val root = rule.activity.window.decorView
@@ -821,12 +821,13 @@ class ScreenshotTest {
         rule.mainClock.autoAdvance = false
         rule.activityRule.scenario.recreate()
         rule.mainClock.advanceTimeBy(500)
-        rule.onNodeWithContentDescription("bud. 시작 화면").performTouchInput { down(center); up() }
+        rule.onNodeWithContentDescription("moa. 시작 화면").performTouchInput { down(center); up() }
         rule.mainClock.advanceTimeBy(1000)
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-        org.junit.Assert.assertEquals(0, rule.onAllNodesWithContentDescription("bud. 시작 화면").fetchSemanticsNodes().size)
-        rule.onNodeWithText("월별").performClick()
+        org.junit.Assert.assertEquals(0, rule.onAllNodesWithContentDescription("moa. 시작 화면").fetchSemanticsNodes().size)
+        tabTo("달력") // 다시 만든 화면은 처음 열린 탭(홈)을 기억함
+        rule.onAllNodesWithText("월별").onLast().performClick()
         rule.waitForIdle()
         org.junit.Assert.assertTrue(rule.onAllNodesWithText("년 지출", substring = true).fetchSemanticsNodes().isNotEmpty())
     }

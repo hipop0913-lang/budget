@@ -81,7 +81,7 @@ fun ThemePage(current: String, onPick: (String) -> Unit, onBack: () -> Unit) = S
     Note(when (current) {
         "light" -> "휴대폰이 다크 모드여도 밝은 화면으로 보여요."
         "dark" -> "휴대폰 설정과 상관없이 어두운 화면으로 보여요."
-        else -> "휴대폰이 다크 모드로 바뀌면 bud.도 같이 어두워져요."
+        else -> "휴대폰이 다크 모드로 바뀌면 moa.도 같이 어두워져요."
     })
 }
 

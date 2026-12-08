@@ -178,7 +178,7 @@ fun MoreScreen(
         }
         Spacer(Modifier.height(12.dp))
         Group { Line(Icons.Gear, null, "설정", "잠금 · 알림 · 화면 · 백업", onSettings, last = true) }
-        Text("bud. ${appVersion(context)} · 글꼴 Pretendard · Inter (SIL OFL)", color = c.mut, fontSize = 12.sp,
+        Text("moa. ${appVersion(context)} · 글꼴 Pretendard (SIL OFL)", color = c.mut, fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().padding(top = 18.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
@@ -254,7 +254,7 @@ fun SettingsScreen(
         Section("백업")
         Group {
             Line(Icons.Download, null, "백업 파일로 저장", exportedAt.takeIf { it.isNotEmpty() }?.let { dayShort(it) } ?: "", {
-                kr.co.chagok.ui.lock.AppLock.skipNext(); exporter.launch("bud-backup-${LocalDate.now()}.json")
+                kr.co.chagok.ui.lock.AppLock.skipNext(); exporter.launch("moa-backup-${LocalDate.now()}.json")
             })
             Line(Icons.Upload, null, "백업 불러오기", "", { import() })
             Line(Icons.Photo, null, "백업에 영수증 사진", if (backupPhotos) "넣음 · ${photoCount}장" else "안 넣음", { page = "photos" }, last = true)

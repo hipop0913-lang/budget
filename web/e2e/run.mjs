@@ -34,9 +34,13 @@ await env.withSecurityRulesDisabled(async ctx => {
     for (const [j, s] of subs.entries()) await put(`households/${HID}/categories/c${pos}_${j}`, { income: false, name: `${name} › ${s}`, icon: '', archived: false, position: j + 1 })
   }
   await put(`households/${HID}/categories/i1`, { income: true, name: '급여', icon: '💰', archived: false, position: 1 })
-  const assets = [['미지정', '현금', '', '', 0], ['생활 신용카드', '카드', '현대', '1234', 1], ['체크카드', '카드', '국민', '5678', 2], ['생활비통장', '은행', '농협', '', 3], ['현금', '현금', '', '', 4]]
-  for (const [i, [name, groupName, bankName, last4, position]] of assets.entries())
-    await put(`households/${HID}/assets/a${i}`, { name, groupName, bankName, last4, position, kind: '', hidden: false, archived: false, openingBalance: 0, memo: '', color: 0, border: 0, payDay: 0, payAccount: '' })
+  for (const [i, [name, isCard]] of [['현금', false], ['은행', false], ['카드', true]].entries())
+    await put(`households/${HID}/asset_groups/g${i}`, { name, isCard, position: i + 1, archived: false })
+  const assets = [['미지정', '현금', '', '', 0, 'cash', 0, 0, 0], ['생활 신용카드', '카드', '현대', '1234', 1, 'card', 1, 22, 14], ['체크카드', '카드', '국민', '5678', 2, 'card', 5, 0, 0],
+    ['생활비통장', '은행', '농협', '', 3, 'bank', 3, 0, 0], ['현금', '현금', '', '', 4, 'cash', 0, 0, 0]]
+  for (const [i, [name, groupName, bankName, last4, position, kind, color, border, payDay]] of assets.entries())
+    await put(`households/${HID}/assets/a${i}`, { name, groupName, bankName, last4, position, kind, hidden: false, archived: false, openingBalance: 0, memo: '', color, border, payDay, payAccount: payDay ? '생활비통장' : '' })
+  await put(`households/${HID}/favorites/f1`, { name: '점심', kind: 0, amount: 9000, category: '식비 › 점심식대', account: '체크카드', toAccount: '', note: '점심', counterparty: '', fee: 0, position: 1 })
   const e = (id, d, kind, amount, category, note, account, createdBy, extra = {}) => put(`households/${HID}/entries/${id}`, {
     kind, amount, category, note, date: day(d), account, toAccount: '', counterparty: '', fee: 0, memo: '', remark: '', time: '', tags: '', autoDebit: false,
     createdAt: now - (40 - d) * 3600e3, createdBy, ...extra })
@@ -69,7 +73,7 @@ try {
     const page = await ctx.newPage()
     page.on('pageerror', e => failures.push('page error: ' + e.message))
     page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') console.log('console:', m.text().slice(0, 200)) })
-    const shot = name => page.screenshot({ path: join(out, `${scheme}-${name}.png`) })
+    const shot = async name => { await page.waitForTimeout(300); await page.screenshot({ path: join(out, `${scheme}-${name}.png`) }) }
     const uid = scheme === 'light' ? 'W' : 'W2'
     await page.goto(URL)
     await page.getByText('홈 화면에 추가해서 써요').waitFor()
@@ -86,34 +90,81 @@ try {
     await page.getByText('저녁 모임').first().waitFor()
     await page.waitForTimeout(400)
     await shot('4-list')
-    check(await page.locator('.dot').count() >= 5, `${scheme}: 쓴 사람 동그라미 (2명이 되면 보임)`)
+    check(await page.locator('.adot').count() >= 5, `${scheme}: 쓴 사람 동그라미 (2명이 되면 보임)`)
 
-    // 직접 입력
-    await page.getByLabel('내역 추가').click()
-    await page.getByLabel('금액').fill('12000')
-    await page.getByPlaceholder('어디에 썼나요?').fill('아이 학원 교재')
-    await chip(page, '교육').click()
-    await chip(page, '교재비').click()
-    await chip(page, '생활 신용카드').click()
+    const key = async ks => { for (const k of ks) await page.getByRole('button', { name: k === '00' ? '숫자 00' : `숫자 ${k}`, exact: true }).click() }
+    const nav = name => page.locator('nav').getByRole('tab', { name: new RegExp('^' + name) }).click()
+
+    // 가계부 탭: 달력 · 월별 · 결산
+    await page.getByRole('tab', { name: '달력' }).click()
+    await page.locator('.cal').waitFor()
+    await shot('4b-calendar')
+    await page.getByRole('button', { name: '주간 보기' }).click()
+    await page.locator('.weekc').waitFor()
+    if (scheme === 'light') await shot('4c-week')
+    await page.getByRole('button', { name: '달력 보기' }).click()
+    await page.getByRole('tab', { name: '월별' }).click()
+    if (scheme === 'light') await shot('4d-year')
+    await page.getByRole('tab', { name: '결산' }).click()
+    await page.getByText('분류별 지출').waitFor()
+    if (scheme === 'light') {
+      await page.getByRole('button', { name: /메모 쓰기$/ }).click()
+      await page.getByLabel('메모 내용').fill('자동차 보험 갱신 12/10')
+      await page.getByRole('button', { name: '저장', exact: true }).click()
+      await page.getByText('자동차 보험 갱신 12/10').waitFor()
+    }
+    await shot('4e-settle')
+    await page.getByRole('tab', { name: '목록' }).click()
+
+    // 직접 입력: 숫자판 → 완료하면 분류 창 → 하위 분류
+    await page.getByRole('button', { name: '내역 추가' }).click()
+    await page.locator('.pad').waitFor()
+    await key(['1', '2', '00', '0'])
+    if (scheme === 'light') await shot('5a-pad')
+    await page.getByRole('button', { name: '완료' }).click()
+    await page.locator('.cgrid').waitFor()
+    if (scheme === 'light') await shot('5b-category')
+    await page.locator('.cgrid button', { hasText: '교육' }).click()
+    await page.locator('.sheet button.chip', { hasText: '교재비' }).click()
+    await page.getByLabel('내용', { exact: true }).fill('아이 학원 교재')
+    await page.getByRole('button', { name: '자산', exact: true }).click()
+    await page.locator('.arow', { hasText: '생활 신용카드' }).click()
     await shot('5-editor')
-    await page.getByRole('button', { name: '저장' }).click()
+    await page.getByRole('button', { name: '저장하기' }).click()
     await page.getByText('아이 학원 교재').first().waitFor()
+    const want = scheme === 'light' ? 1 : 2, rows = page.locator('.erow', { hasText: '아이 학원 교재' }).filter({ hasText: '교육 › 교재비' })
+    for (let i = 0; i < 20 && await rows.count() < want; i++) await page.waitForTimeout(100)
+    check(await rows.count() === want, `${scheme}: 숫자판 · 분류 창으로 저장`)
+
+    // 계산기 + 포인트
+    await page.getByRole('button', { name: '내역 추가' }).click()
+    await key(['8']); await page.getByRole('button', { name: '더하기' }).click(); await key(['2'])
+    check(await page.locator('.money .ex').first().textContent() === '8 + 2', `${scheme}: 계산식 표시`)
+    await page.getByRole('button', { name: '모두 지우기' }).click()
+    await page.getByRole('button', { name: '입력 닫기' }).click()
 
     // 단축어가 연 주소 (#sms=)
     const sms = '[Web발신]\n신한카드(1234)승인\n김*곡 12,000원 일시불\n' + today.slice(5).replace('-', '/') + ' 12:31 스타벅스강남점\n누적1,284,500원'
     await page.goto(`${URL}/add#sms=${encodeURIComponent(sms)}`)
     await page.getByText('문자에서 읽었어요').waitFor()
     check(!page.url().includes('sms='), `${scheme}: 읽은 뒤 주소에서 문자를 지움`)
-    check(await page.getByLabel('금액').inputValue() === '12,000', `${scheme}: 문자 금액 12,000`)
-    check(await page.locator('.chip.on', { hasText: '생활 신용카드' }).count() === 1, `${scheme}: 카드 끝 4자리 → 생활 신용카드`)
+    check((await page.locator('.money .mv').first().textContent()).includes('12,000'), `${scheme}: 문자 금액 12,000`)
+    check(await page.getByRole('button', { name: '자산', exact: true }).filter({ hasText: '생활 신용카드' }).count() === 1, `${scheme}: 카드 끝 4자리 → 생활 신용카드`)
     await shot('6-sms')
-    await chip(page, '식비').click()
-    await page.getByRole('button', { name: '저장' }).click()
+    await page.getByRole('button', { name: '완료' }).click().catch(() => {})
+    if (!(await page.locator('.cgrid').count())) await page.getByRole('button', { name: '분류', exact: true }).click()
+    await page.locator('.cgrid button', { hasText: '식비' }).click()
+    await page.locator('.sheet button.chip', { hasText: '식비 전체' }).click()
+    await page.getByRole('button', { name: '저장하기' }).click()
     await page.getByText('스타벅스강남점').first().waitFor()
 
-    // 붙여넣기 (하나는 이미 있는 내역)
-    const md = today.slice(5).replace('-', '/')
+    // 더보기 › 문자로 넣기 › 붙여넣기 (하나는 이미 있는 내역)
+    await nav('더보기')
+    await page.getByText('정기·할부').waitFor()
+    await shot('8-more')
+    await page.getByText('문자로 넣기').click()
     await page.getByText('문자 붙여넣기').click()
+    const md = today.slice(5).replace('-', '/')
     await page.locator('textarea').fill([
       `[Web발신]\n신한카드(1234)승인\n김*곡 12,000원 일시불\n${md} 12:31 스타벅스강남점\n누적1,284,500원`,
       `[Web발신]\nKB국민체크(5678)\n김*곡님\n${md} 19:41\n6,500원 이마트성수 사용`,
@@ -124,38 +175,70 @@ try {
     check(await page.getByText('이미 있음', { exact: false }).count() === (scheme === 'light' ? 1 : 2), `${scheme}: 이미 있는 문자는 빼 둠`)
     check(await page.getByText('분류 없음', { exact: false }).count() >= 1, `${scheme}: 분류를 못 고른 건 표시`)
     await shot('7-paste')
-    // 분류 없는 건 눌러서 고르면 체크됨 (안드로이드처럼 분류 필수). 주유소는 그냥 둠
     await page.getByText('체크카드 · 분류 없음', { exact: false }).click()
     await page.locator('.sheet').waitFor()
     if (scheme === 'light') await shot('7b-pick')
     await page.locator('.sheet button.chip').filter({ hasText: /생활비$/ }).click()
     check(await page.getByRole('button', { name: '1건 저장' }).count() === 1, `${scheme}: 분류를 고른 1건만 저장`)
     await page.getByRole('button', { name: /건 저장/ }).click()
-    await page.locator('.item', { hasText: '생활비' }).filter({ hasText: '6,500' }).waitFor()
-    check(await page.getByText('GS칼텍스주유소').count() === 0, `${scheme}: 고르지 않은 건 안 들어감`)
-
-    // 설정 · 단축어 안내
-    await page.getByLabel('설정').click()
-    await page.getByText('문자 오면 바로 넣기 (단축어)').waitFor()
-    if (scheme === 'light') await shot('8-settings')
-    await page.getByText('문자 오면 바로 넣기 (단축어)').click()
+    await page.getByText('문자 오면 바로 넣기').click()
     if (scheme === 'light') await shot('9-guide')
     await page.getByLabel('뒤로').click()
+    await page.getByLabel('뒤로').click()
+    await nav('가계부')
+    await page.locator('.erow', { hasText: '생활비' }).filter({ hasText: '6,500' }).first().waitFor()
+    check(await page.getByText('GS칼텍스주유소').count() === 0, `${scheme}: 고르지 않은 건 안 들어감`)
+
+    // 통계 · 자산
+    await nav('통계')
+    await page.getByText('최근 6달').waitFor()
+    await shot('12-stats')
+    await page.locator('.mrow').first().click()
+    await page.getByText('하위 분류').or(page.getByText(/^내역 \d+건$/)).first().waitFor()
+    if (scheme === 'light') await shot('12b-stats-sheet')
+    await page.keyboard.press('Escape')
+    await nav('자산')
+    await page.locator('.alist').first().waitFor()
+    await shot('13-assets')
+    await page.getByRole('button', { name: /^\(현대\) 생활 신용카드, 자세히/ }).click()
+    await page.locator('.cardface').waitFor()
+    if (scheme === 'light') await shot('13b-asset-detail')
+    await page.keyboard.press('Escape')
+
+    // 설정 › 테마 (라이트 기기에서 다크로 바꾸면 바로 바뀜)
+    if (scheme === 'light') {
+      await nav('더보기')
+      await page.getByText('설정', { exact: true }).click()
+      await page.getByText('테마', { exact: true }).click()
+      await page.getByRole('radio', { name: /다크/ }).click()
+      check(await page.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'light: 테마를 다크로 바꾸면 바로 바뀜')
+      await shot('14-theme')
+      await page.getByRole('radio', { name: /휴대폰 설정/ }).click()
+      check(await page.evaluate(() => document.documentElement.dataset.theme) === 'light', 'light: 휴대폰 설정이면 기기를 따라감')
+      await page.getByLabel('뒤로').click()
+      await page.getByLabel('뒤로').click()
+    }
+    await nav('가계부')
+
+    // 찾기
+    await page.getByRole('button', { name: '내역 찾기' }).click()
+    await page.getByLabel('찾을 말').fill('스타벅스')
+    await page.getByText(/찾은 내역 \d+건/).waitFor()
+    if (scheme === 'light') await shot('15-search')
     await page.getByLabel('뒤로').click()
 
     // 엄마가 쓴 내역 → 쓴 사람 줄
     await page.getByText('장보기').first().click()
     await page.getByText('엄마가 적음', { exact: false }).waitFor()
     if (scheme === 'light') await shot('10-edit')
-    await page.getByLabel('닫기').click()
+    await page.getByLabel('입력 닫기').click()
 
-    // 인터넷 끊김 → 적어 두면 연결될 때 올라감
+    // 인터넷 끊김 → 적어 두면 연결될 때 올라감 (즐겨찾기로 채움)
     await ctx.setOffline(true)
-    await page.getByLabel('내역 추가').click()
-    await page.getByLabel('금액').fill('4500')
-    await page.getByPlaceholder('어디에 썼나요?').fill('커피')
-    await chip(page, '식비').click()
-    await page.getByRole('button', { name: '저장' }).click()
+    await page.getByRole('button', { name: '내역 추가' }).click()
+    await page.getByRole('button', { name: '즐겨찾기 점심' }).click()
+    await page.getByLabel('내용', { exact: true }).fill('커피')
+    await page.getByRole('button', { name: '저장하기' }).click()
     await page.getByText('아직 안 올라간 게', { exact: false }).waitFor()
     if (scheme === 'light') await shot('11-offline')
     await ctx.setOffline(false)
@@ -187,6 +270,9 @@ try {
       check(d.get('updatedBy') === d.get('createdBy') && d.get('deleted') === false && !('photoUri' in d.data()), 'updatedBy = 나 · deleted false · 사진 칸 없음')
       check(/^[0-9a-f]{32}$/.test(d.id), 'id 는 안드로이드와 같은 32자')
     }
+    const notes = (await getDocs(collection(fs, `households/${HID}/notes`))).docs
+    check(notes.length === 1 && JSON.stringify(Object.keys(notes[0].data()).sort()) === JSON.stringify(['body', 'deleted', 'month', 'updatedAt', 'updatedBy']) && notes[0].get('month') === ym,
+      '월 메모: 안드로이드 NoteTable 과 같은 칸')
   })
 } catch (e) {
   for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: join(out, 'fail.png') }).catch(() => {})

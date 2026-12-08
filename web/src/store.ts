@@ -9,7 +9,10 @@ import {
   Firestore, Unsubscribe, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocFromServer, initializeFirestore,
   onSnapshot, persistentLocalCache, persistentMultipleTabManager, serverTimestamp, setDoc, updateDoc,
 } from 'firebase/firestore'
-import { Asset, Budget, Category, Entry, Member, assetFromDoc, categoryFromDoc, entryFromDoc, entryToDoc, newUid } from './model'
+import {
+  Asset, AssetGroup, Budget, Category, Entry, Favorite, Member, Note, assetFromDoc, categoryFromDoc, entryFromDoc, entryToDoc, favoriteFromDoc,
+  favoriteToDoc, groupFromDoc, newUid, noteFromDoc,
+} from './model'
 
 export interface User { uid: string; name: string; email: string }
 export interface Household { id: string; name: string; ownerUid: string; members: Member[] }
@@ -28,6 +31,9 @@ export interface State {
   categories: Category[]
   assets: Asset[]
   budgets: Budget[]
+  groups: AssetGroup[]
+  favorites: Favorite[]
+  notes: Note[]
   monthStart: number
   /** 아직 서버에 안 올라간 내역 수 (인터넷 끊김) */
   pending: number
@@ -40,7 +46,7 @@ export interface State {
 
 const initial: State = {
   configured: false, loading: true, user: null, hid: undefined, household: null, entries: [], categories: [], assets: [], budgets: [],
-  monthStart: 1, pending: 0, loaded: false, removed: false, error: '',
+  groups: [], favorites: [], notes: [], monthStart: 1, pending: 0, loaded: false, removed: false, error: '',
 }
 
 let state: State = initial
@@ -172,6 +178,23 @@ function listen(hid: string) {
     q.forEach(d => { if (d.get('deleted') !== true) list.push({ month: d.get('month') ?? '', category: d.get('category') ?? '', amount: d.get('amount') ?? 0 }) })
     set({ budgets: list })
   }, fail))
+  unsubs.push(onSnapshot(collection(db!, 'households', hid, 'asset_groups'), q => {
+    const list: AssetGroup[] = []
+    q.forEach(d => { if (d.get('deleted') !== true) list.push(groupFromDoc(d.id, d.data())) })
+    list.sort((a, b) => a.position - b.position)
+    set({ groups: list })
+  }, fail))
+  unsubs.push(onSnapshot(collection(db!, 'households', hid, 'favorites'), q => {
+    const list: Favorite[] = []
+    q.forEach(d => { if (d.get('deleted') !== true) list.push(favoriteFromDoc(d.id, d.data())) })
+    list.sort((a, b) => a.position - b.position)
+    set({ favorites: list })
+  }, fail))
+  unsubs.push(onSnapshot(collection(db!, 'households', hid, 'notes'), q => {
+    const list: Note[] = []
+    q.forEach(d => { if (d.get('deleted') !== true) list.push(noteFromDoc(d.id, d.data())) })
+    set({ notes: list })
+  }, fail))
   unsubs.push(onSnapshot(doc(db!, 'households', hid, 'config', 'ledger'), d => {
     const ms = d.get('monthStart')
     if (typeof ms === 'number' && ms >= 1 && ms <= 31) set({ monthStart: ms })
@@ -252,3 +275,29 @@ export function deleteEntry(id: string) {
 }
 
 export function clearError() { set({ error: '' }) }
+
+// ───── 즐겨찾기 · 월 메모 (안드로이드 FavoriteTable · NoteTable 과 같은 문서) ─────
+
+/** 같은 내용이 이미 있으면 false */
+export function saveFavorite(f: Omit<Favorite, 'id' | 'position'>): boolean {
+  const same = state.favorites.some(x => x.kind === f.kind && x.amount === f.amount && x.category === f.category && x.account === f.account
+    && x.toAccount === f.toAccount && x.note === f.note && x.counterparty === f.counterparty)
+  if (same) return false
+  const me = state.user!.uid
+  const position = state.favorites.reduce((a, x) => Math.max(a, x.position), 0) + 1
+  setDoc(doc(db!, 'households', state.hid!, 'favorites', newUid()), { ...favoriteToDoc({ ...f, id: '', position }), updatedAt: serverTimestamp(), updatedBy: me })
+    .catch(() => set({ error: '즐겨찾기를 저장하지 못했어요' }))
+  return true
+}
+
+export function saveNote(month: string, id: string, body: string) {
+  const me = state.user!.uid
+  setDoc(doc(db!, 'households', state.hid!, 'notes', id || newUid()), { month, body: body.trim(), deleted: false, updatedAt: serverTimestamp(), updatedBy: me })
+    .catch(() => set({ error: '메모를 저장하지 못했어요' }))
+}
+
+export function deleteNote(id: string) {
+  const me = state.user!.uid
+  setDoc(doc(db!, 'households', state.hid!, 'notes', id), { deleted: true, updatedAt: serverTimestamp(), updatedBy: me }, { merge: true })
+    .catch(() => set({ error: '메모를 삭제하지 못했어요' }))
+}

@@ -1,7 +1,12 @@
+// 내역 입력 · 수정 (안드로이드 ui/entry/EntryEditor: 폼 카드 + 앱 숫자판 + 아래에서 올라오는 고르기 창)
+import { ComponentChildren } from 'preact'
 import { useMemo, useState } from 'preact/hooks'
-import { Entry, Kind, SEP, WEEKDAYS, josa, numFmt, rootOf, weekday } from './model'
-import { Avatar, IconClose, IconTrash, authorsOf, useStore } from './parts'
-import { deleteEntry, saveEntry } from './store'
+import { evaluate, hasOp, press, pretty } from './calc'
+import { useAssetNames, useIcons } from './home'
+import { Asset, Category, Entry, Kind, SEP, Suggestion, WEEKDAYS, dateLabel, josa, numFmt, suggestions, todaySeoul, weekday } from './model'
+import { AssetMark, Avatar, Badge, ConfirmSheet, Icon, NumberPad, Segmented, Sheet, authorsOf, toast, useStore } from './parts'
+import { setPrefs, usePrefs } from './prefs'
+import { deleteEntry, saveEntry, saveFavorite } from './store'
 import { duplicate } from './suggest'
 
 export interface EditorProps {
@@ -11,152 +16,405 @@ export interface EditorProps {
   onClose: () => void
 }
 
-/** 내역 추가 · 고치기 (안드로이드 EntryEditor 와 같은 검사) */
+type Field = '' | 'amount' | 'fee'
+
 export function Editor({ start, fromSms, onClose }: EditorProps) {
   const s = useStore()
+  const original = start.id ? start : null
+  const fresh = !original && !fromSms
   const [kind, setKind] = useState(start.kind)
-  const [amount, setAmount] = useState(start.amount ? numFmt(start.amount) : '')
+  const [amount, setAmount] = useState(start.amount > 0 ? String(start.amount) : '')
+  const [fee, setFee] = useState(start.fee > 0 ? String(start.fee) : '')
   const [date, setDate] = useState(start.date)
-  const [note, setNote] = useState(start.note)
-  const [party, setParty] = useState(start.counterparty)
-  const [memo, setMemo] = useState(start.memo)
   const [category, setCategory] = useState(start.category)
   const [account, setAccount] = useState(start.account || '미지정')
   const [toAccount, setToAccount] = useState(start.toAccount)
+  const [note, setNote] = useState(start.note)
+  const [party, setParty] = useState(start.counterparty)
+  const [memo, setMemo] = useState(start.memo)
+  const [active, setActive] = useState<Field>(original ? '' : 'amount')
+  const [picker, setPicker] = useState<'' | 'category' | 'account' | 'to' | 'date'>('')
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const editing = start.id !== ''
+  const [typing, setTyping] = useState<'' | 'note' | 'party'>('')
+  const [offer, setOffer] = useState<Entry | null>(null)
+  const iconOf = useIcons()
+  const names = useAssetNames()
+  const accent = kind === Kind.INCOME ? 'var(--inc)' : kind === Kind.TRANSFER ? 'var(--transfer)' : 'var(--pri)'
+  const assetOf = (n: string) => s.assets.find(a => a.name === n)
+  const today = todaySeoul()
 
-  const cats = s.categories.filter(c => !c.archived && c.income === (kind === Kind.INCOME))
-  const roots = cats.filter(c => !c.name.includes(SEP))
-  const root = rootOf(category)
-  const subs = cats.filter(c => c.name.startsWith(root + SEP))
-  const assets = s.assets.filter(a => !a.archived && (!a.hidden || a.name === account || a.name === toAccount))
-  const a = Number(amount.replace(/[^\d]/g, '')) || 0
+  function build(): Entry | null {
+    const a = evaluate(amount) ?? 0
+    if (a <= 0) { setError(hasOp(amount) ? '계산 결과를 확인해주세요' : '금액을 입력해주세요'); return null }
+    if (kind !== Kind.TRANSFER && !category) { setError('분류를 골라주세요'); return null }
+    if (kind === Kind.TRANSFER && (!toAccount || toAccount === account)) { setError('입금 자산을 출금과 다르게 골라주세요'); return null }
+    if (kind !== Kind.INCOME && hasOp(fee) && evaluate(fee) === null) { setError('계산 결과를 확인해주세요'); return null }
+    return {
+      ...start, kind, amount: a, category: kind === Kind.TRANSFER ? '' : category, note: note.trim(), date, account: account || '미지정',
+      toAccount: kind === Kind.TRANSFER ? toAccount : '', counterparty: kind === Kind.TRANSFER ? '' : party.trim(),
+      fee: kind === Kind.INCOME ? 0 : evaluate(fee) ?? 0, memo: memo.trim(),
+    }
+  }
+  const draftForDupe = useMemo(() => ({ ...start, kind, amount: evaluate(amount) ?? 0, date }), [kind, amount, date])
+  const dupe = useMemo(() => (original ? undefined : duplicate(draftForDupe, s.entries)), [draftForDupe, s.entries])
 
-  const draft = (): Entry => ({
-    ...start, kind, amount: a, date, note: note.trim(), memo: memo.trim(),
-    category: kind === Kind.TRANSFER ? '' : category,
-    account: account || '미지정', toAccount: kind === Kind.TRANSFER ? toAccount : '',
-    counterparty: kind === Kind.TRANSFER ? '' : party.trim(), fee: kind === start.kind && kind !== Kind.INCOME ? start.fee : 0, // 지출은 포인트 · 할인 (앱에서 넣은 값 유지)
-  })
-  const dupe = useMemo(() => (editing ? undefined : duplicate(draft(), s.entries)), [editing, kind, a, date, s.entries])
-
-  function save() {
-    if (a <= 0) { setError('금액을 넣어주세요'); return }
-    if (kind !== Kind.TRANSFER && !category) { setError('분류를 골라주세요'); return }
-    if (kind === Kind.TRANSFER && (!toAccount || toAccount === account)) { setError('입금 자산을 출금과 다르게 골라주세요'); return }
-    saveEntry(draft())
-    onClose()
+  function save(keepGoing = false) {
+    const e = build()
+    if (!e) return
+    saveEntry(e)
+    if (fresh) setPrefs({ lastEntryDate: e.date, lastEntrySavedOn: today })
+    if (!keepGoing) { onClose(); return }
+    setAmount(''); setFee(''); setNote(''); setParty(''); setMemo(''); setError(''); setOffer(null); setActive('amount')
+    toast('저장했어요. 이어서 적어 주세요')
   }
 
+  function favorite() {
+    const a = evaluate(amount) ?? 0
+    if (kind !== Kind.TRANSFER && !category) { setError('분류를 고른 뒤 즐겨찾기에 넣을 수 있어요'); return }
+    const nm = (note.trim() || party.trim() || category.split(SEP).pop() || '이체').slice(0, 20)
+    const ok = saveFavorite({ name: nm, kind, amount: a, category: kind === Kind.TRANSFER ? '' : category, account, toAccount: kind === Kind.TRANSFER ? toAccount : '',
+      note: note.trim(), counterparty: party.trim(), fee: kind === Kind.TRANSFER ? evaluate(fee) ?? 0 : 0 })
+    toast(ok ? `즐겨찾기에 "${nm}"을 넣었어요` : '이미 같은 즐겨찾기가 있어요')
+  }
+
+  function key(k: string) {
+    setError('')
+    const cur = active === 'fee' ? fee : amount
+    const next = press(cur, k)
+    if (active === 'fee') setFee(next); else setAmount(next)
+  }
+  function done() {
+    const cur = active === 'fee' ? fee : amount
+    if (hasOp(cur)) {
+      const r = evaluate(cur)
+      if (r === null) { setError('계산할 수 없는 식이에요'); return }
+      if (active === 'fee') setFee(String(r)); else setAmount(String(r))
+    }
+    if (active === 'amount' && !original && kind !== Kind.TRANSFER && !category) setPicker('category')
+    setActive('')
+  }
+
+  const showPoints = kind === Kind.EXPENSE && (fee !== '' || active === 'fee')
   const authors = authorsOf(s.household?.members ?? [])
-  const wrote = editing ? authors.get(start.createdBy) : undefined
-  const fixed = editing && start.updatedBy !== start.createdBy ? authors.get(start.updatedBy) : undefined
-  const at = start.createdAt ? new Date(start.createdAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''
-  const kinds: [number, string, string][] = [[Kind.EXPENSE, '지출', ''], [Kind.INCOME, '수입', 'inc-on'], [Kind.TRANSFER, '이체', 'trn-on']]
+  const wrote = original ? authors.get(original.createdBy) : undefined
+  const fixed = original && original.updatedBy !== original.createdBy ? authors.get(original.updatedBy) : undefined
+  const at = original?.createdAt ? new Date(original.createdAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''
+  const blurText = (f: 'note' | 'party') => setTimeout(() => setTyping(t => (t === f ? '' : t)), 120)
+  const pickSuggestion = (sg: Suggestion, f: 'note' | 'party') => {
+    if (f === 'note') setNote(sg.value); else setParty(sg.value)
+    setTyping('')
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    if (!original) setOffer(sg.last)
+  }
+  const paid = evaluate(amount) ?? 0, used = evaluate(fee) ?? 0
 
   return (
-    <div class="screen" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 110px)' }}>
-      <div class="top">
-        <button class="icon-btn" aria-label="닫기" onClick={onClose}><IconClose /></button>
-        <div class="grow" style={{ textAlign: 'center' }}>
-          <div class="seg" role="tablist">
-            {kinds.map(([k, label, cls]) => (
-              <button key={k} role="tab" aria-selected={kind === k} class={kind === k ? `on ${cls}` : ''}
-                onClick={() => { if (k !== kind) { setKind(k); setCategory('') } }}>{label}</button>
-            ))}
+    <div class="ed">
+      <div class="ed-top">
+        <button class="icon-btn" aria-label="입력 닫기" onClick={onClose}><Icon name="close" /></button>
+        <div class="tt">{original ? '내역 수정' : fromSms ? '문자 내역 저장' : '내역 추가'}</div>
+        {original && <button class="icon-btn" style={{ color: 'var(--sub)' }} aria-label="내역 삭제" onClick={() => setConfirmDelete(true)}><Icon name="trash" /></button>}
+      </div>
+      <div class="ed-body">
+        <Segmented items={['지출', '수입', '이체']} selected={kind} colors={['var(--pri)', 'var(--inc)', 'var(--transfer)']}
+          onSelect={k => { if (k !== kind) { setKind(k); setCategory(''); setFee('') } }} />
+        {fromSms && (
+          <div class="smsbox">
+            <div class="h">문자에서 읽었어요</div>
+            <div class="sub">{fromSms.reason || '분류를 골라 주세요'}</div>
+            {fromSms.note && <div class="warn">{fromSms.note}</div>}
           </div>
-        </div>
-        {editing ? <button class="icon-btn" aria-label="지우기" onClick={() => setConfirmDelete(true)}><IconTrash /></button> : <div style={{ width: 40 }} />}
-      </div>
-
-      {fromSms && (
-        <div class="banner">
-          <div class="h">문자에서 읽었어요</div>
-          <div class="sub">{fromSms.reason || '분류를 골라 주세요'}</div>
-          {fromSms.note && <div class="warn">{fromSms.note}</div>}
-        </div>
-      )}
-      {dupe && <div class="warn" style={{ marginTop: 10 }}>{+dupe.date.slice(5, 7)}월 {+dupe.date.slice(8)}일에 같은 금액 내역이 있어요 ({dupe.note || dupe.counterparty || dupe.category})</div>}
-
-      <label class="date-btn">
-        {+date.slice(5, 7)}월 {+date.slice(8, 10)}일 ({WEEKDAYS[weekday(date)]}) ›
-        <input type="date" value={date} aria-label="날짜" onInput={e => { const v = (e.target as HTMLInputElement).value; if (v) setDate(v) }} />
-      </label>
-      <div class="amount">
-        <input inputMode="numeric" placeholder="0" value={amount} aria-label="금액" autoFocus={!editing && !fromSms}
-          onInput={e => { const d = (e.target as HTMLInputElement).value.replace(/[^\d]/g, '').slice(0, 12); setAmount(d ? numFmt(Number(d)) : ''); setError('') }} />
-        <span>원</span>
-      </div>
-      <div class="field">
-        <label>내용</label>
-        <input value={note} placeholder={kind === Kind.INCOME ? '어디서 받았나요?' : kind === Kind.TRANSFER ? '무엇을 옮겼나요?' : '어디에 썼나요?'}
-          onInput={e => setNote((e.target as HTMLInputElement).value)} />
-      </div>
-      {kind !== Kind.TRANSFER && (
-        <div class="field">
-          <label>{kind === Kind.INCOME ? '입금처' : '지출처'}</label>
-          <input value={party} placeholder="선택" onInput={e => setParty((e.target as HTMLInputElement).value)} />
-        </div>
-      )}
-
-      {kind !== Kind.TRANSFER && <>
-        <div class="sect">분류</div>
-        <div class="chips">
-          {roots.map(c => (
-            <button key={c.name} class={`chip ${root === c.name ? 'on' : ''}`} onClick={() => { setCategory(c.name); setError('') }}>
-              {c.icon && <span>{c.icon}</span>}{c.name}
-            </button>
-          ))}
-        </div>
-        {subs.length > 0 && (
-          <div class="chips" style={{ marginTop: 8 }}>
-            {subs.map(c => {
-              const leaf = c.name.slice(root.length + SEP.length)
-              return <button key={c.name} class={`chip soft ${category === c.name ? 'on' : ''}`} onClick={() => setCategory(category === c.name ? root : c.name)}>{leaf}</button>
+        )}
+        {fresh && s.favorites.length > 0 && (
+          <div class="favs">
+            <Icon name="star" size={16} />
+            {s.favorites.map(f => {
+              const ic = iconOf(f)
+              return (
+                <button key={f.id} aria-label={`즐겨찾기 ${f.name}`} onClick={() => {
+                  setKind(f.kind); if (f.amount > 0) setAmount(String(f.amount)); setCategory(f.category)
+                  if (f.account && s.assets.some(a => a.name === f.account)) setAccount(f.account)
+                  setToAccount(f.toAccount); setNote(f.note); setParty(f.counterparty); setFee(f.fee > 0 ? String(f.fee) : ''); setError('')
+                  setActive(f.amount > 0 ? '' : 'amount')
+                }}>{ic && <em style={{ fontStyle: 'normal' }}>{ic}</em>}{f.name}{f.amount > 0 && <span>&nbsp;{numFmt(f.amount)}</span>}</button>
+              )
             })}
           </div>
         )}
-      </>}
+        {dupe && <div class="warn">{+dupe.date.slice(5, 7)}월 {+dupe.date.slice(8)}일에 같은 금액 내역이 있어요 ({dupe.note || dupe.counterparty || dupe.category})</div>}
 
-      <div class="sect">{kind === Kind.TRANSFER ? '출금 자산' : '자산'}</div>
-      <div class="chips">
-        {assets.map(x => <button key={x.name} class={`chip ${account === x.name ? 'on' : ''}`} onClick={() => setAccount(x.name)}>{x.name}</button>)}
-      </div>
-      {kind === Kind.TRANSFER && <>
-        <div class="sect">입금 자산</div>
-        <div class="chips">
-          {assets.filter(x => x.name !== account).map(x => <button key={x.name} class={`chip ${toAccount === x.name ? 'on' : ''}`} onClick={() => { setToAccount(x.name); setError('') }}>{x.name}</button>)}
+        <div class="card form">
+          <Row1 label="일시" onClick={() => { setActive(''); setPicker('date') }}>{dateLabel(date, today)}</Row1>
+          <Dv />
+          <Row1 label="금액" onClick={() => setActive('amount')} minH={hasOp(amount) ? 72 : 60}
+            trailing={kind === Kind.EXPENSE && !showPoints ? <button class="ptag" aria-label="포인트 · 할인 넣기" onClick={e => { e.stopPropagation(); setActive('fee') }}>+ 포인트</button> : undefined}>
+            <Money expr={amount} focused={active === 'amount'} accent={accent} size={22} />
+          </Row1>
+          <Dv on={active === 'amount'} accent={accent} />
+          {showPoints && <>
+            <Row1 label="포인트" onClick={() => setActive('fee')} minH={(hasOp(fee) ? 64 : 50) + (paid > 0 && used > 0 ? 14 : 0)}>
+              <div>
+                <Money expr={fee} focused={active === 'fee'} accent={accent} size={15} />
+                {paid > 0 && used > 0 && <div class="ptsum">물건 값 {numFmt(paid + used)}원 (낸 돈 + 포인트)</div>}
+              </div>
+            </Row1>
+            <Dv on={active === 'fee'} accent={accent} />
+          </>}
+          {kind !== Kind.TRANSFER && <>
+            <Row1 label="분류" onClick={() => { setActive(''); setPicker('category') }}>
+              {category ? <><Badge category={category} icon={iconOf({ kind, category })} kind={kind} size={26} /><span class="ell">{category}</span></> : <span class="ph">분류 고르기</span>}
+            </Row1>
+            <Dv />
+          </>}
+          <Row1 label={kind === Kind.TRANSFER ? '출금' : '자산'} onClick={() => { setActive(''); setPicker('account') }}>
+            <AssetValue a={assetOf(account)} name={account || '미지정'} />
+          </Row1>
+          <Dv />
+          {kind === Kind.TRANSFER && <>
+            <Row1 label="입금" onClick={() => { setActive(''); setPicker('to') }}
+              trailing={<button class="icon-btn" style={{ width: 36, height: 36, color: 'var(--sub)' }} aria-label="출금 입금 바꾸기" onClick={e => { e.stopPropagation(); const t = account; setAccount(toAccount); setToAccount(t) }}><Icon name="swap" /></button>}>
+              {toAccount ? <AssetValue a={assetOf(toAccount)} name={toAccount} /> : <span class="ph">입금 자산 고르기</span>}
+            </Row1>
+            <Dv />
+            <Row1 label="수수료" onClick={() => setActive('fee')} minH={hasOp(fee) ? 64 : 50}>
+              <Money expr={fee} focused={active === 'fee'} accent={accent} size={15} />
+            </Row1>
+            <Dv on={active === 'fee'} accent={accent} />
+          </>}
+          <TextRow label="내용" value={note} hint="선택" onInput={v => { setNote(v); setOffer(null) }} onFocus={() => { setActive(''); setTyping('note') }} onBlur={() => blurText('note')} />
+          {typing === 'note' && <SuggestList list={suggestions(s.entries, kind, note, e => e.note)} query={note} onPick={sg => pickSuggestion(sg, 'note')} />}
+          {kind !== Kind.TRANSFER && <>
+            <Dv />
+            <TextRow label={kind === Kind.INCOME ? '수입처' : '지출처'} value={party} hint="선택" onInput={v => { setParty(v); setOffer(null) }}
+              onFocus={() => { setActive(''); setTyping('party') }} onBlur={() => blurText('party')} />
+            {typing === 'party' && <SuggestList list={suggestions(s.entries, kind, party, e => e.counterparty)} query={party} onPick={sg => pickSuggestion(sg, 'party')} />}
+          </>}
         </div>
-      </>}
 
-      <div class="field" style={{ marginTop: 10 }}>
-        <label>메모</label>
-        <input value={memo} placeholder="메모 남기기" onInput={e => setMemo((e.target as HTMLInputElement).value)} />
-      </div>
-      {wrote && (
-        <div class="author">
-          <Avatar letter={wrote.letter} color={wrote.color} size={18} />
-          {josa(wrote.name, '이', '가')} 적음{at && ` · ${at}`}{fixed && ` · ${josa(fixed.name, '이', '가')} 고침`}
-        </div>
-      )}
-      {error && <div class="err">{error}</div>}
-
-      <div class="save"><button onClick={save}>저장</button></div>
-
-      {confirmDelete && (
-        <div class="center" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', minHeight: 0 }} onClick={() => setConfirmDelete(false)}>
-          <div class="card" style={{ padding: 22, width: '100%', maxWidth: 340, textAlign: 'left' }} onClick={e => e.stopPropagation()}>
-            <div class="b" style={{ fontSize: 18 }}>이 내역을 지울까요?</div>
-            <div class="sub small" style={{ margin: '6px 0 18px' }}>가족 모두의 가계부에서 지워져요.</div>
-            <div class="row" style={{ gap: 8 }}>
-              <button class="btn ghost" onClick={() => setConfirmDelete(false)}>취소</button>
-              <button class="btn" onClick={() => { deleteEntry(start.id); onClose() }}>지우기</button>
+        {offer && (
+          <div class="lastrec">
+            <div style={{ color: 'var(--pri-ink)', fontSize: 13, fontWeight: 700 }} class="ell">{offer.counterparty === party && party ? party : note} · 지난번 기록</div>
+            <div class="row" style={{ marginTop: 8, gap: 10 }}>
+              <Badge category={offer.category} icon={iconOf(offer)} kind={offer.kind} size={36} />
+              <div class="grow">
+                <div style={{ fontSize: 15, fontWeight: 700 }}>{offer.kind === Kind.TRANSFER ? '이체' : offer.category || '미분류'}</div>
+                <div class="sub" style={{ fontSize: 12 }}>
+                  {offer.kind === Kind.TRANSFER ? `${names(offer.account)} → ${names(offer.toAccount)}` : names(offer.account)}
+                  {offer.note && offer.note !== note && ` · 내용 "${offer.note}"`} · {numFmt(offer.amount)}원
+                </div>
+              </div>
             </div>
+            <div class="row" style={{ gap: 8, marginTop: 12 }}>
+              <button class="sbtn" style={{ flex: 2.3, height: 46, borderRadius: 14, background: accent, fontSize: 15 }} onClick={() => {
+                const last = offer
+                if (last.kind === kind) {
+                  if (kind !== Kind.TRANSFER && s.categories.some(c => c.name === last.category && c.income === (kind === Kind.INCOME))) setCategory(last.category)
+                  if (s.assets.some(a => a.name === last.account)) setAccount(last.account)
+                  if (kind === Kind.TRANSFER && s.assets.some(a => a.name === last.toAccount)) setToAccount(last.toAccount)
+                }
+                if (!note.trim()) setNote(last.note)
+                if (!party.trim() && kind !== Kind.TRANSFER) setParty(last.counterparty)
+                if (!amount) setAmount(String(last.amount))
+                setOffer(null); setError('')
+              }}>그대로 채우기</button>
+              <button class="sbtn" style={{ flex: 1, height: 46, borderRadius: 14, background: 'var(--card)', color: 'var(--ink)', fontSize: 14 }} onClick={() => setOffer(null)}>괜찮아요</button>
+            </div>
+            <div class="mut" style={{ fontSize: 11, marginTop: 8, paddingLeft: 2 }}>금액은 비어 있을 때만 채워요</div>
           </div>
+        )}
+
+        <div class="card memo">
+          <TextRow label="메모" value={memo} hint="메모 남기기" multi onInput={setMemo} onFocus={() => setActive('')} />
         </div>
+        {wrote && (
+          <div class="author">
+            <Avatar letter={wrote.letter} color={wrote.color} size={18} />
+            {josa(wrote.name, '이', '가')} 적음{at && ` · ${at}`}{fixed && ` · ${josa(fixed.name, '이', '가')} 고침`}
+          </div>
+        )}
+        {error && <div class="err" role="alert">{error}</div>}
+        <div class="savebar">
+          <button class="main" style={{ background: accent }} onClick={() => save()}>저장하기</button>
+          {fresh && <>
+            <button class="more" aria-label="저장하고 이어서 입력" onClick={() => save(true)}>계속</button>
+            <button class="star" aria-label="지금 내용을 즐겨찾기에 추가" onClick={favorite}><Icon name="star" /></button>
+          </>}
+        </div>
+      </div>
+      {active && <NumberPad accent={accent} onKey={key} onDone={done} onClose={() => setActive('')} />}
+
+      {picker === 'date' && <DayPicker initial={date} onClose={() => setPicker('')} onPick={d => { setDate(d); setPicker('') }} />}
+      {picker === 'category' && (
+        <CategoryPicker list={s.categories.filter(c => c.income === (kind === Kind.INCOME) && !c.archived)} kind={kind}
+          onClose={() => setPicker('')} onPick={c => { setCategory(c); setError(''); setPicker('') }} />
+      )}
+      {(picker === 'account' || picker === 'to') && (
+        <AssetPicker current={picker === 'to' ? toAccount : account} onClose={() => setPicker('')}
+          onPick={n => { if (picker === 'to') setToAccount(n); else setAccount(n); setError(''); setPicker('') }} />
+      )}
+      {confirmDelete && original && (
+        <ConfirmSheet title="이 내역을 삭제할까요?" text="삭제한 내역은 되돌릴 수 없어요. 가족 모두의 가계부에서 지워져요." confirm="삭제"
+          onClose={() => setConfirmDelete(false)} onConfirm={() => { deleteEntry(original.id); setConfirmDelete(false); onClose() }} />
       )}
     </div>
+  )
+}
+
+function Row1({ label, onClick, children, trailing, minH = 50 }: { label: string; onClick: () => void; children: ComponentChildren; trailing?: ComponentChildren; minH?: number }) {
+  return (
+    <div class="r1" role="button" tabIndex={0} aria-label={label} style={{ minHeight: minH, cursor: 'pointer' }} onClick={onClick}
+      onKeyDown={e => { if (e.key === 'Enter') onClick() }}>
+      <span class="l">{label}</span>
+      <span class="v">{children}</span>
+      {trailing ?? <span class="chev"><Icon name="right" size={16} /></span>}
+    </div>
+  )
+}
+
+const Dv = ({ on, accent }: { on?: boolean; accent?: string }) => <div class={`dv ${on ? 'on' : ''}`} style={on ? { background: accent } : undefined} />
+
+function TextRow({ label, value, hint, onInput, onFocus, onBlur, multi }: { label: string; value: string; hint: string; onInput: (v: string) => void; onFocus: () => void; onBlur?: () => void; multi?: boolean }) {
+  return (
+    <label class="r1" style={{ minHeight: multi ? 64 : 50, paddingRight: 16 }}>
+      <span class="l">{label}</span>
+      {multi
+        ? <textarea rows={2} value={value} placeholder={hint} aria-label={label} onInput={e => onInput((e.target as HTMLTextAreaElement).value)} onFocus={onFocus} onBlur={onBlur} />
+        : <input value={value} placeholder={hint} aria-label={label} enterkeyhint="next" onInput={e => onInput((e.target as HTMLInputElement).value)} onFocus={onFocus} onBlur={onBlur} />}
+    </label>
+  )
+}
+
+/** 금액 표시: 식이 있으면 위에 식, 아래에 결과. 입력 막대는 숫자 바로 뒤 */
+function Money({ expr, focused, accent, size }: { expr: string; focused: boolean; accent: string; size: number }) {
+  const calc = hasOp(expr)
+  const v = calc ? evaluate(expr) : expr ? Number(expr) : null
+  const bar = <span class="caret" style={{ height: size + 2, background: accent }} />
+  return (
+    <div class="money" aria-live="polite">
+      {calc && <div class="ex">{pretty(expr)}{focused && bar}</div>}
+      <div class={`mv ${expr ? '' : 'e'}`} style={{ fontSize: size }}>
+        {focused && !expr && bar}
+        {!expr ? '0' : v === null ? '= ?' : calc ? `= ${numFmt(v)}` : numFmt(v)}
+        {focused && !calc && expr && bar}
+        원
+      </div>
+    </div>
+  )
+}
+
+function AssetValue({ a, name }: { a?: Asset; name: string }) {
+  return <>{a && <AssetMark a={a} />}<span class="ell">{a?.name ?? name}</span></>
+}
+
+function SuggestList({ list, query, onPick }: { list: Suggestion[]; query: string; onPick: (s: Suggestion) => void }) {
+  if (!list.length) return null
+  const q = query.trim()
+  return (
+    <div class="sgl">
+      {list.map(sg => {
+        const i = sg.value.toLowerCase().indexOf(q.toLowerCase())
+        const cat = sg.last.kind === Kind.TRANSFER ? `${sg.last.account} → ${sg.last.toAccount}` : sg.last.category || '미분류'
+        return (
+          <button key={sg.value} aria-label={`추천 ${sg.value}`} onPointerDown={e => e.preventDefault()} onClick={() => onPick(sg)}>
+            <div class="grow">
+              <div class="t ell">{i >= 0 ? <>{sg.value.slice(0, i)}<b>{sg.value.slice(i, i + q.length)}</b>{sg.value.slice(i + q.length)}</> : sg.value}</div>
+              <div class="m ell">{cat} · {numFmt(sg.last.amount)}원</div>
+            </div>
+            <span class="mut" style={{ fontSize: 12 }}>{sg.count}회</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** 날짜 고르기: 한 번 누르면 바로 정해지고 닫힘 */
+export function DayPicker({ initial, onClose, onPick }: { initial: string; onClose: () => void; onPick: (d: string) => void }) {
+  const p = usePrefs()
+  const [ym, setYm] = useState({ y: +initial.slice(0, 4), m: +initial.slice(5, 7) })
+  const today = todaySeoul()
+  const len = new Date(Date.UTC(ym.y, ym.m, 0)).getUTCDate()
+  const first = `${ym.y}-${String(ym.m).padStart(2, '0')}-01`
+  const offset = (weekday(first) - p.weekStart + 7) % 7
+  const move = (n: number) => { const t = ym.y * 12 + ym.m - 1 + n; setYm({ y: Math.floor(t / 12), m: (t % 12) + 1 }) }
+  return (
+    <Sheet title="날짜" onClose={onClose}>
+      <div class="row" style={{ marginTop: 10 }}>
+        <b class="grow" style={{ fontSize: 16, fontWeight: 800 }}>{ym.y}년 {ym.m}월</b>
+        <button class="icon-btn" style={{ color: 'var(--sub)' }} aria-label="이전 달" onClick={() => move(-1)}><Icon name="left" /></button>
+        <button class="icon-btn" style={{ color: 'var(--sub)' }} aria-label="다음 달" onClick={() => move(1)}><Icon name="right" /></button>
+      </div>
+      <div class="dp">
+        {Array.from({ length: 7 }, (_, i) => { const d = (p.weekStart + i) % 7; return <div key={'w' + i} class="wn" style={{ fontSize: 13, color: d === 0 ? 'var(--sunday)' : d === 6 ? 'var(--saturday)' : undefined }}>{WEEKDAYS[d]}</div> })}
+        {Array.from({ length: offset }, (_, i) => <span key={'b' + i} />)}
+        {Array.from({ length: len }, (_, i) => {
+          const day = `${first.slice(0, 8)}${String(i + 1).padStart(2, '0')}`
+          const dow = weekday(day), sel = day === initial, td = day === today
+          return (
+            <button key={day} class={`${sel ? 'on' : ''} ${td && !sel ? 'td' : ''}`} style={{ height: 48 }} onClick={() => onPick(day)}
+              aria-label={`${ym.m}월 ${i + 1}일${td ? ', 오늘' : ''}${sel ? ', 지금 날짜' : ''}`}>
+              <span style={{ width: 42, height: 42, fontSize: 16, fontWeight: sel || td ? 800 : 400, color: sel ? undefined : dow === 0 ? 'var(--sunday)' : dow === 6 ? 'var(--saturday)' : undefined }}>{i + 1}</span>
+            </button>
+          )
+        })}
+      </div>
+      <div class="mut" style={{ fontSize: 12, textAlign: 'center', marginTop: 8 }}>날짜를 누르면 바로 정해져요</div>
+    </Sheet>
+  )
+}
+
+export function CategoryPicker({ list, kind, onClose, onPick, top, footer }: { list: Category[]; kind: number; onClose: () => void; onPick: (c: string) => void; top?: ComponentChildren; footer?: ComponentChildren }) {
+  const [root, setRoot] = useState<Category | null>(null)
+  const roots = list.filter(c => !c.name.includes(SEP)).sort((a, b) => a.position - b.position)
+  return (
+    <Sheet title={root?.name ?? '분류'} onClose={onClose}>
+      <div style={{ height: 12 }} />
+      {top}
+      {!root ? (
+        <div class="cgrid">
+          {roots.map(c => (
+            <button key={c.id} onClick={() => (list.some(x => x.name.startsWith(c.name + SEP)) ? setRoot(c) : onPick(c.name))}>
+              <Badge category={c.name} icon={c.icon} kind={kind} size={44} />
+              <span class="ell" style={{ maxWidth: '100%' }}>{c.name}</span>
+            </button>
+          ))}
+        </div>
+      ) : <>
+        <div class="chips">
+          <button class="chip strong" onClick={() => onPick(root.name)}>{root.name} 전체</button>
+          {list.filter(x => x.name.startsWith(root.name + SEP)).sort((a, b) => a.position - b.position).map(x => (
+            <button key={x.id} class="chip" onClick={() => onPick(x.name)}>{x.name.slice(root.name.length + SEP.length)}</button>
+          ))}
+        </div>
+        <button class="sub" style={{ marginTop: 16, padding: '8px 4px', fontSize: 14 }} onClick={() => setRoot(null)}>‹ 분류 다시 고르기</button>
+      </>}
+      {footer}
+    </Sheet>
+  )
+}
+
+export function AssetPicker({ current, onClose, onPick, footer, all }: { current: string; onClose: () => void; onPick: (n: string) => void; footer?: ComponentChildren; all?: boolean }) {
+  const s = useStore()
+  const order = s.groups.map(g => g.name)
+  const groups = new Map<string, Asset[]>()
+  for (const a of s.assets.filter(x => !x.archived && (all || !x.hidden))) { const l = groups.get(a.groupName); if (l) l.push(a); else groups.set(a.groupName, [a]) }
+  const idx = (g: string) => { const i = order.indexOf(g); return i < 0 ? 999 : i }
+  return (
+    <Sheet title="자산" onClose={onClose}>
+      {[...groups].sort((a, b) => idx(a[0]) - idx(b[0])).map(([g, items]) => (
+        <div key={g}>
+          <div class="glabel">{g}</div>
+          {items.sort((a, b) => a.position - b.position).map(a => (
+            <button key={a.id} class={`arow ${a.name === current ? 'on' : ''}`} aria-label={(a.bankName ? `(${a.bankName}) ${a.name}` : a.name) + (a.name === current ? ', 선택됨' : '')} onClick={() => onPick(a.name)}>
+              <AssetMark a={a} />
+              <span class="grow ell">{a.name}</span>
+              {a.name === current && <span class="ck">✓</span>}
+            </button>
+          ))}
+        </div>
+      ))}
+      {footer}
+    </Sheet>
   )
 }

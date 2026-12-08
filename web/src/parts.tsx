@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'preact/hooks'
-import { Entry, Kind, MEMBER_COLORS, Member, numFmt, rootOf, toneIndex } from './model'
+// 여러 화면에서 같이 쓰는 부품 (안드로이드 ui/common · ui/assets/CardFace 와 같은 모양)
+import { ComponentChildren } from 'preact'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { Asset, AssetKind, Entry, Kind, MEMBER_COLORS, Member, assetKind, rootOf, toneIndex } from './model'
 import { State, getState, subscribe } from './store'
 
 export function useStore(): State {
@@ -25,34 +27,252 @@ export function colorOf(members: Member[], uid: string): string {
   return i < 0 ? 'var(--mut)' : MEMBER_COLORS[i % MEMBER_COLORS.length]
 }
 
-export function Avatar({ letter, color, size = 24 }: { letter: string; color: string; size?: number }) {
-  return <span class="avatar" style={{ width: size, height: size, background: color, fontSize: size * 0.42 }}>{letter}</span>
+export function Avatar({ letter, color, size = 24, ring }: { letter: string; color: string; size?: number; ring?: boolean }) {
+  return <span class="avatar" style={{ width: size, height: size, background: color, fontSize: size * 0.42, boxShadow: ring ? '0 0 0 2px var(--card)' : undefined }}>{letter}</span>
 }
 
-export function Badge({ category, icon, kind, size = 36, author }: { category: string; icon: string; kind: number; size?: number; author?: Author }) {
+/** 분류 아이콘 (안드로이드 CategoryBadge). author 가 있으면 오른쪽 아래 쓴 사람 동그라미 */
+export function Badge({ category, icon, kind, size = 40, author }: { category: string; icon: string; kind: number; size?: number; author?: Author }) {
   const root = rootOf(category)
   const t = toneIndex(root, kind)
   const bg = t < 0 ? 'var(--card2)' : `var(--t${t}b)`
   const fg = t < 0 ? 'var(--transfer)' : `var(--t${t}f)`
   const label = kind === Kind.TRANSFER ? '↔' : icon || (root ? [...root][0] : '·')
   return (
-    <span class="badge" style={{ width: size, height: size, borderRadius: size * 0.35, background: bg, color: fg, fontSize: size * 0.4 }}>
+    <span class="badge" style={{ width: size, height: size, borderRadius: size * 0.35, background: bg, color: fg, fontSize: size * 0.38 }}>
       {label}
-      {author && <span class="dot" style={{ background: author.color }} aria-label={`${author.name} 씀`}>{author.letter}</span>}
+      {author && <span class="adot" style={{ background: author.color }} aria-label={`${author.name} 씀`}>{author.letter}</span>}
     </span>
   )
 }
 
 export function amountClass(e: Entry) { return e.kind === Kind.INCOME ? 'inc' : e.kind === Kind.TRANSFER ? 'trn' : 'exp' }
-export const won = (n: number) => `${numFmt(n)}원`
 
-// 아이콘 (선 하나짜리 SVG)
-const svg = (d: string, size = 22) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={d} /></svg>
-)
-export const IconLeft = () => svg('M15 5l-7 7 7 7')
-export const IconRight = () => svg('M9 5l7 7-7 7')
-export const IconClose = () => svg('M6 6l12 12M18 6L6 18')
-export const IconPlus = () => svg('M12 5v14M5 12h14', 28)
-export const IconTrash = () => svg('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')
-export const IconCheck = () => svg('M5 12l5 5 9-10', 16)
+// ───── 선 아이콘 (안드로이드 Icons 와 같은 그림) ─────
+const P: Record<string, string> = {
+  left: 'M15 6L9 12L15 18', right: 'M9 6L15 12L9 18', close: 'M6 6L18 18M18 6L6 18', plus: 'M12 5V19M5 12H19',
+  search: 'M18 11A7 7 0 1 1 4 11A7 7 0 1 1 18 11M20 20L16.5 16.5',
+  book: 'M5 4H16A3 3 0 0 1 19 7V20H8A3 3 0 0 1 5 17ZM5 17A3 3 0 0 1 8 14H19',
+  chart: 'M5 20V10M12 20V4M19 20V13',
+  wallet: 'M5 6H19A2 2 0 0 1 21 8V17A2 2 0 0 1 19 19H5A2 2 0 0 1 3 17V8A2 2 0 0 1 5 6ZM3 10H21M16 14.5H18',
+  backspace: 'M21 6H9L3 12L9 18H21ZM17 10L13 14M13 10L17 14',
+  swap: 'M7 4V20M4 7L7 4L10 7M17 20V4M14 17L17 20L20 17',
+  trash: 'M4 7H20M10 11V17M14 11V17M6 7L7 20H17L18 7M9 7V4H15V7',
+  pie: 'M20 12A8 8 0 1 1 4 12A8 8 0 1 1 20 12M12 4V12L17.7 17.7',
+  repeat: 'M4.5 11A7.5 7.5 0 0 1 18 7M18.5 3.5V7.5H14.5M19.5 13A7.5 7.5 0 0 1 6 17M5.5 20.5V16.5H9.5',
+  tag: 'M4 4H11.5L20 12.5L12.5 20L4 11.5ZM9.5 8A1.5 1.5 0 1 1 6.5 8A1.5 1.5 0 1 1 9.5 8',
+  card: 'M5 6H19A2 2 0 0 1 21 8V16A2 2 0 0 1 19 18H5A2 2 0 0 1 3 16V8A2 2 0 0 1 5 6ZM3 10.5H21M15 14.5H18',
+  inbox: 'M4 13L6.5 5H17.5L20 13V19H4ZM4 13H8.5L10 15.5H14L15.5 13H20',
+  moon: 'M19.5 14.5A8 8 0 1 1 9.5 4.5A6.5 6.5 0 0 0 19.5 14.5Z',
+  calendar: 'M5 5.5H19V20H5ZM5 10H19M9 3.5V7M15 3.5V7',
+  info: 'M20 12A8 8 0 1 1 4 12A8 8 0 1 1 20 12M12 11V16M12 8V8.01',
+  star: 'M12 3.5L14.6 8.9L20.5 9.6L16.1 13.6L17.3 19.5L12 16.6L6.7 19.5L7.9 13.6L3.5 9.6L9.4 8.9Z',
+  gear: 'M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12M12 2.5V5M12 19V21.5M2.5 12H5M19 12H21.5M5.3 5.3L7 7M17 17L18.7 18.7M5.3 18.7L7 17M17 7L18.7 5.3',
+  bell: 'M6 16V11A6 6 0 0 1 18 11V16L20 18H4ZM10 20A2 2 0 0 0 14 20',
+  pen: 'M4 20H8L19 9L15 5L4 16ZM13.5 6.5L17.5 10.5',
+  note: 'M6 4H15L18 7V20H6ZM9 11H15M9 15H15',
+  eye: 'M2 12C4 8 7.5 5 12 5C16.5 5 20 8 22 12C20 16 16.5 19 12 19C7.5 19 4 16 2 12ZM15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12',
+  check: 'M5 12L10 17L19 7',
+  phone: 'M8 3H16A1.5 1.5 0 0 1 17.5 4.5V19.5A1.5 1.5 0 0 1 16 21H8A1.5 1.5 0 0 1 6.5 19.5V4.5A1.5 1.5 0 0 1 8 3ZM11 18H13',
+  copy: 'M10 8H18A2 2 0 0 1 20 10V18A2 2 0 0 1 18 20H10A2 2 0 0 1 8 18V10A2 2 0 0 1 10 8ZM16 8V5A1 1 0 0 0 15 4H5A1 1 0 0 0 4 5V15A1 1 0 0 0 5 16H8',
+}
+export type IconName = keyof typeof P | 'more'
+export function Icon({ name, size = 22, color = 'currentColor' }: { name: IconName; size?: number; color?: string }) {
+  if (name === 'more') return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color} aria-hidden="true"><circle cx="6" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="18" cy="12" r="1.8" /></svg>
+  )
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={P[name]} /></svg>
+  )
+}
+
+/** 떠 있는 하단 탭 (가계부 · 통계 · + · 자산 · 더보기) */
+export const TABS: [IconName, string][] = [['book', '가계부'], ['chart', '통계'], ['wallet', '자산'], ['more', '더보기']]
+export function Nav({ active, onSelect, onAdd }: { active: number; onSelect: (i: number) => void; onAdd: () => void }) {
+  return (
+    <nav class="nav"><div>
+      {TABS.map(([icon, label], i) => [
+        i === 2 && <button key="add" class="add" aria-label="내역 추가" onClick={onAdd}><Icon name="plus" size={24} /></button>,
+        i === active
+          ? <button key={label} class="it on" role="tab" aria-selected="true" aria-label={`${label}, 선택됨`} onClick={() => onSelect(i)}><Icon name={icon} size={19} />{label}</button>
+          : <button key={label} class="it" role="tab" aria-label={label} onClick={() => onSelect(i)}><Icon name={icon} size={21} /></button>,
+      ])}
+    </div></nav>
+  )
+}
+
+/** 칸 나눔 (지출/수입/이체) */
+export function Segmented({ items, selected, onSelect, colors }: { items: string[]; selected: number; onSelect: (i: number) => void; colors?: string[] }) {
+  return (
+    <div class="seg" role="tablist">
+      {items.map((label, i) => (
+        <button key={label} role="tab" aria-selected={i === selected} class={i === selected ? 'on' : ''}
+          style={i === selected ? { background: colors?.[i] ?? 'var(--pri)' } : undefined} onClick={() => onSelect(i)}>{label}</button>
+      ))}
+    </div>
+  )
+}
+
+/** 아래에서 올라오는 창 (BudSheet). 바깥을 누르거나 닫기로 닫힘 */
+export function Sheet({ title, text, onClose, children, close = true }: { title?: string; text?: string; onClose: () => void; children?: ComponentChildren; close?: boolean }) {
+  // 그려지자마자 Esc · 스크롤 잠금이 걸리도록 (useEffect 는 한 박자 늦음)
+  useLayoutEffect(() => {
+    const f = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    addEventListener('keydown', f)
+    document.body.style.overflow = 'hidden'
+    return () => { removeEventListener('keydown', f); document.body.style.overflow = '' }
+  }, [])
+  return (
+    <div class="sheet-bg" onClick={onClose}>
+      <div class="sheet" role="dialog" aria-label={title} onClick={e => e.stopPropagation()}>
+        <div class="grab" />
+        {title !== undefined && (
+          <div class="sh">
+            <h2>{title}</h2>
+            {close && <button class="x" aria-label="닫기" onClick={onClose}><Icon name="close" size={16} /></button>}
+          </div>
+        )}
+        {text && <div class="st">{text}</div>}
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function ConfirmSheet({ title, text, confirm, onConfirm, onClose, cancel = '취소' }: { title: string; text?: string; confirm: string; onConfirm: () => void; onClose: () => void; cancel?: string | null }) {
+  return (
+    <Sheet title={title} text={text} onClose={onClose}>
+      <div class="btns">
+        {cancel && <button class="sbtn gray" onClick={onClose}>{cancel}</button>}
+        <button class="sbtn" onClick={onConfirm}>{confirm}</button>
+      </div>
+    </Sheet>
+  )
+}
+
+export function Choice({ title, desc, on, onClick }: { title: string; desc?: string; on: boolean; onClick: () => void }) {
+  return (
+    <button class={`choice ${on ? 'on' : ''}`} role="radio" aria-checked={on} onClick={onClick}>
+      <span class="o" />
+      <span><div class="h">{title}</div>{desc && <div class="d">{desc}</div>}</span>
+    </button>
+  )
+}
+
+/** 앱 숫자판. ⌫ 는 꾹 누르면 0.4초 뒤부터 연속으로 지움 */
+export function NumberPad({ accent, onKey, onDone, onClose, doneLabel = '완료', ops = true }: {
+  accent: string; onKey: (k: string) => void; onDone: () => void; onClose?: () => void; doneLabel?: string; ops?: boolean
+}) {
+  const timer = useRef<number[]>([])
+  const repeated = useRef(false)
+  const stop = () => { timer.current.forEach(t => { clearTimeout(t); clearInterval(t) }); timer.current = [] }
+  useEffect(() => stop, [])
+  const labels: Record<string, string> = { '/': '÷', '*': '×', '-': '−', '+': '+' }
+  const names: Record<string, string> = { '/': '나누기', '*': '곱하기', '-': '빼기', '+': '더하기', C: '모두 지우기', '⌫': '지우기', done: doneLabel }
+  const key = (k: string, cls = '') => {
+    const op = k in labels, done = k === 'done', bs = k === '⌫'
+    return (
+      <button key={k} type="button" class={`key ${op ? 'op' : ''} ${done ? 'done' : ''} ${k === 'C' ? 'c' : ''} ${cls}`} aria-label={names[k] ?? `숫자 ${k}`}
+        style={done ? { background: accent } : undefined}
+        onPointerDown={bs ? (e => { e.preventDefault(); repeated.current = false; stop(); timer.current.push(window.setTimeout(() => { timer.current.push(window.setInterval(() => { repeated.current = true; onKey('⌫') }, 55)) }, 400)) }) : undefined}
+        onPointerUp={bs ? stop : undefined} onPointerLeave={bs ? stop : undefined} onPointerCancel={bs ? stop : undefined}
+        onClick={() => { if (done) onDone(); else if (bs) { if (!repeated.current) onKey(k); repeated.current = false } else onKey(k) }}>
+        {bs ? <Icon name="backspace" /> : done ? doneLabel : labels[k] ?? k}
+      </button>
+    )
+  }
+  return (
+    <div class="pad">
+      {onClose ? <button class="grab" aria-label="키패드 닫기" onClick={onClose}><i /></button> : <div style={{ height: 10 }} />}
+      {ops ? (
+        <div class="g">
+          {['1', '2', '3', '+', '⌫', '4', '5', '6', '-', 'C', '7', '8', '9', '*'].map(k => key(k))}
+          {key('done')}
+          {key('00')}{key('0', 'w2')}{key('/')}
+        </div>
+      ) : (
+        <div class="g" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+          {['1', '2', '3', '⌫', '4', '5', '6', 'C', '7', '8', '9'].map(k => key(k))}
+          {key('done')}
+          <button class="key" style={{ gridColumn: 'span 3' }} aria-label="숫자 0" onClick={() => onKey('0')}>0</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ───── 카드 · 은행 색 (안드로이드 SWATCHES) ─────
+export const SWATCHES: [string, string, string, string][] = [
+  ['코랄', '#F25B50', '#FF9466', '#FFFFFF'], ['네이비', '#2B3654', '#465680', '#FFFFFF'], ['블루', '#2176FF', '#5AA0FF', '#FFFFFF'],
+  ['그린', '#14965B', '#3CC283', '#FFFFFF'], ['퍼플', '#7B4DEB', '#A584FF', '#FFFFFF'], ['골드', '#E2A229', '#F6CC6A', '#3B2A06'],
+  ['화이트', '#F7F7F9', '#FFFFFF', '#222428'], ['블랙', '#16171A', '#3A3C42', '#FFFFFF'],
+]
+export const swatch = (i: number) => SWATCHES[((i % 8) + 8) % 8]
+const light = (i: number) => swatch(i)[0] === '화이트'
+
+export function BankPill({ a, height = 30 }: { a: Asset; height?: number }) {
+  const k = assetKind(a)
+  const [, from, , ink] = swatch(a.color)
+  const label = k === AssetKind.CASH ? '현금' : a.bankName || (k === AssetKind.CARD ? '카드' : '은행')
+  const cash = k === AssetKind.CASH
+  return (
+    <span class="bankpill" style={{
+      height, borderRadius: height / 2, background: cash ? 'var(--card2)' : from, color: cash ? 'var(--sub)' : ink,
+      fontSize: label.length > 4 ? 10 : 12, boxShadow: light(a.color) && !cash ? 'inset 0 0 0 1px var(--line)' : undefined,
+    }}>{label}</span>
+  )
+}
+
+const BORDERS = ['', 'linear-gradient(135deg,#B8862B,#F5D98B,#B8862B)', 'linear-gradient(135deg,#9EA3AB,#F1F3F6,#9EA3AB)', 'linear-gradient(135deg,#B76E79,#F4C7C3,#B76E79)', '#fff', '#16171A', '#F25B50', '#2176FF']
+/** 카드 테두리 (안드로이드 borderStyle · borderColorIndex 와 같은 값 읽기) */
+function borderOf(b: number, ink: string, compact: boolean): { width: number; paint: string } | null {
+  if (b <= 0) return null
+  const style = b < 10 ? (b === 1 ? 1 : b === 2 ? 3 : 2) : Math.min(3, Math.max(1, b % 10))
+  const color = b < 10 ? (b === 3 ? 1 : 0) : Math.min(7, Math.max(0, Math.floor(b / 10) - 1))
+  const w = (style === 1 ? 1.5 : style === 2 ? 3 : 5) * (compact ? 0.4 : 1)
+  return { width: w, paint: color === 0 ? ink + 'B3' : BORDERS[color] }
+}
+function cardBg(a: Asset, compact: boolean, flip = false): Record<string, string> {
+  const [, from, to, ink] = swatch(a.color)
+  const grad = `linear-gradient(135deg, ${flip ? to : from}, ${flip ? from : to})`
+  const br = borderOf(a.border, ink, compact)
+  if (!br) return { background: grad, boxShadow: light(a.color) ? 'inset 0 0 0 1px rgba(0,0,0,.13)' : '' }
+  return { border: `${br.width}px solid transparent`, background: `${grad} padding-box, ${br.paint} border-box` }
+}
+
+export function MiniCard({ a }: { a: Asset }) {
+  return <span class="minicard" style={cardBg(a, true)} />
+}
+
+/** 카드 앞면 (실물 비율). 카드번호 · CVC 는 휴대폰 안에만 있어 웹에는 끝 4자리만 */
+export function CardFront({ a }: { a: Asset }) {
+  const [, , , ink] = swatch(a.color)
+  return (
+    <div class="cardface" style={{ ...cardBg(a, false), color: ink }}>
+      <span class="ring" style={{ background: ink + '14' }} />
+      <div class="row" style={{ position: 'relative' }}>
+        <b class="grow ell" style={{ fontSize: 16, fontWeight: 800 }}>{a.name || '새 카드'}</b>
+        {a.bankName && <span style={{ fontSize: 13, fontWeight: 700, opacity: 0.85 }}>{a.bankName}</span>}
+      </div>
+      <span class="cchip" />
+      <div class="no" style={{ opacity: 0.9 }}>••••  {a.last4 || '····'}</div>
+    </div>
+  )
+}
+
+export function AssetMark({ a }: { a: Asset }) {
+  return assetKind(a) === AssetKind.CARD ? <MiniCard a={a} /> : <BankPill a={a} />
+}
+
+/** 잠깐 뜨는 알림 (안드로이드 Toast) */
+let toastSet: ((t: string) => void) | null = null
+export function toast(t: string) { toastSet?.(t) }
+export function ToastHost() {
+  const [t, setT] = useState('')
+  useEffect(() => {
+    let h = 0
+    toastSet = v => { setT(v); clearTimeout(h); h = window.setTimeout(() => setT(''), 2200) }
+    return () => { toastSet = null; clearTimeout(h) }
+  }, [])
+  return t ? <div class="toast" role="status">{t}</div> : null
+}

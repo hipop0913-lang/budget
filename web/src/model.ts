@@ -28,6 +28,7 @@ export interface Category { id: string; income: boolean; name: string; icon: str
 export interface Asset {
   id: string; name: string; groupName: string; kind: string; bankName: string; last4: string
   hidden: boolean; archived: boolean; position: number
+  openingBalance: number; memo: string; color: number; border: number; payDay: number; payAccount: string
 }
 export interface Budget { month: string; category: string; amount: number }
 export interface Member { uid: string; name: string; role: string; joinedAt: number }
@@ -63,6 +64,8 @@ export function assetFromDoc(id: string, d: Doc): Asset {
   return {
     id, name: str(d, 'name'), groupName: str(d, 'groupName'), kind: str(d, 'kind'), bankName: str(d, 'bankName'), last4: str(d, 'last4'),
     hidden: bool(d, 'hidden'), archived: bool(d, 'archived'), position: num(d, 'position'),
+    openingBalance: num(d, 'openingBalance'), memo: str(d, 'memo'), color: num(d, 'color'), border: num(d, 'border'),
+    payDay: num(d, 'payDay'), payAccount: str(d, 'payAccount'),
   }
 }
 export const assetLabel = (a: Asset | undefined, name: string) => (a && a.bankName ? `(${a.bankName}) ${a.name}` : name)
@@ -146,4 +149,155 @@ export function josa(word: string, withBatchim: string, without: string): string
   const c = word.charCodeAt(word.length - 1)
   const has = c >= 0xac00 && c <= 0xd7a3 ? (c - 0xac00) % 28 !== 0 : false
   return word + (has ? withBatchim : without)
+}
+
+// ───── 0.29 웹: 앱과 같은 화면용 ─────
+
+export interface AssetGroup { id: string; name: string; isCard: boolean; position: number; archived: boolean }
+export interface Favorite {
+  id: string; name: string; kind: number; amount: number; category: string; account: string; toAccount: string
+  note: string; counterparty: string; fee: number; position: number
+}
+export interface Note { id: string; month: string; body: string }
+
+export function groupFromDoc(id: string, d: Doc): AssetGroup {
+  return { id, name: str(d, 'name'), isCard: bool(d, 'isCard'), position: num(d, 'position'), archived: bool(d, 'archived') }
+}
+export function favoriteFromDoc(id: string, d: Doc): Favorite {
+  return {
+    id, name: str(d, 'name'), kind: Math.min(2, Math.max(0, num(d, 'kind'))), amount: num(d, 'amount'), category: str(d, 'category'),
+    account: str(d, 'account'), toAccount: str(d, 'toAccount'), note: str(d, 'note'), counterparty: str(d, 'counterparty'), fee: num(d, 'fee'), position: num(d, 'position'),
+  }
+}
+/** 안드로이드 FavoriteTable.doc 과 같은 칸 */
+export function favoriteToDoc(f: Favorite): Doc {
+  return {
+    name: f.name, kind: f.kind, amount: f.amount, category: f.category, account: f.account, toAccount: f.toAccount,
+    note: f.note, counterparty: f.counterparty, fee: f.fee, position: f.position, deleted: false,
+  }
+}
+export function noteFromDoc(id: string, d: Doc): Note { return { id, month: str(d, 'month'), body: str(d, 'body') } }
+
+/** 자산 종류 (안드로이드 AssetKind: 모르는 값은 현금) */
+export const AssetKind = { CASH: 'cash', BANK: 'bank', CARD: 'card' } as const
+export function assetKind(a: Asset): string {
+  return a.kind === AssetKind.BANK || a.kind === AssetKind.CARD ? a.kind : AssetKind.CASH
+}
+
+/** 기간 안 내역의 지출 · 수입 */
+export interface Summary { expense: number; income: number; balance: number }
+export function summary(list: Entry[]): Summary {
+  let expense = 0, income = 0
+  for (const e of list) { expense += expenseAmount(e); income += incomeAmount(e) }
+  return { expense, income, balance: income - expense }
+}
+/** 포인트 · 할인 (지출의 fee) */
+export const pointsOf = (e: Entry) => (e.kind === Kind.EXPENSE ? e.fee : 0)
+export const inRange = (list: Entry[], from: string, to: string) => list.filter(e => e.date >= from && e.date <= to)
+
+/** 자산 잔액 (안드로이드 balances 와 같음) */
+export function balances(entries: Entry[], assets: Asset[]): Map<string, number> {
+  const m = new Map<string, number>()
+  const add = (k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v)
+  for (const e of entries) {
+    if (e.kind === Kind.INCOME) add(e.account, e.amount)
+    else if (e.kind === Kind.EXPENSE) add(e.account, -e.amount)
+    else { add(e.account, -e.amount - e.fee); add(e.toAccount, e.amount) }
+  }
+  const out = new Map<string, number>()
+  for (const a of assets) out.set(a.name, a.openingBalance + (m.get(a.name) ?? 0))
+  return out
+}
+
+/** 그 주의 첫날 (weekStart 0 = 일요일) */
+export function weekStartOf(date: string, weekStart: number): string {
+  return addDays(date, -(((weekday(date) - weekStart) % 7) + 7) % 7)
+}
+
+/** 달력 칸 · 막대용 짧은 금액: 1.2만 · 3억 */
+export function shortWon(v: number): string {
+  if (v >= 100_000_000) return `${(Math.round(v / 10_000_000) / 10).toString()}억`
+  if (v >= 10_000) return `${(Math.round(v / 1000) / 10).toString()}만`
+  return numFmt(v)
+}
+
+/** 많이 쓴 날 (안드로이드 HighDays) */
+export const HighDays = {
+  threshold(expense: number, budget: number, start: string, end: string, today: string): number {
+    const days = daysBetween(start, end) + 1
+    if (budget > 0) return Math.floor(budget / days)
+    if (today < start) return 0
+    const elapsed = today > end ? days : daysBetween(start, today) + 1
+    return expense <= 0 ? 0 : Math.floor((expense * 3) / (2 * elapsed))
+  },
+  of(entries: Entry[], threshold: number): Map<string, number> {
+    const out = new Map<string, number>()
+    if (threshold <= 0) return out
+    const by = new Map<string, number>()
+    for (const e of entries) by.set(e.date, (by.get(e.date) ?? 0) + expenseAmount(e))
+    for (const [d, v] of by) if (v > threshold) out.set(d, v)
+    return out
+  },
+}
+
+/** 통계 계산 (안드로이드 StatsCalc) */
+export const Stats = {
+  FEE: '이체 수수료', NONE: '미분류', OTHER: '기타',
+  rootOf(e: Entry): string { return e.kind === Kind.TRANSFER ? '이체 수수료' : rootOf(e.category) || '미분류' },
+  byRoot(list: Entry[]): [string, number][] {
+    const m = new Map<string, number>()
+    for (const e of list) { const v = expenseAmount(e); if (v > 0) m.set(Stats.rootOf(e), (m.get(Stats.rootOf(e)) ?? 0) + v) }
+    return [...m].sort((a, b) => b[1] - a[1])
+  },
+  topWithOther(rows: [string, number][], n = 5): [string, number][] {
+    if (rows.length <= n + 1) return rows
+    return [...rows.slice(0, n), ['기타', rows.slice(n).reduce((a, r) => a + r[1], 0)]]
+  },
+  percents(values: number[]): number[] {
+    const total = values.reduce((a, b) => a + b, 0)
+    if (total <= 0) return values.map(() => 0)
+    const p = values.map(v => Math.round((v * 100) / total))
+    const diff = 100 - p.reduce((a, b) => a + b, 0)
+    if (diff !== 0 && p.length) p[values.indexOf(Math.max(...values))] += diff
+    return p
+  },
+  change(now: number, before: number): number | null { return before <= 0 ? null : Math.round(((now - before) * 100) / before) },
+  bySub(list: Entry[], root: string): [string, number][] {
+    const m = new Map<string, number>()
+    for (const e of list) {
+      const v = expenseAmount(e)
+      if (v <= 0 || Stats.rootOf(e) !== root) continue
+      const k = e.kind === Kind.TRANSFER ? '이체 수수료' : leafOf(e.category) || '그 밖'
+      m.set(k, (m.get(k) ?? 0) + v)
+    }
+    return [...m].sort((a, b) => b[1] - a[1])
+  },
+}
+
+/** 예전에 쓴 내용 · 지출처 추천 (같은 종류만, 자주 쓴 순 → 최근 순, 3개) */
+export interface Suggestion { value: string; count: number; last: Entry }
+export function suggestions(entries: Entry[], kind: number, query: string, field: (e: Entry) => string): Suggestion[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return []
+  const map = new Map<string, Entry[]>()
+  for (const e of entries) {
+    if (e.kind !== kind) continue
+    const v = field(e).trim()
+    if (!v || v.toLowerCase() === q || !v.toLowerCase().includes(q)) continue
+    const l = map.get(v); if (l) l.push(e); else map.set(v, [e])
+  }
+  return [...map].map(([v, l], i) => ({ v, l, i })).sort((a, b) => b.l.length - a.l.length || a.i - b.i)
+    .slice(0, 3).map(x => ({ value: x.v, count: x.l.length, last: x.l[0] }))
+}
+
+/** 날짜 글: 12월 8일 (화), 다른 해면 2025년 12월 8일 (화) */
+export function dateLabel(d: string, today: string): string {
+  const s = `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일 (${WEEKDAYS[weekday(d)]})`
+  return d.slice(0, 4) === today.slice(0, 4) ? s : `${d.slice(0, 4)}년 ${s}`
+}
+/** 새 내역 날짜 (안드로이드 EntryDate.default): 달력에서 고른 날 > 오늘 저장한 마지막 날짜 > 오늘 */
+export function defaultEntryDate(today: string, calendarDay: string | null, lastDate: string, savedOn: string): string {
+  if (calendarDay && calendarDay !== today) return calendarDay
+  if (lastDate && savedOn === today) return lastDate
+  return today
 }

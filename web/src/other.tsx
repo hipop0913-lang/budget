@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'preact/hooks'
 import { Entry, numFmt } from './model'
 import { parsePasted, splitMessages } from './parser'
-import { Avatar, Badge, IconCheck, IconLeft, colorOf, useStore } from './parts'
-import { Invite, clearError, findInvite, join, leave, normalizeCode, reason, saveEntry, signIn, signOut } from './store'
+import { Avatar, Badge, Icon, Sheet, useStore } from './parts'
+import { Invite, clearError, findInvite, join, normalizeCode, reason, saveEntry, signIn, signOut } from './store'
 import { duplicate, suggest } from './suggest'
 
 const Back = ({ title, onBack }: { title: string; onBack: () => void }) => (
   <div class="top">
-    <button class="icon-btn" aria-label="뒤로" onClick={onBack}><IconLeft /></button>
+    <button class="icon-btn" aria-label="뒤로" onClick={onBack}><Icon name="left" /></button>
     <div class="b" style={{ fontSize: 18 }}>{title}</div>
   </div>
 )
@@ -16,8 +16,8 @@ const Back = ({ title, onBack }: { title: string; onBack: () => void }) => (
 export function Intro({ onDone }: { onDone: () => void }) {
   return (
     <div class="screen">
-      <div class="hero">
-        <div class="logo">bud<span class="dot">.</span></div>
+      <div class="hero2">
+        <div class="logo">bud<span class="dt">.</span></div>
         <h2>아이폰에선<br />홈 화면에 추가해서 써요</h2>
         <div class="sub small">앱처럼 아이콘이 생기고, 주소창 없이 열려요.</div>
       </div>
@@ -36,8 +36,8 @@ export function Login() {
   const s = useStore()
   return (
     <div class="screen">
-      <div class="hero">
-        <div class="logo">bud<span class="dot">.</span></div>
+      <div class="hero2">
+        <div class="logo">bud<span class="dt">.</span></div>
         <h2>가족 가계부에<br />로그인해요</h2>
         <div class="sub small">안드로이드 bud.에서 가족을 만든 사람에게 초대 코드를 받아 두세요.</div>
       </div>
@@ -48,7 +48,7 @@ export function Login() {
 }
 
 export function NotConfigured() {
-  return <div class="center"><div><div class="logo" style={{ margin: '0 auto 16px' }}>bud<span class="dot">.</span></div><div class="b">아직 준비 중이에요</div><div class="sub small">Firebase 웹 설정 없이 만든 화면이에요.</div></div></div>
+  return <div class="center"><div><div class="logo" style={{ margin: '0 auto 16px' }}>bud<span class="dt">.</span></div><div class="b">아직 준비 중이에요</div><div class="sub small">Firebase 웹 설정 없이 만든 화면이에요.</div></div></div>
 }
 
 /** 초대 코드 8자리로 들어가기 */
@@ -81,9 +81,9 @@ export function Join() {
 
   return (
     <div class="screen">
-      <div class="hero" style={{ paddingTop: 20 }}>
+      <div class="hero2" style={{ paddingTop: 20 }}>
         <h2 style={{ marginTop: 0 }}>초대 코드를 넣어 주세요</h2>
-        <div class="sub small">{s.removed ? '가족 가계부에서 빠졌어요. 다시 들어가려면 새 코드가 필요해요.' : '안드로이드 bud. › 더보기 › 가족 가계부에서 만든 8자리예요.'}</div>
+        <div class="sub small">{s.removed ? '가족 가계부에서 빠졌어요. 다시 들어가려면 새 코드가 필요해요.' : '휴대폰 bud. › 더보기 › 가족 가계부에서 만든 8자리예요.'}</div>
       </div>
       <div class="code">
         {Array.from({ length: 8 }, (_, i) => <span key={i} class={`box ${i === code.length ? 'cur' : ''}`}>{code[i] ?? ''}</span>)}
@@ -101,8 +101,8 @@ export function Join() {
               <div class="sub small">{inv.inviterName}님이 초대했어요 · 지금 {inv.memberCount}명</div>
             </div>
           </div>
-          <div class="field" style={{ marginTop: 10 }}>
-            <label style={{ width: 'auto' }}>가족에게 보일 이름</label>
+          <div class="kv" style={{ marginTop: 10 }}>
+            <label>가족에게 보일 이름</label>
             <input value={name} onInput={e => setName((e.target as HTMLInputElement).value.slice(0, 20))} />
           </div>
           <div style={{ marginTop: 16 }}><button class="btn" disabled={busy || !name.trim()} onClick={go}>들어가기</button></div>
@@ -111,55 +111,6 @@ export function Join() {
       <div style={{ marginTop: 28, textAlign: 'center' }}>
         <button class="sub small" onClick={() => signOut()}>다른 계정으로 로그인</button>
       </div>
-    </div>
-  )
-}
-
-/** 설정: 내 계정 · 가족 · 문자 넣기 안내 · 나가기 */
-export function Settings({ onBack, onGuide, onPaste, onIntro }: { onBack: () => void; onGuide: () => void; onPaste: () => void; onIntro: () => void }) {
-  const s = useStore()
-  const [confirm, setConfirm] = useState(false)
-  const members = s.household?.members ?? []
-  const owner = s.household?.ownerUid === s.user?.uid
-  return (
-    <div class="screen">
-      <Back title="설정" onBack={onBack} />
-      <div class="card" style={{ padding: '16px 18px' }}>
-        <div class="b" style={{ fontSize: 20 }}>{s.household?.name}</div>
-        <div class="sub small">{members.length}명 · 안드로이드 bud.과 같은 가계부예요</div>
-        <div style={{ marginTop: 12 }}>
-          {members.map(m => (
-            <div class="row" key={m.uid} style={{ gap: 10, padding: '7px 0' }}>
-              <Avatar letter={[...m.name][0] ?? '?'} color={colorOf(members, m.uid)} size={34} />
-              <div class="b grow">{m.name}{m.uid === s.user?.uid && <span class="mut" style={{ fontWeight: 500 }}> 나</span>}</div>
-              {m.role === 'owner' && <span class="small" style={{ color: 'var(--pri-ink)', fontWeight: 800 }}>관리자</span>}
-            </div>
-          ))}
-        </div>
-      </div>
-      <div class="card menu">
-        <button onClick={onGuide}>문자 오면 바로 넣기 (단축어)</button>
-        <button onClick={onPaste}>문자 붙여넣기</button>
-        <button onClick={onIntro}>홈 화면에 추가하는 법</button>
-      </div>
-      <div class="card menu">
-        <div class="mi"><div class="grow"><div>{s.user?.name}</div><div class="sub small" style={{ fontWeight: 500 }}>{s.user?.email}</div></div></div>
-        <button onClick={() => signOut()}>로그아웃</button>
-        {!owner && <button style={{ color: 'var(--pri-ink)' }} onClick={() => setConfirm(true)}>가족 가계부 나가기</button>}
-      </div>
-      {owner && <p class="sub small" style={{ margin: '12px 6px' }}>초대 · 구성원 관리는 안드로이드 bud.에서 해요.</p>}
-      {confirm && (
-        <div class="center" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', minHeight: 0 }} onClick={() => setConfirm(false)}>
-          <div class="card" style={{ padding: 22, width: '100%', maxWidth: 340, textAlign: 'left' }} onClick={e => e.stopPropagation()}>
-            <div class="b" style={{ fontSize: 18 }}>가족 가계부에서 나갈까요?</div>
-            <div class="sub small" style={{ margin: '6px 0 18px' }}>다시 들어오려면 새 초대 코드가 필요해요.</div>
-            <div class="row" style={{ gap: 8 }}>
-              <button class="btn ghost" onClick={() => setConfirm(false)}>취소</button>
-              <button class="btn" onClick={() => { setConfirm(false); leave().then(onBack).catch(() => {}) }}>나가기</button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
@@ -230,39 +181,36 @@ export function Paste({ onBack }: { onBack: () => void }) {
         <div class="card empty" style={{ marginTop: 12 }}>거래 문자를 찾지 못했어요</div>
       ) : <>
         <div class="sect">{found.length}건 찾았어요{found.some(x => x.dupe) && ' · 이미 있는 건 빼 뒀어요'}</div>
-        <div class="card list">
+        <div class="card plist">
           {found.map(({ e, dupe }, i) => (
-            <button class="item" key={i} aria-pressed={on[i]}
+            <button class="erow" key={i} aria-pressed={on[i]}
               onClick={() => (e.category === '' && e.kind !== 2 && !on[i] ? setPicking(i) : setOn(on.map((v, j) => (j === i ? !v : v))))}>
-              <span class={`check ${on[i] ? 'on' : ''}`}>{on[i] && <IconCheck />}</span>
+              <span class={`check ${on[i] ? 'on' : ''}`}>{on[i] && <Icon name="check" size={16} />}</span>
               <Badge category={e.category} icon={icons.get(e.category.split(' › ')[0]) ?? ''} kind={e.kind} size={32} />
               <div class="grow">
-                <div class="t ell">{e.counterparty || e.note || '내용 없음'}</div>
+                <div class="t ell" style={{ textAlign: 'left' }}>{e.counterparty || e.note || '내용 없음'}</div>
                 <div class="m ell">{+e.date.slice(5, 7)}.{+e.date.slice(8)} · {e.account} · {e.category || (e.kind === 2 ? '이체' : '분류 없음 · 눌러서 고르기')}{dupe && ' · 이미 있음'}</div>
               </div>
-              <div class={`amt ${e.kind === 1 ? 'inc' : e.kind === 2 ? 'trn' : 'exp'}`}>{numFmt(e.amount)}</div>
+              <div class={`a ${e.kind === 1 ? 'inc' : e.kind === 2 ? 'trn' : 'exp'}`}>{numFmt(e.amount)}</div>
             </button>
           ))}
         </div>
       </>}
       {found && found.length > 0 && (
-        <div class="save"><button disabled={count === 0} onClick={() => { found.forEach((x, i) => { if (on[i]) saveEntry(x.e) }); onBack() }}>{count}건 저장</button></div>
+        <div class="savefix"><button class="btn" disabled={count === 0} onClick={() => { found.forEach((x, i) => { if (on[i]) saveEntry(x.e) }); onBack() }}>{count}건 저장</button></div>
       )}
       <p class="sub small" style={{ margin: '14px 6px' }}>문자 원문은 저장하지 않고 이 화면 안에서만 읽어요.</p>
       {picking !== null && found && (
-        <div class="sheet-bg" onClick={() => setPicking(null)}>
-          <div class="sheet" onClick={ev => ev.stopPropagation()}>
-            <div class="b" style={{ fontSize: 17, marginBottom: 14 }}>{found[picking].e.counterparty || numFmt(found[picking].e.amount) + '원'} 분류</div>
-            <div class="chips">
-              {s.categories.filter(c => !c.archived && !c.name.includes(' › ') && c.income === (found[picking].e.kind === 1)).map(c => (
-                <button key={c.name} class="chip soft" onClick={() => {
-                  setFound(found.map((x, j) => (j === picking ? { ...x, e: { ...x.e, category: c.name } } : x)))
-                  setOn(on.map((v, j) => (j === picking ? true : v))); setPicking(null)
-                }}>{c.icon && <span>{c.icon}</span>}{c.name}</button>
-              ))}
-            </div>
+        <Sheet title={`${found[picking].e.counterparty || numFmt(found[picking].e.amount) + '원'} 분류`} onClose={() => setPicking(null)}>
+          <div class="chips" style={{ marginTop: 14 }}>
+            {s.categories.filter(c => !c.archived && !c.name.includes(' › ') && c.income === (found[picking].e.kind === 1)).map(c => (
+              <button key={c.name} class="chip" onClick={() => {
+                setFound(found.map((x, j) => (j === picking ? { ...x, e: { ...x.e, category: c.name } } : x)))
+                setOn(on.map((v, j) => (j === picking ? true : v))); setPicking(null)
+              }}>{c.icon && <span>{c.icon} </span>}{c.name}</button>
+            ))}
           </div>
-        </div>
+        </Sheet>
       )}
     </div>
   )

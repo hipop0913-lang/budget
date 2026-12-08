@@ -1,8 +1,10 @@
 import { render } from 'preact'
 import { App } from './app'
+import { watchSystemTheme } from './prefs'
 import { start } from './store'
 import './styles.css'
 
+watchSystemTheme()
 start()
 render(<App />, document.getElementById('app')!)
 

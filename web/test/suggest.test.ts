@@ -5,7 +5,7 @@ import { assetByLast4, duplicate, suggest } from '../src/suggest'
 
 const at = Date.UTC(2026, 11, 3, 3, 45)
 const cat = (name: string, income = false): Category => ({ id: name, income, name, icon: '', archived: false, position: 0 })
-const asset = (name: string, last4 = ''): Asset => ({ id: name, name, groupName: '', kind: '', bankName: '', last4, hidden: false, archived: false, position: 0 })
+const asset = (name: string, last4 = ''): Asset => ({ id: name, name, groupName: '', kind: '', bankName: '', last4, hidden: false, archived: false, position: 0, openingBalance: 0, memo: '', color: 0, border: 0, payDay: 0, payAccount: '' })
 const cats = [cat('간식,음료'), cat('급여', true)]
 const assets = [asset('체크카드'), asset('월급통장'), asset('미지정'), asset('생활 신용카드', '1234')]
 const past: Entry[] = [{ ...blankEntry('2026-11-20'), id: 'p1', amount: 5000, category: '간식,음료', account: '체크카드', counterparty: '스타벅스 강남점' }]

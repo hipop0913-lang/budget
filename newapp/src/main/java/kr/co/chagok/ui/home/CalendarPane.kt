@@ -222,7 +222,8 @@ fun CalendarPane(
                 itemsIndexed(shown, key = { _, d -> d.toString() }) { i, d ->
                     val l = byDay[d.toString()].orEmpty()
                     if (l.isEmpty()) {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(c).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        // 아래에 다른 날이 이어지면 카드끼리 붙지 않게 띄움
+                        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (i < shown.lastIndex) 10.dp else 0.dp).card(c).padding(horizontal = 16.dp, vertical = 14.dp)) {
                             Text("${d.monthValue}.${d.dayOfMonth} " + d.format(java.time.format.DateTimeFormatter.ofPattern("E", java.util.Locale.KOREAN)) + if (d == today) " · 오늘" else "",
                                 color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Text("이 날은 기록이 없어요", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))

@@ -271,7 +271,7 @@ function CalendarPane({ month, selected, periodEntries, budget, expense, iconOf,
       {shown.map((d, i) => {
         const l = (byDay.get(d) ?? []).slice().sort(byTime)
         if (!l.length) return (
-          <div key={d} class="card nodata" style={{ marginTop: i > 0 ? 8 : 0 }}>
+          <div key={d} class="card nodata" style={{ marginTop: i > 0 ? 10 : 0 }}>
             <div style={{ fontSize: 12, fontWeight: 700 }}>{+d.slice(5, 7)}.{+d.slice(8)} {WEEKDAYS[weekday(d)]}{d === today && ' · 오늘'}</div>
             <div class="sub" style={{ fontSize: 13, marginTop: 4 }}>이 날은 기록이 없어요</div>
           </div>
@@ -279,7 +279,7 @@ function CalendarPane({ month, selected, periodEntries, budget, expense, iconOf,
         const prevEmpty = i === 0 || (byDay.get(shown[i - 1])?.length ?? 0) === 0
         const last = i === shown.length - 1
         return (
-          <div key={d} style={{ margin: '0 16px', background: 'var(--card)', borderRadius: `${prevEmpty ? 22 : 0}px ${prevEmpty ? 22 : 0}px ${last ? 22 : 0}px ${last ? 22 : 0}px`, padding: `${prevEmpty ? 6 : 0}px 0 ${last ? 6 : 0}px` }}>
+          <div key={d} style={{ margin: `${i > 0 && prevEmpty ? 10 : 0}px 16px 0`, background: 'var(--card)', borderRadius: `${prevEmpty ? 22 : 0}px ${prevEmpty ? 22 : 0}px ${last ? 22 : 0}px ${last ? 22 : 0}px`, padding: `${prevEmpty ? 6 : 0}px 0 ${last ? 6 : 0}px` }}>
             {!prevEmpty && <div class="dsep" />}
             <DayHead date={d} total={[l.reduce((a, e) => a + expenseAmount(e), 0), l.reduce((a, e) => a + incomeAmount(e), 0)]} high={high.has(d)} ids={l.map(e => e.id)} />
             {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable />)}

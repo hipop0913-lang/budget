@@ -650,6 +650,12 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("일만 보기", substring = true).performClick()
         settle()
         shot("$prefix-cal-high")
+        // 기록 없는 날을 고르면 빈 카드와 같은 주 목록 사이가 띄워져야 함
+        rule.onNodeWithContentDescription("일만 보기", substring = true).performClick()
+        rule.runOnIdle { vm.select(java.time.LocalDate.of(2026, 11, 16)) }
+        settle()
+        shot("$prefix-cal-empty")
+        rule.onNodeWithText("이 날은 기록이 없어요").assertExists()
     }
 
     @Test fun calendar() = calendarFlow("light")

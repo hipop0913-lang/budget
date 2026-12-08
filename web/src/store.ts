@@ -7,7 +7,7 @@ import {
 } from 'firebase/auth'
 import {
   Firestore, Unsubscribe, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocFromServer, initializeFirestore,
-  onSnapshot, persistentLocalCache, persistentSingleTabManager, serverTimestamp, setDoc, updateDoc,
+  onSnapshot, persistentLocalCache, persistentMultipleTabManager, serverTimestamp, setDoc, updateDoc,
 } from 'firebase/firestore'
 import { Asset, Budget, Category, Entry, Member, assetFromDoc, categoryFromDoc, entryFromDoc, entryToDoc, newUid } from './model'
 
@@ -67,7 +67,8 @@ export function start() {
   if (!cfg.apiKey || !cfg.projectId) { set({ configured: false, loading: false }); return }
   app = initializeApp(cfg)
   auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence], popupRedirectResolver: browserPopupRedirectResolver })
-  db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentSingleTabManager(undefined) }) })
+  // 홈 화면 앱과 브라우저 탭을 같이 열어도 저장소를 나눠 씀. 연결이 막히는 망에서는 스트리밍 대신 롱 폴링으로 자동 전환
+  db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true })
   if (emulator) {
     connectAuthEmulator(auth, `http://${location.hostname}:9099`, { disableWarnings: true })
     connectFirestoreEmulator(db, location.hostname, 8085)
@@ -185,8 +186,26 @@ export function normalizeCode(raw: string): string {
   return raw.toUpperCase().split('').filter(ch => CODE_CHARS.includes(ch)).join('').slice(0, 8)
 }
 
+/** 서버 응답이 없으면 기다리지 않고 실패 (코드는 'timeout') */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'timeout' })), ms)
+    p.then(v => { clearTimeout(t); resolve(v) }, e => { clearTimeout(t); reject(e) })
+  })
+}
+
+/** 실패 까닭 → 사람이 읽는 말 + 원래 코드 (캡처로 원인을 알 수 있게) */
+export function reason(e: unknown): string {
+  const code = String((e as { code?: string })?.code ?? 'unknown').replace(/^firestore\//, '')
+  const text = code === 'permission-denied' ? '권한이 없어요'
+    : code === 'timeout' || code === 'unavailable' || code === 'deadline-exceeded' ? '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요'
+    : code === 'failed-precondition' ? '브라우저 저장소를 쓰지 못했어요. 다른 탭의 bud.를 닫고 다시 열어 주세요'
+    : '문제가 생겼어요'
+  return `${text} (${code})`
+}
+
 export async function findInvite(code: string): Promise<Invite | null> {
-  const d = await getDocFromServer(doc(db!, 'invites', code))
+  const d = await withTimeout(getDocFromServer(doc(db!, 'invites', code)), 15000)
   if (!d.exists()) return null
   return {
     code, hid: d.get('hid') ?? '', householdName: d.get('householdName') ?? '', inviterName: d.get('inviterName') ?? '',
@@ -196,11 +215,11 @@ export async function findInvite(code: string): Promise<Invite | null> {
 
 export async function join(inv: Invite, myName: string) {
   const u = state.user!
-  await updateDoc(houseRef(inv.hid), {
+  await withTimeout(updateDoc(houseRef(inv.hid), {
     [`members.${u.uid}`]: { name: myName.trim().slice(0, 20), role: 'member', joinedAt: serverTimestamp(), invite: inv.code },
     updatedAt: serverTimestamp(),
-  })
-  await setDoc(metaRef(u.uid), { householdId: inv.hid, updatedAt: serverTimestamp() })
+  }), 20000)
+  await withTimeout(setDoc(metaRef(u.uid), { householdId: inv.hid, updatedAt: serverTimestamp() }), 20000)
   set({ hid: inv.hid, removed: false, loaded: false })
   listen(inv.hid)
 }

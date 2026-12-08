@@ -368,7 +368,7 @@ PC 에서 직접 올리려면(GitHub 없이): `web/firebase-config.txt` 에 fire
 
 ### 12-5. 시험
 
-- `cd web && npm test`: 문자 해석 · 기간 계산 · 분류 색 · 추천 (vitest 17개)
+- `cd web && npm test`: 문자 해석 · 기간 계산 · 분류 색 · 추천 (vitest 19개)
 - `web/e2e/run.mjs`: Firebase 에뮬레이터(로그인 + Firestore + 실제 `firestore.rules`)에 붙여 아이폰 13 크기 브라우저로 끝까지 써 봄
   (밝은/어두운 화면, 54개 확인). 시작 안내 → 로그인 → 초대 코드로 들어가기 → 목록(쓴 사람 동그라미) → 직접 입력 →
   `/add#sms=` (금액 · 카드 끝자리 → 자산 · 읽은 뒤 주소에서 지움) → 붙여넣기(이미 있는 건 빼 둠 · 분류 고르기) → 설정 · 단축어 안내 →

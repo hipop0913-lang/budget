@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks'
 import { Entry, numFmt } from './model'
 import { parsePasted, splitMessages } from './parser'
 import { Avatar, Badge, IconCheck, IconLeft, colorOf, useStore } from './parts'
-import { Invite, clearError, findInvite, join, leave, normalizeCode, saveEntry, signIn, signOut } from './store'
+import { Invite, clearError, findInvite, join, leave, normalizeCode, reason, saveEntry, signIn, signOut } from './store'
 import { duplicate, suggest } from './suggest'
 
 const Back = ({ title, onBack }: { title: string; onBack: () => void }) => (
@@ -69,13 +69,13 @@ export function Join() {
       if (!v) setMsg('없는 코드예요. 다시 확인해 주세요')
       else if (v.expiresAt < Date.now()) setMsg('시간이 지난 코드예요. 새 코드를 받아 주세요')
       else setInv(v)
-    } catch { setMsg('코드를 확인하지 못했어요. 인터넷 연결을 확인해 주세요') }
+    } catch (e) { setMsg('코드를 확인하지 못했어요. ' + reason(e)) }
     setBusy(false)
   }
   async function go() {
     if (!inv) return
     setBusy(true)
-    try { await join(inv, name || '가족') } catch { setMsg('들어가지 못했어요. 코드가 지났거나 이미 쓴 코드일 수 있어요') }
+    try { await join(inv, name || '가족') } catch (e) { setMsg('들어가지 못했어요. ' + reason(e)) }
     setBusy(false)
   }
 

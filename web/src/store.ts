@@ -286,6 +286,19 @@ export async function leave() {
   set({ hid: null, household: null, entries: [], loaded: false })
 }
 
+/** 이름 바꾸기 (안드로이드 Family.rename): 내 이름은 누구나, 가족 이름은 관리자만. 실패하면 까닭 */
+export async function rename(familyName: string | null, myName: string): Promise<string | null> {
+  const u = state.user!, h = state.household!
+  const mine = myName.trim().slice(0, 20), fam = familyName?.trim().slice(0, 20) ?? null
+  if (!mine || fam === '') return '이름을 입력해주세요'
+  const me = h.members.find(m => m.uid === u.uid)
+  const p: Record<string, unknown> = {}
+  if (fam !== null && h.ownerUid === u.uid && fam !== h.name) p.name = fam
+  if (mine !== me?.name) p[`members.${u.uid}.name`] = mine
+  if (!Object.keys(p).length) return null
+  try { await updateDoc(houseRef(h.id), { ...p, updatedAt: serverTimestamp() }); return null } catch (e) { return reason(e) }
+}
+
 // ───── 내역 쓰기: 인터넷이 없어도 바로 화면에 반영되고, 연결되면 올라감 ─────
 
 /** 새 내역이면 id 를 만들어 저장. 저장한 id 를 돌려줌 */

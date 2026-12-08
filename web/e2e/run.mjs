@@ -401,6 +401,19 @@ try {
     await page.locator('button[aria-expanded]', { hasText: '고정지출' }).click()
     await page.getByText('정기·할부에서 관리').waitFor()
     await shot('s-fixed')
+    if (scheme === 'dark') {
+      // 내 이름 바꾸기 (구성원은 내 이름만)
+      await nav('더보기')
+      await page.locator('button.card.fam').click()
+      await page.getByRole('button', { name: '이름 바꾸기' }).click()
+      check(await page.getByLabel('가족 이름').count() === 0, 'dark: 구성원에게는 가족 이름 칸이 없음')
+      await page.getByLabel('가족에게 보일 내 이름').fill('딸')
+      await shot('f-rename')
+      await page.getByRole('button', { name: '저장', exact: true }).click()
+      await page.getByText('이름을 바꿨어요').waitFor()
+      await page.locator('.card', { hasText: '딸' }).first().waitFor()
+      await page.getByLabel('뒤로').click()
+    }
     await nav('가계부')
 
     // 인터넷 끊김 → 적어 두면 연결될 때 올라감 (즐겨찾기로 채움)
@@ -425,7 +438,8 @@ try {
     const all = await getDocs(collection(fs, `households/${HID}/entries`))
     const h = await getDoc(doc(fs, `households/${HID}`))
     const joined = Object.entries(h.get('members')).filter(([, m]) => m.role === 'member')
-    check(joined.length === 2 && joined.every(([, m]) => m.invite === 'ABCD2345' && m.name === '아내'), '구성원으로 들어감 (안드로이드와 같은 쓰기)')
+    check(joined.length === 2 && joined.every(([, m]) => m.invite === 'ABCD2345'), '구성원으로 들어감 (안드로이드와 같은 쓰기)')
+    check(JSON.stringify(joined.map(([, m]) => m.name).sort()) === JSON.stringify(['딸', '아내']), '내 이름 바꾸기 → members.{uid}.name (안드로이드 renameMember 와 같은 칸)')
     const uids = new Set(joined.map(([u]) => u))
     for (const u of uids) {
       const meta = await getDoc(doc(fs, `users/${u}/meta/chagok`))

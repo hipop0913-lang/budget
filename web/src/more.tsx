@@ -3,12 +3,12 @@ import { useMemo, useState } from 'preact/hooks'
 import { AssetPicker, CategoryPicker } from './editor'
 import { EntryRow, useAssetNames, useIcons } from './home'
 import { Entry, Kind, YM, inRange, numFmt, periodEnd, periodOf, periodStart, todaySeoul, ymKey } from './model'
-import { Avatar, Choice, ConfirmSheet, Icon, IconName, Segmented, Sheet, TopBar, authorsOf, colorOf, useStore } from './parts'
+import { Avatar, Choice, ConfirmSheet, Icon, IconName, Segmented, Sheet, TopBar, authorsOf, colorOf, toast, useStore } from './parts'
 import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
-import { leave, signOut } from './store'
+import { leave, rename, signOut } from './store'
 
-export const VERSION = '0.30.0'
+export const VERSION = '0.30.1'
 
 const Back = TopBar
 
@@ -62,18 +62,55 @@ export function MoreScreen({ open }: { open: (p: MorePage) => void }) {
   )
 }
 
+/** 이름 바꾸기 (안드로이드 FamilyScreen 편집): 관리자는 가족 이름도 */
+function RenameSheet({ owner, onClose }: { owner: boolean; onClose: () => void }) {
+  const s = useStore()
+  const [fam, setFam] = useState(s.household?.name ?? '')
+  const [mine, setMine] = useState(s.household?.members.find(m => m.uid === s.user?.uid)?.name ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const field = (label: string, value: string, set: (v: string) => void) => (
+    <div style={{ marginTop: 16 }}>
+      <div class="sub" style={{ fontSize: 13, marginBottom: 6 }}>{label}</div>
+      <div class="underline"><input value={value} aria-label={label} maxLength={20} onInput={e => { set((e.target as HTMLInputElement).value); setError('') }} /></div>
+    </div>
+  )
+  return (
+    <Sheet title="이름 바꾸기" onClose={onClose}>
+      {owner && field('가족 이름', fam, setFam)}
+      {field('가족에게 보일 내 이름', mine, setMine)}
+      {error && <div class="errline" style={{ padding: '10px 0 0' }} role="alert">{error}</div>}
+      <div class="btns">
+        <button class="sbtn gray" onClick={onClose}>취소</button>
+        <button class="sbtn" disabled={busy || !mine.trim() || (owner && !fam.trim())} onClick={async () => {
+          setBusy(true)
+          const e = await rename(owner ? fam : null, mine)
+          setBusy(false)
+          if (e) setError(e); else { toast('이름을 바꿨어요'); onClose() }
+        }}>저장</button>
+      </div>
+    </Sheet>
+  )
+}
+
 /** 가족: 구성원 · 내 계정 · 나가기 */
 export function FamilyPage({ onBack }: { onBack: () => void }) {
   const s = useStore()
   const [confirm, setConfirm] = useState(false)
+  const [editing, setEditing] = useState(false)
   const members = s.household?.members ?? []
   const owner = s.household?.ownerUid === s.user?.uid
   return (
     <div class="page">
       <Back title="가족 가계부" onBack={onBack} />
       <div class="card" style={{ margin: '6px 16px 0', padding: '16px 18px' }}>
-        <div class="b" style={{ fontSize: 20 }}>{s.household?.name}</div>
-        <div class="sub small">{members.length}명 · 휴대폰 bud.과 같은 가계부예요</div>
+        <div class="row">
+          <div class="grow">
+            <div class="b" style={{ fontSize: 20 }}>{s.household?.name}</div>
+            <div class="sub small">{members.length}명 · 휴대폰 bud.과 같은 가계부예요</div>
+          </div>
+          <button class="sub" style={{ fontSize: 14, fontWeight: 700, padding: 10, borderRadius: 10 }} aria-label="이름 바꾸기" onClick={() => setEditing(true)}>편집</button>
+        </div>
         <div style={{ marginTop: 12 }}>
           {members.map(m => (
             <div class="row" key={m.uid} style={{ gap: 10, padding: '7px 0' }}>
@@ -91,6 +128,7 @@ export function FamilyPage({ onBack }: { onBack: () => void }) {
         {!owner && <button class="line" onClick={() => setConfirm(true)}><span class="tt" style={{ marginLeft: 0, color: 'var(--pri-ink)' }}>가족 가계부 나가기</span></button>}
       </div>
       {owner && <p class="sub small" style={{ margin: '12px 22px' }}>초대 · 구성원 관리는 휴대폰 bud.에서 해요.</p>}
+      {editing && <RenameSheet owner={owner} onClose={() => setEditing(false)} />}
       {confirm && <ConfirmSheet title="가족 가계부에서 나갈까요?" text="다시 들어오려면 새 초대 코드가 필요해요." confirm="나가기"
         onClose={() => setConfirm(false)} onConfirm={() => { setConfirm(false); leave().then(onBack).catch(() => {}) }} />}
     </div>

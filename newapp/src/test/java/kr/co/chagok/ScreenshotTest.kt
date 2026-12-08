@@ -17,6 +17,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -42,6 +43,7 @@ class ScreenshotTest {
         app.backup.import(File(dir.parentFile, "legacy-sample.json").readText(), app.settings)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { kr.co.chagok.data.CategorySplit.run(app.db) } // 앱에서는 백업을 불러오면 바로 정리됨
         app.settings.assetView = "list"
+        app.settings.startScreen = "calendar" // 예전 화면 흐름 그대로 (쓰던 사람 기본값)
         app.settings.calendarView = "month"
         // 꾸민 자산 예시
         val dao = app.db.dao()
@@ -60,6 +62,24 @@ class ScreenshotTest {
         rule.onNodeWithText(text).performScrollTo()
         settle()
         rule.onNodeWithText(text).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle()
+    }
+
+    /** 하단 메뉴 탭으로 이동. 더보기 · 설정 같은 화면이 덮고 있으면 뒤로 나와서 */
+    private fun tabTo(name: String) {
+        val m = androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab) and
+            (androidx.compose.ui.test.hasContentDescription(name) or androidx.compose.ui.test.hasContentDescription("$name, 선택됨"))
+        repeat(4) {
+            if (rule.onAllNodes(m).fetchSemanticsNodes().isEmpty()) { rule.onAllNodesWithContentDescription("뒤로")[0].performClick(); settle() }
+        }
+        rule.onAllNodes(m).onLast().performClick()
+        settle()
+    }
+
+    /** 0.30.0: 더보기는 홈 위 ⚙ 로 */
+    private fun openMore() {
+        tabTo("홈")
+        rule.onNodeWithContentDescription("더보기", substring = true).performClick()
         settle()
     }
 
@@ -135,7 +155,7 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("입력 닫기").performClick()
         // 자산: 목록형 → 카드 넘기기 → 뒤집기
         // 이전 테스트 설정이 남아 있을 수 있어 목록형으로 맞춤
-        rule.onNodeWithContentDescription("더보기").performClick()
+        openMore()
         settle()
         tapMore("설정")
         tapMore("자산 화면")
@@ -145,7 +165,7 @@ class ScreenshotTest {
         settle()
         rule.onNodeWithContentDescription("뒤로").performClick()
         settle()
-        rule.onNodeWithContentDescription("자산").performClick()
+        tabTo("자산")
         settle()
         shot("$prefix-assets-list")
         // ⑤ 내역이 있는 자산 삭제 → 세 가지 선택
@@ -159,7 +179,7 @@ class ScreenshotTest {
         settle()
         rule.onNodeWithContentDescription("닫기").performClick()
         settle()
-        rule.onNodeWithContentDescription("더보기").performClick()
+        openMore()
         settle()
         tapMore("설정")
         tapMore("자산 화면")
@@ -181,7 +201,7 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("뒤로").performClick()
         settle()
         shot("$prefix-more")
-        rule.onNodeWithContentDescription("자산").performClick()
+        tabTo("자산")
         settle()
         shot("$prefix-assets-cards")
         rule.onNodeWithContentDescription("체크카드 카드, 눌러서 뒷면 보기").performClick()
@@ -241,7 +261,7 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("입력 닫기").performClick()
         settle()
         // 분류 관리
-        rule.onNodeWithContentDescription("더보기").performClick()
+        openMore()
         settle()
         rule.onNodeWithText("분류 관리").performClick()
         settle()
@@ -336,7 +356,7 @@ class ScreenshotTest {
         rule.waitForIdle()
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
         rule.runOnIdle { vm.openMonth(java.time.YearMonth.of(2026, 11)) }
-        rule.onNodeWithContentDescription("통계").performClick()
+        tabTo("통계")
         settle()
         shot("$prefix-stats")
         rule.onAllNodesWithContentDescription("눌러서 자세히", substring = true)[0].performClick()
@@ -367,7 +387,7 @@ class ScreenshotTest {
         }
         rule.activityRule.scenario.recreate()
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("더보기").performClick()
+        openMore()
         settle()
         rule.onNodeWithText("정기·할부").performClick()
         settle()
@@ -385,19 +405,23 @@ class ScreenshotTest {
         // 통계 정기지출 카드 (할부 · 적금은 빠짐) → 접기 → "정기 일정 관리"로 돌아오기
         rule.onNodeWithContentDescription("뒤로").performClick()
         settle()
-        rule.onNodeWithContentDescription("통계").performClick()
+        tabTo("통계")
         settle()
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
         rule.runOnIdle { vm.goToday() }
         settle()
+        // 0.30.0: 정기지출 카드는 비교 카드들 아래라 스크롤해서
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("소비 분석")))
+            .onLast().performScrollToNode(androidx.compose.ui.test.hasContentDescription("정기지출", substring = true))
+        settle()
         shot("$prefix-stats-fixed")
-        rule.onNodeWithContentDescription("정기지출", substring = true).performClick()
+        rule.onNodeWithContentDescription("정기지출", substring = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         settle()
         assert(rule.onAllNodesWithText("정기 일정 관리").fetchSemanticsNodes().isEmpty())
         shot("$prefix-stats-fixed-closed")
-        rule.onNodeWithContentDescription("정기지출", substring = true).performClick()
+        rule.onNodeWithContentDescription("정기지출", substring = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         settle()
-        rule.onNodeWithText("정기 일정 관리").performScrollTo().performClick()
+        rule.onNodeWithText("정기 일정 관리").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         settle()
         rule.onAllNodesWithContentDescription("노트북 할부", substring = true).onFirst().performScrollTo().performClick()
         settle()
@@ -467,7 +491,7 @@ class ScreenshotTest {
         settle()
         rule.onNodeWithContentDescription("뒤로").performClick()
         settle()
-        rule.onNodeWithContentDescription("내역 찾기").performClick()
+        rule.onAllNodesWithContentDescription("내역 찾기").onLast().performClick() // 홈 · 달력 둘 다 있음 → 달력 쪽
         settle()
         shot("$prefix-search-start")
         rule.onNodeWithContentDescription("찾을 말").performTextInput("장보기")
@@ -475,7 +499,7 @@ class ScreenshotTest {
         shot("$prefix-search")
         rule.onNodeWithContentDescription("뒤로").performClick()
         settle()
-        rule.onNodeWithContentDescription("더보기").performClick()
+        openMore()
         settle()
         tapMore("설정")
         tapMore("앱 잠금")
@@ -493,7 +517,7 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("뒤로").performClick()
         settle()
         // 월 메모: 결산 탭 아래
-        rule.onNodeWithContentDescription("가계부").performClick()
+        tabTo("달력")
         settle()
         rule.runOnIdle { vm.setTab(3) }
         settle()
@@ -601,7 +625,7 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("3개월").performClick()
         settle()
         shot("$prefix-edit-installment")
-        rule.onNodeWithText("저장하기").performScrollTo().performClick()
+        rule.onNodeWithText("저장하기").performClick()
         settle()
         // 저장은 비동기라 할부가 생길 때까지 기다림
         repeat(50) { if (runBlocking { app.db.dao().allEntries().any { it.note == "노트북 (1/3)" && it.memo.isNotEmpty() } }) return@repeat; Thread.sleep(100); settle() }
@@ -657,6 +681,102 @@ class ScreenshotTest {
         shot("$prefix-cal-empty")
         rule.onNodeWithText("이 날은 기록이 없어요").assertExists()
     }
+
+    /**
+     * 0.30.0 시안 4종 (홈 · 통계 · 입력 · 알림함), 같은 자료.
+     * 이번 달 지출 1,284,500원 · 예산 2,500,000원 · 예정 283,500원 → 오늘이 12월 8일이면 51.4% · 남은 1,215,500원 · 실질 932,000원 · 24일 · 하루 38,833원 (명세 3.2 예시)
+     * 이전 6개월은 매달 1,125,000원 → +14.2%
+     */
+    private fun v030Seed() {
+        seed()
+        val app = RuntimeEnvironment.getApplication() as ChagokApp
+        runBlocking {
+            val dao = app.db.dao()
+            val w = app.db.openHelper.writableDatabase
+            listOf("entries", "budgets", "schedules", "schedule_runs", "installments", "installment_parts", "favorites", "inbox").forEach { w.execSQL("DELETE FROM $it") }
+            val today = java.time.LocalDate.now()
+            val ym = java.time.YearMonth.from(today)
+            fun ex(d: java.time.LocalDate, amt: Long, note: String, cat: String, acc: String = "생활 신용카드", party: String = "") =
+                kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = amt, category = cat, note = note, counterparty = party, date = d.toString(), account = acc)
+            val list = mutableListOf<kr.co.chagok.data.EntryEntity>()
+            for (back in 1..6) {
+                val m = ym.minusMonths(back.toLong())
+                fun d(n: Int) = m.atDay(n)
+                list += listOf(ex(d(3), 200_000, "외식", "식비 › 외식"), ex(d(12), 134_000, "장보기", "식비 › 식료품"),
+                    ex(d(1), 210_000, "관리비", "고정지출 › 관리비", "생활비통장"), ex(d(5), 145_000, "보험 · 통신", "고정지출 › 통신료", "생활비통장"),
+                    ex(d(9), 170_000, "기저귀 · 분유", "육아"), ex(d(14), 142_000, "주유", "교통/차량 › 주유"), ex(d(20), 124_000, "선물", "기타"))
+            }
+            // 이번 달: 오늘까지 (1~8일, 오늘이 더 앞이면 오늘로)
+            fun cur(n: Int) = ym.atDay(minOf(n, today.dayOfMonth))
+            list += listOf(
+                ex(cur(2), 227_000, "가족 외식", "식비 › 외식"), ex(cur(5), 45_000, "배달", "식비 › 배달/식사"), ex(cur(6), 98_000, "이마트 장보기", "식비 › 식료품", party = "이마트"),
+                ex(cur(1), 210_000, "관리비", "고정지출 › 관리비", "생활비통장"), ex(cur(3), 57_000, "통신료", "고정지출 › 통신료", "생활비통장"), ex(cur(4), 100_000, "전기세", "고정지출 › 전기세", "생활비통장"),
+                ex(cur(1), 150_000, "어린이집 특활비", "육아", "생활비통장"), ex(cur(7), 65_000, "기저귀", "육아"),
+                ex(cur(2), 74_000, "하이패스", "교통/차량"), ex(cur(6), 90_000, "주유", "교통/차량 › 주유", "체크카드"),
+                ex(cur(7), 156_000, "조카 선물", "기타"),
+                ex(cur(8), 12_500, "점심 식사", "식비 › 외식", "체크카드"),
+                kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.INCOME, amount = 3_200_000, category = "급여", note = "12월 급여", date = cur(1).toString(), account = "생활비통장"),
+            )
+            // 위 이번 달 지출 합: 382,500 + 367,000 + 215,000 + 164,000 + 156,000 = 1,284,500
+            dao.insertEntries(list)
+            dao.saveBudgets(listOf(kr.co.chagok.data.BudgetEntity(ym.toString(), "", 2_500_000)))
+            fun day(n: Int) = kr.co.chagok.data.Recur.dayIn(ym, n).toString()
+            dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "인터넷 요금", amount = 38_500, category = "고정지출 › 통신료", account = "생활비통장", freq = "monthly", anchor = 10, startDate = day(10), nextDate = day(10)))
+            dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "보험료", amount = 245_000, category = "고정지출 › 보험료", account = "생활비통장", freq = "monthly", anchor = 15, startDate = day(15), nextDate = day(15)))
+            val now = System.currentTimeMillis()
+            suspend fun add(pkg: String, name: String, body: String, at: Long, party: String, kind: String, amount: Long) =
+                dao.offerInbox(kr.co.chagok.data.InboxEntity(fingerprint = "$pkg$at$body", pkg = pkg, appName = name, title = name, body = body, postedAt = at,
+                    kind = kind, amount = amount, party = party, date = today.toString(), time = "11:24", dateFromText = true))
+            add("com.hyundaicard.appcard", "현대카드", "[현대카드] 58,400원 일시불 승인\n이마트 성수점", now - 60_000, "이마트 성수점", "expense", 58_400)
+            add("com.wooribank", "우리은행", "출금 200,000원\n받는 분 김가족", now - 3_600_000, "김가족", "transfer", 200_000)
+            add("com.hyundaicard.appcard", "현대카드", "[현대카드] 32,900원 승인취소 쿠팡", now - 7_200_000, "쿠팡", "cancel", 32_900)
+        }
+        app.settings.startScreen = "home"
+        app.settings.statsSameDay = false
+    }
+
+    private fun v030Flow(prefix: String) {
+        v030Seed()
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        settle()
+        tabTo("홈")
+        shot("$prefix-v030-home")
+        org.junit.Assert.assertTrue(rule.onAllNodesWithText("1,284,500원", substring = true).fetchSemanticsNodes().isNotEmpty()) // 달력 탭에도 같은 합계
+        if (java.time.LocalDate.now() == java.time.LocalDate.of(2026, 12, 8)) {
+            // 명세 3.2 예시 숫자
+            listOf("51.4%", "1,215,500원", "-283,500원", "932,000원", "오늘 포함 24일 · 하루 약 38,833원").forEach { rule.onNodeWithText(it, substring = true).assertExists() }
+        }
+        rule.onNodeWithText("확인할 거래 알림").assertExists()
+        rule.onAllNodesWithText("인터넷 요금").onFirst().assertExists()
+        // 통계
+        tabTo("통계")
+        shot("$prefix-v030-stats")
+        rule.onNodeWithText("+14.2%", substring = true).assertExists()
+        rule.onNodeWithContentDescription("식비 이번 달", substring = true).performClick()
+        settle()
+        shotOverlay("$prefix-v030-stats-cat")
+        rule.onNodeWithText("가족 외식").assertExists() // 고른 분류 내역만
+        rule.activity.onBackPressedDispatcher.let { d -> rule.runOnUiThread { d.onBackPressed() } }
+        settle()
+        // 입력
+        rule.onNodeWithContentDescription("내역 추가").performClick()
+        settle()
+        rule.onNodeWithText("저장하기").assertExists()
+        listOf("숫자 1", "숫자 2", "숫자 5", "숫자 00").forEach { rule.onNodeWithContentDescription(it).performClick() }
+        settle()
+        shot("$prefix-v030-entry")
+        rule.onNodeWithContentDescription("입력 닫기").performClick()
+        settle()
+        // 알림함
+        tabTo("홈")
+        rule.onNodeWithText("확인할 거래 알림").performClick()
+        settle()
+        shot("$prefix-v030-inbox")
+    }
+
+    @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun v030Dark() = v030Flow("dark")
+    @Test fun v030Light() = v030Flow("light")
 
     @Test fun calendar() = calendarFlow("light")
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun calendarDark() = calendarFlow("dark")

@@ -58,8 +58,8 @@ fun SelectionBar(selected: List<EntryEntity>, onCopy: () -> Unit, onDelete: () -
             Row(Modifier.weight(1.2f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(c.pri)
                 .clickable(role = Role.Button, onClick = onDelete).semantics { contentDescription = "${selected.size}건 삭제" },
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Trash, Color.White, 18.dp)
-                Text("삭제 ${selected.size}건", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp))
+                Icon(Icons.Trash, c.onPri, 18.dp)
+                Text("삭제 ${selected.size}건", color = c.onPri, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp))
             }
         }
     }

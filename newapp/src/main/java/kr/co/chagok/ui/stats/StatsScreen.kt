@@ -26,6 +26,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.heading
+import kr.co.chagok.data.Insights
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -96,47 +100,63 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
     val series = if (c.dark) SERIES_DARK else SERIES_LIGHT
     val other = if (c.dark) Color(0xFF80868F) else Color(0xFF9AA0AA)
     val top = StatsCalc.topWithOther(rows)
+    var sameDay by remember { mutableStateOf(vm.settings.statsSameDay) }
+    val cmp = remember(data.entries, month, vm.periods, sameDay) {
+        Insights.compare(data.entries, month, { vm.periods.start(it) to vm.periods.end(it) }, StatsCalc::rootOf, LocalDate.now(), sameDay)
+    }
     val colorOf = { i: Int, name: String -> if (name == StatsCalc.OTHER && i == top.lastIndex && rows.size > top.size) other else series.getOrElse(i) { other } }
 
     LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 96.dp)) {
+        item {
+            Text("소비 분석", color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 16.dp).semantics { heading() })
+        }
         item { MonthHeader(vm, month) }
-        // 이번 달 쓴 돈 + 분류 비율
+        // 지금 달 vs 이전 완료 달 평균 (명세 3.3). 기본은 달 전체, "같은 날짜까지"는 월 중간 비교
         item {
             val current = month == vm.periods.period(LocalDate.now())
-            val label = if (current) "이번 달 지출" else "${month.monthValue}월 지출"
-            val d = total - prevTotal
-            val compare = when { prevTotal == 0L -> "지난달 기록 없음"; d > 0 -> "지난달보다 ${num(d)}원 더 씀"; d < 0 -> "지난달보다 ${num(-d)}원 덜 씀"; else -> "지난달과 같음" }
-            val amount = num(total)
-            // 가계부 위쪽과 같은 모양 (이름 · 큰 금액 · 한 줄 설명)
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(16.dp)
-                .semantics(mergeDescendants = true) {}) {
-                Text(label, color = c.sub, fontSize = 13.sp)
-                Row(Modifier.padding(top = 2.dp)) {
-                    Text(amount, color = c.pri, fontSize = if (amount.length <= 11) 34.sp else 28.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
-                        modifier = Modifier.alignByBaseline())
-                    Text("원", color = c.pri, fontSize = 21.sp, fontWeight = FontWeight.Black, modifier = Modifier.alignByBaseline().padding(start = 2.dp))
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c).padding(16.dp)) {
+                ModeTabs(sameDay, current) { sameDay = it; vm.settings.statsSameDay = it }
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp).height(IntrinsicSize.Min)) {
+                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                        Text(if (current) "이번 달 지출" else "${month.monthValue}월 지출", color = c.sub, fontSize = 13.sp)
+                        Text(won(cmp.now), color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    Box(Modifier.padding(horizontal = 12.dp).width(1.dp).fillMaxHeight().background(c.line))
+                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                        Text(if (cmp.months > 0) "이전 ${cmp.months}개월 평균" else "이전 평균", color = c.sub, fontSize = 13.sp)
+                        Text(if (cmp.months > 0) won(cmp.avg) else "기록 없음", color = if (cmp.months > 0) c.ink else c.mut, fontSize = 22.sp, fontWeight = FontWeight.Black,
+                            maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                    }
                 }
-                if (prevTotal > 0 || total > 0) Text(compare, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                if (cmp.months > 0) {
+                    val tone = when { cmp.diff > 0 -> c.pri; cmp.diff < 0 -> c.save; else -> c.sub }
+                    val arrow = when { cmp.diff > 0 -> "↗ "; cmp.diff < 0 -> "↘ "; else -> "" }
+                    val sign = when { cmp.diff > 0 -> "+"; cmp.diff < 0 -> "-"; else -> "" }
+                    Text(arrow + Insights.pctLabel(cmp.pct, cmp.now > 0 && cmp.avg == 0L) + "  (" + sign + won(kotlin.math.abs(cmp.diff)) + ")", color = tone, fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
+                    Text(cmp.used.let { u -> "${u.first().monthValue}월~${u.last().monthValue}월 " } + (cmp.sameDays?.let { "각 달 ${it}일째까지" } ?: "달 전체") + " 기준 · 기록 시작 전 달은 빼고 평균",
+                        color = c.mut, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
+                } else Text("비교할 지난 기록이 아직 없어요. 한 달이 지나면 평균과 비교해 드려요", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
                 val saved = StatsCalc.points(now)
-                if (saved > 0) Text("포인트 · 할인으로 ${num(saved)}원 아꼈어요", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
-                if (total == 0L) Text("이 달에는 지출이 없어요", color = c.mut, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
-                else ShareBar(top, colorOf)
+                if (saved > 0) Text("포인트 · 할인으로 ${num(saved)}원 아꼈어요", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                if (total > 0L) ShareBar(top, colorOf)
+            }
+        }
+        // 분류별 지출 비교: 지금(코랄)과 평균(회색) 막대를 같은 눈금으로
+        if (cmp.rows.isNotEmpty()) item {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("분류별 지출 비교", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).semantics { heading() })
+                    Legend(c.pri, "이번 달"); Spacer(Modifier.width(10.dp)); Legend(c.compare, if (cmp.months > 0) "${cmp.months}개월 평균" else "평균")
+                }
+                val scale = cmp.rows.maxOf { maxOf(it.now, it.avg) }.coerceAtLeast(1)
+                cmp.rows.forEach { r -> CompareRow(r, icons[r.name] ?: "", scale, cmp.months > 0) { open = r.name } }
+                Text("분류를 누르면 그 분류 내역만 볼 수 있어요", color = c.mut, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
             }
         }
         // 정기지출 (정기 일정에 등록한 지출만, 눌러서 펴고 접기)
         item {
             FixedCard(fixed, fixedBefore.total, icons, fixedOpen, onToggle = { fixedOpen = !fixedOpen; vm.settings.statsFixedOpen = fixedOpen }, onRecur = onRecur)
-        }
-        // 분류별
-        if (rows.isNotEmpty()) item {
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
-                Text("분류별", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                val max = rows.first().second
-                val pct = StatsCalc.percents(rows.map { it.second })
-                rows.forEachIndexed { i, (name, amount) ->
-                    MeterRow(name, icons[name] ?: "", amount, max, pct[i], StatsCalc.change(amount, prevRows[name] ?: 0)) { open = name }
-                }
-            }
         }
         // 최근 6달
         item {
@@ -254,6 +274,65 @@ private fun ShareBar(top: List<Pair<String, Long>>, colorOf: (Int, String) -> Co
                 Text(" ${pct[i]}%", color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
+    }
+}
+
+/** 달 전체 / 같은 날짜까지 */
+@Composable
+private fun ModeTabs(sameDay: Boolean, current: Boolean, onPick: (Boolean) -> Unit) {
+    val c = LocalAppColors.current
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.card2).padding(3.dp)) {
+        listOf(false to "달 전체 비교", true to (if (current) "오늘 날짜까지 비교" else "같은 날짜까지 비교")).forEach { (v, label) ->
+            val on = v == sameDay
+            Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(11.dp)).background(if (on) c.pri else Color.Transparent)
+                .clickable(role = Role.Tab) { onPick(v) }.semantics { contentDescription = label + if (on) ", 선택됨" else "" }, contentAlignment = Alignment.Center) {
+                Text(label, color = if (on) c.onPri else c.sub, fontSize = 13.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Legend(color: Color, label: String) {
+    val c = LocalAppColors.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).clip(RoundedCornerShape(2.dp)).background(color))
+        Text(label, color = c.sub, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
+/** 분류 한 줄: 아이콘 · 이름 | 지금 막대 + 금액 / 평균 막대 + 금액 | 증감 (+는 코랄, -는 민트, 늘 부호) */
+@Composable
+private fun CompareRow(r: Insights.Row, icon: String, scale: Long, hasAvg: Boolean, onClick: () -> Unit) {
+    val c = LocalAppColors.current
+    val label = if (!hasAvg) "비교 없음" else Insights.pctLabel(r.pct, r.isNew)
+    val tone = when { !hasAvg -> c.sub; r.isNew || r.diff > 0 -> c.pri; r.diff < 0 -> c.save; else -> c.sub }
+    val arrow = when { !hasAvg || r.isNew -> ""; r.diff > 0 -> " ↑"; r.diff < 0 -> " ↓"; else -> "" }
+    val diffText = when { !hasAvg -> ""; r.diff > 0 -> ", 평균보다 ${won(r.diff)} 많음"; r.diff < 0 -> ", 평균보다 ${won(-r.diff)} 적음"; else -> ", 평균과 같음" }
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp)
+        .semantics { contentDescription = "${r.name} 이번 달 ${won(r.now)}" + (if (hasAvg) ", 평균 ${won(r.avg)}, $label" else "") + diffText + ", 눌러서 자세히" },
+        verticalAlignment = Alignment.CenterVertically) {
+        CategoryBadge(r.name, icon, if (r.name == StatsCalc.FEE) Kind.TRANSFER else Kind.EXPENSE, 34.dp)
+        Text(r.name, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp,
+            modifier = Modifier.width(72.dp).padding(start = 8.dp))
+        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+            Bar(r.now, scale, c.pri, c.ink)
+            if (hasAvg) Bar(r.avg, scale, c.compare, c.sub, Modifier.padding(top = 5.dp))
+        }
+        Box(Modifier.padding(start = 8.dp).widthIn(min = 70.dp).clip(RoundedCornerShape(10.dp)).background(if (tone == c.sub) c.card2 else tone.copy(alpha = 0.16f))
+            .padding(horizontal = 8.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
+            Text(label + arrow, color = tone, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun Bar(v: Long, scale: Long, color: Color, ink: Color, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(10.dp)) {
+            if (v > 0) Box(Modifier.fillMaxWidth((v.toFloat() / scale).coerceIn(0.03f, 1f)).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(color))
+        }
+        Text(num(v), color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(66.dp).padding(start = 4.dp))
     }
 }
 

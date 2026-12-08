@@ -335,7 +335,7 @@ private fun PlanRow(p: PlanItem, icons: Map<String, String>, onClick: () -> Unit
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1.4f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(c.pri).clickable(role = Role.Button, onClick = onConfirm)
                     .semantics { contentDescription = "${p.title} 금액 확인하고 입력" }, contentAlignment = Alignment.Center) {
-                    Text("금액 확인하고 입력", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("금액 확인하고 입력", color = c.onPri, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(c.card2).clickable(role = Role.Button, onClick = onSkip)
                     .semantics { contentDescription = "${p.title} 이번엔 건너뛰기" }, contentAlignment = Alignment.Center) {

@@ -25,6 +25,10 @@ data class AppColors(
     val transfer: Color,
     val navBg: Color, val navInactive: Color, val navActiveBg: Color, val navActiveInk: Color,
     val sunday: Color, val saturday: Color,
+    /** 줄어든 지출 · 남은 돈 · 절약 (민트) */
+    val save: Color,
+    /** 비교 막대 (평균 등 회색) */
+    val compare: Color,
     /** 분류 파스텔 [배경, 글자] 6가지 */
     val tones: List<Pair<Color, Color>>,
 )
@@ -38,6 +42,7 @@ val LightColors = AppColors(
     transfer = Color(0xFF7A808A),
     navBg = Color.White, navInactive = Color(0xFF9AA0AA), navActiveBg = Color(0xFFFFECEA), navActiveInk = Color(0xFFD94136),
     sunday = Color(0xFFF25B50), saturday = Color(0xFF2176FF),
+    save = Color(0xFF16805B), compare = Color(0xFFB9BDC6),
     tones = listOf(
         Color(0xFFFFEBD6) to Color(0xFF9A4A0C), Color(0xFFFFF3CC) to Color(0xFF7A5600), Color(0xFFE3ECFF) to Color(0xFF2541A3),
         Color(0xFFEEE6FD) to Color(0xFF5B2E9E), Color(0xFFDDF4E8) to Color(0xFF16613B), Color(0xFFE0F3F5) to Color(0xFF1F6370),
@@ -46,13 +51,15 @@ val LightColors = AppColors(
 
 val DarkColors = AppColors(
     dark = true,
-    bg = Color(0xFF1C1E23), card = Color(0xFF272A31), card2 = Color(0xFF30343C),
-    ink = Color(0xFFF1F2F5), sub = Color(0xFFADB3BE), mut = Color(0xFF80868F), line = Color(0xFF353941),
-    pri = Color(0xFFFF6B5F), onPri = Color.White, priSoft = Color(0x29FF6B5F), priInk = Color(0xFFFFB3AC),
-    expSoft = Color(0x29FF6B5F), expInk = Color(0xFFFFB3AC), incSoft = Color(0x334D94FF), incInk = Color(0xFFB5D0FF), inc = Color(0xFF5C9DFF),
-    transfer = Color(0xFFADB3BE),
-    navBg = Color(0xFF30343C), navInactive = Color(0xFFADB3BE), navActiveBg = Color(0xFFFF6B5F), navActiveInk = Color.White,
-    sunday = Color(0xFFFF6B5F), saturday = Color(0xFF5C9DFF),
+    // 0.30.0 다크 팔레트 (명세 4장): 배경 #141416 · 카드 #202024 · 글자 #F4F4F5 · 보조 #B3B3B8 · 강조/지출 #ED8B7F · 수입/절약 #65BA9A · 비교 #88898F
+    bg = Color(0xFF141416), card = Color(0xFF202024), card2 = Color(0xFF2B2B30),
+    ink = Color(0xFFF4F4F5), sub = Color(0xFFB3B3B8), mut = Color(0xFF8A8A90), line = Color(0xFF303036),
+    pri = Color(0xFFED8B7F), onPri = Color(0xFF1E1213), priSoft = Color(0x2EED8B7F), priInk = Color(0xFFF2A398),
+    expSoft = Color(0x2EED8B7F), expInk = Color(0xFFF2A398), incSoft = Color(0x2E65BA9A), incInk = Color(0xFF8FD3B8), inc = Color(0xFF65BA9A),
+    transfer = Color(0xFFB3B3B8),
+    navBg = Color(0xFF202024), navInactive = Color(0xFFB3B3B8), navActiveBg = Color(0x2EED8B7F), navActiveInk = Color(0xFFED8B7F),
+    sunday = Color(0xFFED8B7F), saturday = Color(0xFF7FA8F0),
+    save = Color(0xFF65BA9A), compare = Color(0xFF88898F),
     tones = listOf(
         Color(0xFF4A3325) to Color(0xFFFFC79A), Color(0xFF463C22) to Color(0xFFFFDB85), Color(0xFF2C3A57) to Color(0xFFC8D8FF),
         Color(0xFF3D3254) to Color(0xFFDCCBFF), Color(0xFF2A4536) to Color(0xFFB0EBC9), Color(0xFF28414A) to Color(0xFFABE5EC),

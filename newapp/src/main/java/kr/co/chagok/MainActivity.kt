@@ -9,6 +9,8 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -157,7 +159,10 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     val c = LocalAppColors.current
     val started by vm.started.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableStateOf(0) }
+    // 페이지: 0 홈 · 1 달력(가계부) · 2 통계 · 3 자산. 더보기는 홈 위 ⚙ 로 여는 화면
+    val startPage = remember { if (vm.settings.startScreen == "calendar") 1 else 0 }
+    var tab by rememberSaveable { mutableStateOf(startPage) }
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<EntryEntity?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var assetEditing by remember { mutableStateOf<AssetEntity?>(null) }
@@ -183,7 +188,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     LaunchedEffect(requestNew) {
         if (requestNew && started) {
             vm.requestNew.value = false
-            budgetOpen = false; lockOpen = false; remindOpen = false; familyOpen = false; settingsOpen = false; searchOpen = false; managingCategories = false; collectOpen = false; inboxOpen = false
+            moreOpen = false; budgetOpen = false; lockOpen = false; remindOpen = false; familyOpen = false; settingsOpen = false; searchOpen = false; managingCategories = false; collectOpen = false; inboxOpen = false
             recurOpen = false; scheduleNew = false; scheduleEdit = null; installmentId = 0L; assetCreating = false; assetEditing = null
             inboxDraft = null; confirmRun = null; editing = null
             vm.goToday(); creating = true
@@ -222,17 +227,29 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     if (settingsOpen) { kr.co.chagok.ui.more.SettingsScreen(vm, onThemeChange, onAssetView = { assetView = it }, onLock = { lockOpen = true }, onRemind = { remindOpen = true }) { settingsOpen = false }; return }
     if (searchOpen && !creating && editing == null) { kr.co.chagok.ui.search.SearchScreen(vm, onBack = { searchOpen = false }) { editing = it }; return }
     if (creating || editing != null) {
-        EntryEditor(vm, editing, remember(creating, editing) { vm.newEntryDate(if (view.tab == 1) view.selected else null) }) { creating = false; editing = null }
+        // 달력 탭에서 날짜를 골라 둔 채 + 를 누르면 그날로
+        EntryEditor(vm, editing, remember(creating, editing) { vm.newEntryDate(if (tab == 1 && view.tab == 1) view.selected else null) }) { creating = false; editing = null }
         return
     }
-    // 좌우로 끌면 다른 탭으로 (가계부 ↔ 통계 ↔ 자산 ↔ 더보기)
+    if (moreOpen) {
+        BackHandler { moreOpen = false }
+        Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                kr.co.chagok.ui.common.IconButton(kr.co.chagok.ui.common.Icons.Left, "뒤로", { moreOpen = false }, size = 48.dp)
+            }
+            MoreScreen(vm, WindowInsets.navigationBars.asPaddingValues(), onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onRecur = { recurOpen = true },
+                onBudget = { budgetOpen = true }, onFamily = { familyOpen = true }, onSettings = { settingsOpen = true }, onAssets = { moreOpen = false; tab = 3 })
+        }
+        return
+    }
+    // 좌우로 끌면 다른 탭으로 (홈 ↔ 달력 ↔ 통계 ↔ 자산)
     val pager = rememberPagerState(initialPage = tab) { 4 }
     val scope = rememberCoroutineScope()
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { tab = it } }
     val selection by vm.selection.collectAsStateWithLifecycle()
     val lastDeleted by vm.lastDeleted.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
-    BackHandler(pager.currentPage != 0 && selection.isEmpty()) { scope.launch { pager.animateScrollToPage(0) } }
+    BackHandler(pager.currentPage != startPage && selection.isEmpty()) { scope.launch { pager.animateScrollToPage(startPage) } }
     BackHandler(selection.isNotEmpty()) { vm.clearSelection() }
     // 되돌리기 줄은 5초 뒤 사라짐
     LaunchedEffect(lastDeleted) { if (lastDeleted.isNotEmpty()) { kotlinx.coroutines.delay(5000); vm.lastDeleted.value = emptyList() } }
@@ -249,10 +266,12 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
                 scaleX = s; scaleY = s; alpha = 1f - 0.35f * off
             }) {
                 when (page) {
-                    0 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true }, onBudget = { budgetOpen = true }) { editing = it }
-                    1 -> StatsScreen(vm, bottom, onRecur = { recurOpen = true }) { editing = it }
-                    2 -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
-                    else -> MoreScreen(vm, bottom, onCategories = { managingCategories = true }, onCollect = { collectOpen = true }, onRecur = { recurOpen = true }, onBudget = { budgetOpen = true }, onFamily = { familyOpen = true }, onSettings = { settingsOpen = true }, onAssets = { scope.launch { pager.animateScrollToPage(2) } })
+                    0 -> kr.co.chagok.ui.home.Dashboard(vm, bottom, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true },
+                        onInbox = { inboxOpen = true }, onMore = { moreOpen = true }, onBudget = { budgetOpen = true }, onRecur = { recurOpen = true },
+                        onAllEntries = { vm.setTab(0); scope.launch { pager.animateScrollToPage(1) } }) { editing = it }
+                    1 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true }, onBudget = { budgetOpen = true }) { editing = it }
+                    2 -> StatsScreen(vm, bottom, onRecur = { recurOpen = true }) { editing = it }
+                    else -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
                 }
             }
         }

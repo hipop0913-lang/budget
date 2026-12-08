@@ -196,6 +196,7 @@ fun SettingsScreen(
     val import = rememberImport(vm)
     var theme by remember { mutableStateOf(vm.settings.theme) }
     var assetView by remember { mutableStateOf(vm.settings.assetView) }
+    var startScreen by remember { mutableStateOf(vm.settings.startScreen) }
     var monthStart by remember { mutableStateOf(vm.settings.monthStart) }
     var backupPhotos by remember { mutableStateOf(vm.settings.backupPhotos) }
     var exportedAt by remember { mutableStateOf(vm.settings.exportedAt) }
@@ -243,6 +244,10 @@ fun SettingsScreen(
         Section("화면")
         Group {
             Line(Icons.Moon, null, "테마", THEME_LABELS[theme] ?: "", { page = "theme" })
+            // 누를 때마다 홈 ↔ 달력. 다음에 앱을 열 때부터
+            Line(Icons.Home, null, "앱을 열면 먼저", if (startScreen == "calendar") "달력" else "홈", {
+                startScreen = if (startScreen == "calendar") "home" else "calendar"; s.startScreen = startScreen
+            })
             Line(Icons.Rows, null, "자산 화면", if (assetView == "cards") "카드 넘기기" else "목록형", { page = "assets" })
             Line(Icons.Calendar, null, "한 달 시작일", "${monthStart}일", { page = "month" }, last = true)
         }

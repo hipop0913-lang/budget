@@ -141,13 +141,13 @@ fun InboxScreen(vm: LedgerViewModel, onBack: () -> Unit, onSettings: () -> Unit,
                         onFindOriginal = { cancelFor = item })
                 }
                 if (quickCount >= 1) item {
-                    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).height(50.dp).clip(RoundedCornerShape(16.dp)).background(c.ink)
+                    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).height(50.dp).clip(RoundedCornerShape(16.dp)).background(c.pri)
                         .clickable(role = Role.Button) {
                             vm.saveAllSuggested { saved, left ->
                                 Toast.makeText(context, "${saved}건 저장했어요" + if (left > 0) " · 확인이 필요한 ${left}건은 남겨뒀어요" else "", Toast.LENGTH_LONG).show()
                             }
                         }, contentAlignment = Alignment.Center) {
-                        Text("확실한 내역만 일괄 저장 (${quickCount}건)", color = c.bg, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("확실한 내역만 일괄 저장 (${quickCount}건)", color = c.onPri, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                     }
                     Text("저장 ${quickCount}건 · 확인이 필요한 ${pending.size - quickCount}건은 남겨요 (취소·이체·중복 후보·분류 없음)", color = c.mut, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 16.dp, end = 16.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }

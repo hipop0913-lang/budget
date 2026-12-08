@@ -317,7 +317,7 @@ fun NumberPad(
         ) {
             when {
                 bs -> Icon(Icons.Backspace, c.ink, 22.dp)
-                else -> Text(if (done) doneLabel else labels[k] ?: k, color = when { done -> Color.White; op -> c.priInk; else -> c.ink },
+                else -> Text(if (done) doneLabel else labels[k] ?: k, color = when { done -> c.onPri; op -> c.priInk; else -> c.ink },
                     fontSize = when { done -> 17.sp; op -> 24.sp; k == "C" -> 20.sp; else -> 23.sp },
                     fontWeight = if (done || op) FontWeight.ExtraBold else FontWeight.SemiBold)
             }

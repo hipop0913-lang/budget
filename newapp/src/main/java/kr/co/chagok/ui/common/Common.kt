@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -107,6 +108,10 @@ object Icons {
         moveTo(5f, 4f); horizontalLineTo(16f); arcTo(3f, 3f, 0f, false, true, 19f, 7f); verticalLineTo(20f)
         horizontalLineTo(8f); arcTo(3f, 3f, 0f, false, true, 5f, 17f); close()
         moveTo(5f, 17f); arcTo(3f, 3f, 0f, false, true, 8f, 14f); horizontalLineTo(19f)
+    }
+    val Home = line("home") {
+        moveTo(4f, 10.5f); lineTo(12f, 4f); lineTo(20f, 10.5f); verticalLineTo(20f); horizontalLineTo(14.5f); verticalLineTo(14f)
+        horizontalLineTo(9.5f); verticalLineTo(20f); horizontalLineTo(4f); close()
     }
     val Chart = line("chart") { moveTo(5f, 20f); verticalLineTo(10f); moveTo(12f, 20f); verticalLineTo(4f); moveTo(19f, 20f); verticalLineTo(13f) }
     val Wallet = line("wallet") {
@@ -272,37 +277,36 @@ fun Segmented(items: List<String>, selected: Int, onSelect: (Int) -> Unit, modif
 @Composable
 fun FloatingNav(active: Int, onSelect: (Int) -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalAppColors.current
-    val items = listOf(Icons.Book to "가계부", Icons.Chart to "통계", Icons.Wallet to "자산", Icons.More to "더보기")
+    // 0.30.0 하단 메뉴 (명세 3.1): 홈 · 달력 · 기록(+) · 통계 · 자산. 아이콘 + 글자, 한 칸 최소 48dp
+    val items = listOf(Icons.Home to "홈", Icons.Calendar to "달력", null to "기록", Icons.Chart to "통계", Icons.Wallet to "자산")
     Row(
-        modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-            .shadow(if (c.dark) 16.dp else 10.dp, RoundedCornerShape(32.dp))
-            .clip(RoundedCornerShape(32.dp)).background(c.navBg).height(64.dp).padding(horizontal = 8.dp),
+        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+            .shadow(if (c.dark) 16.dp else 10.dp, RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(28.dp)).background(c.navBg).height(68.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        items.forEachIndexed { i, (icon, label) ->
-            if (i == 2) {
-                Box(
-                    Modifier.size(52.dp).clip(CircleShape).background(c.pri).clickable(role = Role.Button, onClick = onAdd)
-                        .semantics { contentDescription = "내역 추가" },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Plus, c.onPri, 24.dp) }
-            }
-            if (i == active) {
-                Row(
-                    Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(c.navActiveBg)
-                        .clickable(role = Role.Tab) { onSelect(i) }.semantics { contentDescription = "$label, 선택됨" }
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+        items.forEachIndexed { slot, (icon, label) ->
+            if (icon == null) {
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = onAdd).semantics(mergeDescendants = true) { contentDescription = "내역 추가" },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(icon, c.navActiveInk, 19.dp)
-                    Text(label, color = c.navActiveInk, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp))
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(c.pri), contentAlignment = Alignment.Center) { Icon(Icons.Plus, c.onPri, 20.dp) }
+                    Text(label, color = c.navInactive, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
                 }
-            } else {
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Tab) { onSelect(i) }.semantics { contentDescription = label },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(icon, c.navInactive, 21.dp) }
+                return@forEachIndexed
+            }
+            val page = if (slot < 2) slot else slot - 1
+            val on = page == active
+            Column(
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).clickable(role = Role.Tab) { onSelect(page) }
+                    .semantics(mergeDescendants = true) { contentDescription = if (on) "$label, 선택됨" else label },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Box(Modifier.size(width = 52.dp, height = 34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) c.navActiveBg else Color.Transparent),
+                    contentAlignment = Alignment.Center) { Icon(icon, if (on) c.navActiveInk else c.navInactive, 21.dp) }
+                Text(label, color = if (on) c.navActiveInk else c.navInactive, fontSize = 11.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Bold,
+                    modifier = Modifier.padding(top = 2.dp))
             }
         }
     }

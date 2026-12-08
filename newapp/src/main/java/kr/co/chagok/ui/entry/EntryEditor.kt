@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -128,6 +129,12 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
     val assetNames = data.assets.associate { it.name to it.display }
     val focus = LocalFocusManager.current
     val accent = when (kind) { Kind.INCOME -> c.inc; Kind.TRANSFER -> c.transfer; else -> c.pri }
+    // 다크 모드 강조색은 밝은 편이라 글자는 어둡게
+    val onAccent = if (c.dark) Color(0xFF141416) else Color.White
+    // 금액이 0보다 커야 저장 버튼이 켜짐. 저장 중엔 다시 못 누름
+    val valid = (Calc.eval(amount) ?: 0) > 0
+    var saving by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf(original?.memo?.isNotBlank() == true || original?.photoUri?.isNotBlank() == true || draft?.memo?.isNotBlank() == true) }
     // 할부: 새 내역 · 알림 내역 · 일시불로 저장했던 카드 내역에서 고를 수 있음. 이미 할부 회차인 내역은 안내만
     val partOf = original?.let { o -> recurData.parts.firstOrNull { it.entryId == o.id && it.entryId > 0 } }
     val partPlan = partOf?.let { p -> recurData.installments.firstOrNull { it.id == p.installmentId } }
@@ -194,7 +201,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                 Divider()
                 // 지출: 포인트 · 할인 칸은 처음엔 접혀 있고 금액 줄 오른쪽 "+ 포인트"로 펼침
                 val showPoints = kind == Kind.EXPENSE && (fee.isNotEmpty() || active == Field.FEE)
-                Row1("금액", height = if (Calc.hasOp(amount)) 72.dp else 60.dp, onClick = { focus.clearFocus(); active = Field.AMOUNT },
+                Row1("금액", height = if (Calc.hasOp(amount)) 84.dp else 70.dp, onClick = { focus.clearFocus(); active = Field.AMOUNT },
                     trailing = if (kind == Kind.EXPENSE && !showPoints) {
                         {
                             Box(Modifier.padding(end = 4.dp).height(32.dp).clip(RoundedCornerShape(12.dp)).background(c.card2)
@@ -204,7 +211,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                             }
                         }
                     } else null) {
-                    MoneyText(amount, active == Field.AMOUNT, accent, 22.sp)
+                    MoneyText(amount, active == Field.AMOUNT, accent, 30.sp)
                 }
                 Divider(if (active == Field.AMOUNT) accent else null)
                 if (showPoints) {
@@ -314,62 +321,36 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                         color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Column(Modifier.fillMaxWidth().card(c, 18.dp)) {
-                TextRow("메모", memo, { memo = it }, "메모 남기기", onFocus = { if (it) active = Field.NONE }, single = false)
+            // 추가 옵션 (메모 · 영수증 사진 · 적은 사람): 처음엔 접고, 이미 적힌 게 있으면 펴 둠 (명세 3.4)
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(c.card)
+                .clickable(role = Role.Button) { details = !details }.padding(horizontal = 16.dp)
+                .semantics { contentDescription = "추가 옵션 (메모 · 영수증 사진), " + if (details) "접기" else "펼치기" }, verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.rotate(if (details) 270f else 90f)) { Icon(Icons.Chevron, c.sub, 18.dp) }
+                Text("추가 옵션 (메모 · 영수증 사진)", color = c.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                if (!details && (memo.isNotBlank() || photos.isNotBlank())) Text("적은 내용 있음", color = c.mut, fontSize = 12.sp)
             }
-            ReceiptSection(kr.co.chagok.data.Receipts.list(photos)) { photos = kr.co.chagok.data.Receipts.join(it) }
-            // 가족 가계부: 누가 적고 고쳤는지
-            val authors = kr.co.chagok.ui.common.LocalAuthors.current
-            val wrote = original?.let { authors[it.createdBy] }
-            if (wrote != null) {
-                val fixed = authors[original.updatedBy]?.takeIf { original.updatedBy != original.createdBy }
-                val at = java.time.Instant.ofEpochMilli(original.createdAt).atZone(java.time.ZoneId.of("Asia/Seoul"))
-                    .format(java.time.format.DateTimeFormatter.ofPattern("M월 d일 a h:mm", java.util.Locale.KOREAN))
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    kr.co.chagok.ui.common.AuthorDot(wrote, size = 18.dp)
-                    Text(kr.co.chagok.ui.family.josa(wrote.name, "이", "가") + " 적음 · " + at + (if (fixed != null) " · " + kr.co.chagok.ui.family.josa(fixed.name, "이", "가") + " 고침" else ""),
-                        color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
+            if (details) Column {
+    Spacer(Modifier.height(10.dp))
+                Column(Modifier.fillMaxWidth().card(c, 18.dp)) {
+                    TextRow("메모", memo, { memo = it }, "메모 남기기", onFocus = { if (it) active = Field.NONE }, single = false)
+                }
+                ReceiptSection(kr.co.chagok.data.Receipts.list(photos)) { photos = kr.co.chagok.data.Receipts.join(it) }
+                // 가족 가계부: 누가 적고 고쳤는지
+                val authors = kr.co.chagok.ui.common.LocalAuthors.current
+                val wrote = original?.let { authors[it.createdBy] }
+                if (wrote != null) {
+                    val fixed = authors[original.updatedBy]?.takeIf { original.updatedBy != original.createdBy }
+                    val at = java.time.Instant.ofEpochMilli(original.createdAt).atZone(java.time.ZoneId.of("Asia/Seoul"))
+                        .format(java.time.format.DateTimeFormatter.ofPattern("M월 d일 a h:mm", java.util.Locale.KOREAN))
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        kr.co.chagok.ui.common.AuthorDot(wrote, size = 18.dp)
+                        Text(kr.co.chagok.ui.family.josa(wrote.name, "이", "가") + " 적음 · " + at + (if (fixed != null) " · " + kr.co.chagok.ui.family.josa(fixed.name, "이", "가") + " 고침" else ""),
+                            color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
+                    }
                 }
             }
             if (error.isNotEmpty()) Text(error, color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(3f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(accent)
-                    .clickable(role = Role.Button) {
-                        build()?.let { e ->
-                            if (split > 1) vm.createInstallment(e, split, replace = original) { id -> if (id > 0) onSaved(id) } else vm.save(e) { id -> onSaved(id) }
-                            if (original == null && draft == null) vm.rememberEntryDate(e.date)
-                            onClose()
-                        }
-                    }, contentAlignment = Alignment.Center) {
-                    Text("저장하기", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-                }
-                if (original == null && draft == null) {
-                    Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(c.card)
-                        .clickable(role = Role.Button) {
-                            build()?.let { e ->
-                                if (split > 1) vm.createInstallment(e, split) else vm.save(e)
-                                vm.rememberEntryDate(e.date)
-                                amount = ""; fee = ""; note = ""; party = ""; memo = ""; photos = ""; error = ""; months = 1; active = Field.AMOUNT
-                            }
-                        }.semantics { contentDescription = "저장하고 이어서 입력" }, contentAlignment = Alignment.Center) {
-                        Text("계속", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    }
-                    // 지금 내용을 즐겨찾기로
-                    Box(Modifier.width(52.dp).height(52.dp).clip(RoundedCornerShape(16.dp)).background(c.card)
-                        .clickable(role = Role.Button) {
-                            val a = Calc.eval(amount) ?: 0
-                            if (kind != Kind.TRANSFER && category.isBlank()) { error = "분류를 고른 뒤 즐겨찾기에 넣을 수 있어요"; return@clickable }
-                            val nm = note.ifBlank { party.ifBlank { category.substringAfterLast(" › ").ifBlank { "이체" } } }
-                            vm.saveFavorite(kr.co.chagok.data.FavoriteEntity(name = nm.take(20), kind = kind, amount = a, category = if (kind == Kind.TRANSFER) "" else category,
-                                account = account, toAccount = if (kind == Kind.TRANSFER) toAccount else "", note = note.trim(), counterparty = party.trim(), fee = if (kind == Kind.TRANSFER) Calc.eval(fee) ?: 0 else 0)) { ok ->
-                                android.widget.Toast.makeText(context, if (ok) "즐겨찾기에 \"$nm\"을 넣었어요" else "이미 같은 즐겨찾기가 있어요", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        }.semantics { contentDescription = "지금 내용을 즐겨찾기에 추가" }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Star, c.ink, 22.dp)
-                    }
-                }
-            }
+            Spacer(Modifier.height(12.dp))
         }
         AnimatedVisibility(active != Field.NONE, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(c.card).padding(start = 8.dp, end = 8.dp, bottom = 10.dp)) { kr.co.chagok.ui.common.NumberPad(
@@ -395,6 +376,47 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                 onClose = { active = Field.NONE },
             ) }
         }
+            Row(Modifier.fillMaxWidth().background(c.bg).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(3f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(if (valid) accent else c.card2)
+                    .clickable(enabled = valid && !saving, role = Role.Button) {
+                        if (saving) return@clickable
+                        build()?.let { e ->
+                            saving = true // 두 번 눌러도 한 번만 저장
+                            if (split > 1) vm.createInstallment(e, split, replace = original) { id -> if (id > 0) onSaved(id) } else vm.save(e) { id -> onSaved(id) }
+                            if (original == null && draft == null) vm.rememberEntryDate(e.date)
+                            onClose()
+                        }
+                    }, contentAlignment = Alignment.Center) {
+                    Text("저장하기", color = if (valid) onAccent else c.mut, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                if (original == null && draft == null) {
+                    Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(c.card)
+                        .clickable(enabled = valid && !saving, role = Role.Button) {
+                            if (saving) return@clickable
+                            build()?.let { e ->
+                                saving = true
+                                if (split > 1) vm.createInstallment(e, split, null) { saving = false } else vm.save(e) { saving = false }
+                                vm.rememberEntryDate(e.date)
+                                amount = ""; fee = ""; note = ""; party = ""; memo = ""; photos = ""; error = ""; months = 1; active = Field.AMOUNT
+                            }
+                        }.semantics { contentDescription = "저장하고 이어서 입력" }, contentAlignment = Alignment.Center) {
+                        Text("계속", color = if (valid) c.ink else c.mut, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                    // 지금 내용을 즐겨찾기로
+                    Box(Modifier.width(52.dp).height(52.dp).clip(RoundedCornerShape(16.dp)).background(c.card)
+                        .clickable(role = Role.Button) {
+                            val a = Calc.eval(amount) ?: 0
+                            if (kind != Kind.TRANSFER && category.isBlank()) { error = "분류를 고른 뒤 즐겨찾기에 넣을 수 있어요"; return@clickable }
+                            val nm = note.ifBlank { party.ifBlank { category.substringAfterLast(" › ").ifBlank { "이체" } } }
+                            vm.saveFavorite(kr.co.chagok.data.FavoriteEntity(name = nm.take(20), kind = kind, amount = a, category = if (kind == Kind.TRANSFER) "" else category,
+                                account = account, toAccount = if (kind == Kind.TRANSFER) toAccount else "", note = note.trim(), counterparty = party.trim(), fee = if (kind == Kind.TRANSFER) Calc.eval(fee) ?: 0 else 0)) { ok ->
+                                android.widget.Toast.makeText(context, if (ok) "즐겨찾기에 \"$nm\"을 넣었어요" else "이미 같은 즐겨찾기가 있어요", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }.semantics { contentDescription = "지금 내용을 즐겨찾기에 추가" }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Star, c.ink, 22.dp)
+                    }
+                }
+            }
     }
 
     when (picker) {

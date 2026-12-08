@@ -115,7 +115,7 @@ fun AssetDetailSheet(vm: LedgerViewModel, asset: AssetEntity, onEdit: (AssetEnti
             if (owner != null) Text("${owner} 것이라 ${owner}만 고치거나 지울 수 있어요", color = c.sub, fontSize = 13.sp,
                 modifier = Modifier.fillMaxWidth().padding(top = 14.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             else Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionButton("수정", Icons.Pen, c.pri, Color.White, Modifier.weight(1f)) { onDismiss(); onEdit(a) }
+                ActionButton("수정", Icons.Pen, c.pri, c.onPri, Modifier.weight(1f)) { onDismiss(); onEdit(a) }
                 ActionButton(if (a.hidden) "숨김 해제" else "숨기기", Icons.Eye, c.card2, c.sub, Modifier.weight(1f)) {
                     vm.setAssetHidden(a, !a.hidden)
                     Toast.makeText(context, if (a.hidden) "다시 보이게 했어요" else "숨겼어요. 자산 화면 맨 아래에서 다시 볼 수 있어요", Toast.LENGTH_SHORT).show()

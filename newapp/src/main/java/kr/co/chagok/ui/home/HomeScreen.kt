@@ -139,7 +139,7 @@ internal fun InboxBanner(pending: List<kr.co.chagok.data.InboxEntity>, onClick: 
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp)
         .semantics { contentDescription = "확인할 알림 ${pending.size}건, 눌러서 확인" }, verticalAlignment = Alignment.CenterVertically) {
         Box {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.pri), contentAlignment = Alignment.Center) { Icon(Icons.Bell, Color.White, 20.dp) }
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.pri), contentAlignment = Alignment.Center) { Icon(Icons.Bell, c.onPri, 20.dp) }
             Box(Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp).size(20.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                 Text("${pending.size}", color = c.pri, fontSize = 11.sp, fontWeight = FontWeight.Black)
             }

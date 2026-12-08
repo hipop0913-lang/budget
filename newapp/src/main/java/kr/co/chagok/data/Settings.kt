@@ -8,6 +8,24 @@ import java.time.YearMonth
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("chagok_settings", Context.MODE_PRIVATE)
 
+    init {
+        // 0.30.0 시작 화면: 처음 설치는 홈, 이미 쓰던 사람은 하던 대로 달력 (명세 3.1). 한 번만 정해 둠
+        if (!prefs.contains("start_screen")) {
+            val existing = prefs.getBoolean("intro_seen", false) || prefs.contains("month_start") || prefs.contains("theme") || prefs.contains("last_entry_date") || prefs.contains("started") || context.getDatabasePath("chagok.db").exists()
+            prefs.edit().putString("start_screen", if (existing) "calendar" else "home").apply()
+        }
+    }
+
+    /** 통계 비교: 같은 날짜까지만 (false 면 달 전체) */
+    var statsSameDay: Boolean
+        get() = prefs.getBoolean("stats_same_day", false)
+        set(v) = prefs.edit().putBoolean("stats_same_day", v).apply()
+
+    /** 앱을 열면 처음 보이는 탭: "home" (홈) · "calendar" (달력) */
+    var startScreen: String
+        get() = if (prefs.getString("start_screen", "home") == "calendar") "calendar" else "home"
+        set(v) = prefs.edit().putString("start_screen", if (v == "calendar") "calendar" else "home").apply()
+
     /** 한 달 시작일 (1~31). 기존 앱의 month_start */
     var monthStart: Int
         get() = prefs.getInt("month_start", 1).coerceIn(1, 31)

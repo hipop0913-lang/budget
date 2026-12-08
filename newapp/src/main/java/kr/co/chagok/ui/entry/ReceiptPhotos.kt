@@ -35,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,8 +75,9 @@ import kr.co.chagok.ui.theme.LocalAppColors
 fun ReceiptImage(ref: String, maxPx: Int, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop, dark: Boolean = false) {
     val c = LocalAppColors.current
     val context = LocalContext.current
-    val img by produceState<ImageBitmap?>(null, ref, maxPx) {
-        value = withContext(Dispatchers.IO) { runCatching { Receipts.load(context, ref, maxPx)?.asImageBitmap() }.getOrNull() }
+    var img by androidx.compose.runtime.remember(ref, maxPx) { androidx.compose.runtime.mutableStateOf<ImageBitmap?>(null) }
+    androidx.compose.runtime.LaunchedEffect(ref, maxPx) {
+        img = withContext(Dispatchers.IO) { runCatching { Receipts.load(context, ref, maxPx)?.asImageBitmap() }.getOrNull() }
     }
     val bmp = img
     if (bmp != null) Image(bmp, null, modifier, contentScale = scale)

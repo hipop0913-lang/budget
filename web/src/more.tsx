@@ -8,7 +8,7 @@ import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
 import { leave, rename, signOut } from './store'
 
-export const VERSION = '0.30.1'
+export const VERSION = '0.31.0'
 
 const Back = TopBar
 
@@ -293,7 +293,7 @@ export function SearchPage({ onBack, onEdit }: { onBack: () => void; onEdit: (e:
           footer={q.category && <button class="sub" style={{ marginTop: 12, padding: '8px 4px', fontSize: 14 }} onClick={() => { setQ({ ...q, category: '' }); setSheet('') }}>분류 상관없이 찾기</button>} />
       )}
       {sheet === 'account' && (
-        <AssetPicker all current={q.account} onClose={() => setSheet('')} onPick={n => { setQ({ ...q, account: n }); setSheet('') }}
+        <AssetPicker all others current={q.account} onClose={() => setSheet('')} onPick={n => { setQ({ ...q, account: n }); setSheet('') }}
           footer={q.account && <button class="sub" style={{ marginTop: 12, padding: '8px 4px', fontSize: 14 }} onClick={() => { setQ({ ...q, account: '' }); setSheet('') }}>자산 상관없이 찾기</button>} />
       )}
       {sheet === 'amount' && <AmountRange min={q.minAmount} max={q.maxAmount} onClose={() => setSheet('')} onSave={(lo, hi) => { setQ({ ...q, minAmount: lo, maxAmount: hi }); setSheet('') }} />}

@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore'
 import {
   Asset, AssetGroup, Budget, Category, Entry, Favorite, Member, Note, assetFromDoc, categoryFromDoc, entryFromDoc, entryToDoc, favoriteFromDoc,
-  favoriteToDoc, groupFromDoc, newUid, noteFromDoc, todaySeoul, SEP, Kind, AssetKind,
+  favoriteToDoc, groupFromDoc, newUid, noteFromDoc, todaySeoul, SEP, Kind, AssetKind, Ownership,
 } from './model'
 import {
   Installment, Part, Recur, Run, Schedule, installmentFromDoc, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
@@ -299,6 +299,9 @@ export async function rename(familyName: string | null, myName: string): Promise
   try { await updateDoc(houseRef(h.id), { ...p, updatedAt: serverTimestamp() }); return null } catch (e) { return reason(e) }
 }
 
+/** 지금 가족 가계부에서 자산이 누구 것인지 */
+export const ownershipOf = (st: State) => new Ownership(st.user?.uid ?? '', new Map((st.household?.members ?? []).map(m => [m.uid, m.name])))
+
 // ───── 내역 쓰기: 인터넷이 없어도 바로 화면에 반영되고, 연결되면 올라감 ─────
 
 /** 새 내역이면 id 를 만들어 저장. 저장한 id 를 돌려줌 */
@@ -530,7 +533,7 @@ export function reorderCategories(items: Category[]) {
 
 const assetDoc = (a: Asset): Doc => ({
   name: a.name, groupName: a.groupName, openingBalance: a.openingBalance, memo: a.memo, position: a.position, hidden: a.hidden, archived: a.archived,
-  kind: a.kind, bankName: a.bankName, color: a.color, border: a.border, last4: a.last4, payDay: a.payDay, payAccount: a.payAccount, deleted: false,
+  kind: a.kind, bankName: a.bankName, color: a.color, border: a.border, last4: a.last4, payDay: a.payDay, payAccount: a.payAccount, owner: a.owner, deleted: false,
 })
 
 /** 종류에 맞는 묶음 이름 (없으면 만듦) */
@@ -560,7 +563,8 @@ function renameAssetWrites(from: string, to: string): Write[] {
 export function saveAsset(old: Asset | null, edited: Asset): string | null {
   const name = edited.name.trim()
   if (!name) return '이름을 입력해주세요'
-  if (state.assets.some(a => a.name === name && a.id !== edited.id)) return '같은 이름의 자산이 이미 있어요'
+  const clash = state.assets.find(a => a.name === name && a.id !== edited.id)
+  if (clash) return ownershipOf(state).clashText(clash)
   const ws: Write[] = []
   const groupName = old && old.kind === edited.kind ? old.groupName : groupFor(edited.kind, ws)
   const position = old ? edited.position : state.assets.reduce((a, x) => Math.max(a, x.position), 0) + 1

@@ -67,4 +67,37 @@ class WebDocCompatTest {
         assertNull(db.dao().allEntries().firstOrNull { it.uid == id2 })
         assertEquals(1, db.dao().allEntries().size)
     }
+
+    /** 지출수단 누구 것(owner): 웹이 쓴 "나만" 자산이 안드로이드로, 안드로이드 자산의 owner 가 서버로 */
+    @Test fun assetOwnerRoundTrip() = runBlocking {
+        val server = FakeRemote()
+        val h = server.createHousehold(FamilyUser("A", "", ""), "우리집", "엄마")
+        server.households[h.id] = h.copy(members = h.members + Member("W", "아내", "member"))
+        val sync = FamilySync(db, server.as_("A"))
+        sync.activate(queueAll = true)
+        val today = LocalDate.of(2026, 12, 4)
+        val wid = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        server.push(h.id, "W", "assets", listOf(wid to mapOf(
+            "name" to "아내 신한카드", "groupName" to "카드", "openingBalance" to 0L, "memo" to "", "position" to 9L, "hidden" to false, "archived" to false,
+            "kind" to "card", "bankName" to "신한", "color" to 4L, "border" to 0L, "last4" to "4321", "payDay" to 15L, "payAccount" to "", "owner" to "W", "deleted" to false,
+        )))
+        sync.sync(h.id, "A", today)
+        val a = db.dao().allAssets().first { it.uid == wid }
+        assertEquals("W", a.owner)
+        val own = kr.co.chagok.data.Ownership("A", mapOf("A" to "엄마", "W" to "아내"))
+        assertEquals(false, own.mine(a)); assertEquals("아내", own.ownerName(a))
+        assertEquals("아내의 '아내 신한카드'와 이름이 같아요. '엄마 아내 신한카드'처럼 다르게 지어 주세요", own.clashText(a))
+
+        // 안드로이드에서 "나만" 으로 만든 자산 → 서버 문서에 owner
+        db.dao().saveAsset(kr.co.chagok.data.AssetEntity(name = "엄마 국민카드", groupName = "카드", kind = "card", owner = "A"))
+        sync.sync(h.id, "A", today)
+        val mine = db.dao().allAssets().first { it.name == "엄마 국민카드" }
+        assertEquals("A", server.doc(h.id, "assets", mine.uid)!!["owner"])
+        // 옛 문서(owner 칸 없음)는 가족 공통
+        val oid = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        server.push(h.id, "W", "assets", listOf(oid to mapOf("name" to "생활비통장", "groupName" to "은행", "kind" to "bank", "deleted" to false)))
+        sync.sync(h.id, "A", today)
+        val old = db.dao().allAssets().first { it.uid == oid }
+        assertEquals("", old.owner); assertEquals(true, own.mine(old))
+    }
 }

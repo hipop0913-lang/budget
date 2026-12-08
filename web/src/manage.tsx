@@ -1,7 +1,7 @@
 // 분류 관리 · 자산 관리 (안드로이드 ui/more/CategoryManager · ui/assets/AssetEditor · AssetDeleteFlow)
 import { useState } from 'preact/hooks'
 import { Asset, AssetKind, Category, Kind, SEP, assetKind, numFmt } from './model'
-import { AddPill, AmountSheet, AssetMark, Badge, BankPill, CardFront, Choice, ConfirmSheet, Icon, SWATCHES, Segmented, Sheet, TopBar, toast, useStore } from './parts'
+import { AddPill, AmountSheet, AssetMark, Badge, BankPill, CardFront, Choice, ConfirmSheet, Icon, SWATCHES, Segmented, Sheet, TopBar, toast, useOwnership, useStore } from './parts'
 import { assetEntries, categoryUsage, deleteAsset, deleteAssetWithEntries, deleteCategory, reorderAssets, reorderCategories, saveAsset, saveCategory, setAssetHidden } from './store'
 
 export const CATEGORY_ICONS = ['🍜', '☕', '🛒', '🚕', '🏠', '🎬', '💊', '👔', '🎁', '📙', '💵', '👶', '✈️', '🐶', '💡', '⛽', '📱', '💄', '🏋️', '🎮', '🍺', '🧾', '🏦', '💳', '📈', '🎓', '🚌', '🌱', '💰', '🍰', '🧸']
@@ -142,7 +142,8 @@ export function AssetManagerPage({ onClose, onEdit }: { onClose: () => void; onE
   const s = useStore()
   const order = s.groups.map(g => g.name)
   const gi = (g: string) => { const i = order.indexOf(g); return i < 0 ? 999 : i }
-  const list = s.assets.filter(a => !a.archived).sort((a, b) => gi(a.groupName) - gi(b.groupName) || a.position - b.position)
+  const own = useOwnership()
+  const list = s.assets.filter(a => !a.archived && own.mine(a)).sort((a, b) => gi(a.groupName) - gi(b.groupName) || a.position - b.position)
   const groups = new Map<string, Asset[]>()
   for (const a of list) { const l = groups.get(a.groupName); if (l) l.push(a); else groups.set(a.groupName, [a]) }
   /** 묶음 안에서 자리 바꾸기: 전체 순서를 그대로 두고 둘만 바꿔 position 을 다시 매김 */
@@ -161,6 +162,7 @@ export function AssetManagerPage({ onClose, onEdit }: { onClose: () => void; onE
                   <AssetMark a={a} />
                   <span class="ell" style={{ fontSize: 15, fontWeight: 600, color: a.hidden ? 'var(--mut)' : undefined }}>{a.name}</span>
                   {a.hidden && <span class="mut" style={{ fontSize: 12 }}>숨김</span>}
+                  {own.onlyMe(a) && <span class="mut" style={{ fontSize: 11, fontWeight: 700 }}>나만</span>}
                 </button>
                 <Moves name={a.name} up={i > 0 ? () => move(a, items[i - 1]) : undefined} down={i < items.length - 1 ? () => move(a, items[i + 1]) : undefined} />
                 <span style={{ width: 4 }} />
@@ -185,13 +187,14 @@ const borderStyle = (b: number) => (b <= 0 ? 0 : b < 10 ? (b === 1 ? 1 : b === 2
 const borderColor = (b: number) => (b <= 0 ? 0 : b < 10 ? (b === 3 ? 1 : 0) : Math.min(7, Math.max(0, Math.floor(b / 10) - 1)))
 const encodeBorder = (style: number, color: number) => (style === 0 ? 0 : style + 10 * (color + 1))
 const KINDS: [string, string, string][] = [[AssetKind.CASH, '현금', '지갑·용돈'], [AssetKind.BANK, '은행', '통장·계좌'], [AssetKind.CARD, '카드', '신용·체크']]
-const blankAsset = (): Asset => ({ id: '', name: '', groupName: '', kind: AssetKind.BANK, bankName: '', last4: '', hidden: false, archived: false, position: 0, openingBalance: 0, memo: '', color: 2, border: 0, payDay: 0, payAccount: '' })
+const blankAsset = (): Asset => ({ id: '', name: '', groupName: '', kind: AssetKind.BANK, bankName: '', last4: '', hidden: false, archived: false, position: 0, openingBalance: 0, memo: '', color: 2, border: 0, payDay: 0, payAccount: '', owner: '' })
 
 export function AssetEditorPage({ original, onClose }: { original: Asset | null; onClose: () => void }) {
   const s = useStore()
   const [a, setA] = useState<Asset>(() => original ? { ...original, kind: assetKind(original) } : blankAsset())
   const [sheet, setSheet] = useState<'' | 'bank' | 'pay' | 'payday' | 'balance' | 'delete'>('')
   const [error, setError] = useState('')
+  const own = useOwnership()
   const up = (p: Partial<Asset>) => { setA({ ...a, ...p }); setError('') }
   const k = a.kind
   const used = original ? assetEntries(original.name).length : 0
@@ -254,6 +257,11 @@ export function AssetEditorPage({ original, onClose }: { original: Asset | null;
         )}
         <label class="frow"><span class="l">메모</span><input aria-label="메모" placeholder="없음" maxLength={60} value={a.memo} onInput={e => up({ memo: (e.target as HTMLInputElement).value })} /></label>
       </div>
+      {own.inFamily && <div class="card box">
+        <div class="k" style={{ marginBottom: 8, fontWeight: 700 }}>누구 것</div>
+        <Segmented items={['가족 공통', '나만']} selected={a.owner === own.me ? 1 : 0} onSelect={i => up({ owner: i === 1 ? own.me : '' })} />
+        <div class="mut" style={{ fontSize: 12, marginTop: 8 }}>{a.owner === own.me ? '내 입력 창에만 보여요. 가족은 자산 화면에서 보기만 해요' : '가족 모두 입력할 때 고를 수 있어요'}</div>
+      </div>}
       {k === AssetKind.CARD && <div class="mut" style={{ fontSize: 12, padding: '8px 22px 0' }}>카드번호 · 유효기간 · CVC 는 휴대폰 bud. 에서만 넣을 수 있어요 (서버에 올리지 않아요)</div>}
       {original && <>
         <div class="sub" style={{ fontSize: 13, padding: '14px 22px 0' }}>{used ? `이 자산을 쓴 내역 ${numFmt(used)}건` : '아직 이 자산을 쓴 내역이 없어요'}</div>
@@ -270,7 +278,7 @@ export function AssetEditorPage({ original, onClose }: { original: Asset | null;
         <Sheet title="카드 대금 출금 계좌" onClose={() => setSheet('')}>
           <div class="sheetlist" style={{ marginTop: 10 }}>
             <button class={`pickrow ${!a.payAccount ? 'on' : ''}`} onClick={() => { up({ payAccount: '' }); setSheet('') }}>정하지 않음</button>
-            {s.assets.filter(x => !x.archived && assetKind(x) !== AssetKind.CARD && x.id !== a.id).map(x => (
+            {s.assets.filter(x => !x.archived && assetKind(x) !== AssetKind.CARD && x.id !== a.id && (own.mine(x) || x.name === a.payAccount)).map(x => (
               <button key={x.id} class={`pickrow ${a.payAccount === x.name ? 'on' : ''}`} onClick={() => { up({ payAccount: x.name }); setSheet('') }}><AssetMark a={x} /><span class="ell">{x.name}</span></button>
             ))}
           </div>
@@ -307,6 +315,7 @@ function BankSheet({ card, current, onClose, onPick }: { card: boolean; current:
 /** 자산 삭제: 내역이 없으면 바로, 있으면 숨기기 · 옮기고 삭제 · 내역도 함께 삭제 */
 export function AssetDeleteFlow({ a, onClose, onDone }: { a: Asset; onClose: () => void; onDone: () => void }) {
   const s = useStore()
+  const own = useOwnership()
   const used = assetEntries(a.name).length
   const [step, setStep] = useState<'pick' | 'move' | 'wipe'>('pick')
   const [opt, setOpt] = useState(0)
@@ -315,7 +324,7 @@ export function AssetDeleteFlow({ a, onClose, onDone }: { a: Asset; onClose: () 
   if (step === 'move') return (
     <Sheet title="내역을 어느 자산으로 옮길까요?" text={`${numFmt(used)}건을 옮기고 ${a.name}을(를) 지워요.`} onClose={onClose}>
       <div class="sheetlist" style={{ marginTop: 10 }}>
-        {s.assets.filter(x => !x.archived && x.id !== a.id).map(x => (
+        {s.assets.filter(x => !x.archived && x.id !== a.id && own.mine(x)).map(x => (
           <button key={x.id} class="pickrow" onClick={() => { deleteAsset(a, x.name); toast(`${numFmt(used)}건을 ${x.name}(으)로 옮기고 지웠어요`); onDone() }}><AssetMark a={x} /><span class="ell">{x.name}</span></button>
         ))}
       </div>

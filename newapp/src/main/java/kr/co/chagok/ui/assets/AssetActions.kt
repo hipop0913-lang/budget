@@ -83,10 +83,15 @@ fun AssetDetailSheet(vm: LedgerViewModel, asset: AssetEntity, onEdit: (AssetEnti
     var flipped by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
+    val own = kr.co.chagok.ui.common.LocalOwnership.current
+    val owner = own.ownerName(a)
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.card, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 24.dp)) {
-            if (a.kind == AssetKind.CARD) {
+            if (a.kind == AssetKind.CARD && owner != null) {
+                // 다른 사람 카드: 카드번호 · CVC 는 그 사람 폰에만 있어 앞면만
+                CardFront(a, Modifier.fillMaxWidth().padding(horizontal = 28.dp))
+            } else if (a.kind == AssetKind.CARD) {
                 FlipCard(a, flipped, { flipped = !flipped }, Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
                     CardSecretPanel(a) { l4 -> vm.saveAsset(a, a.copy(last4 = l4)) {} }
                 }
@@ -107,7 +112,9 @@ fun AssetDetailSheet(vm: LedgerViewModel, asset: AssetEntity, onEdit: (AssetEnti
                 }
             }
             UsageRow(if (a.hidden) "숨긴 자산" else "내역", count) { history = true }
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (owner != null) Text("${owner} 것이라 ${owner}만 고치거나 지울 수 있어요", color = c.sub, fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            else Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionButton("수정", Icons.Pen, c.pri, Color.White, Modifier.weight(1f)) { onDismiss(); onEdit(a) }
                 ActionButton(if (a.hidden) "숨김 해제" else "숨기기", Icons.Eye, c.card2, c.sub, Modifier.weight(1f)) {
                     vm.setAssetHidden(a, !a.hidden)

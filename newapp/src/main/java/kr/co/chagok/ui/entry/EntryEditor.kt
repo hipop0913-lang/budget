@@ -405,7 +405,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
         "account", "to" -> ModalBottomSheet(onDismissRequest = { picker = "" }, containerColor = c.card) {
             AssetPicker(data.assets.filter { !it.archived && !it.hidden }, data.groups.sortedBy { it.position }.map { it.name }, if (picker == "to") toAccount else account,
                 onAdd = { assetTarget = picker; knownAssets = data.assets.map { it.name }.toSet(); picker = ""; assetNew = true },
-                onEdit = { a -> assetTarget = picker; picker = ""; assetEdit = a }) {
+                onEdit = { a -> assetTarget = picker; picker = ""; assetEdit = a }, others = picker == "to") {
                 if (picker == "to") toAccount = it else account = it; picker = ""
             }
         }
@@ -659,34 +659,46 @@ private fun Chip(label: String, strong: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 자산 고르기 (시안 P-1): 앞에 아이콘(카드는 카드 모양, 은행은 은행 이름, 현금은 "현금"). 잔액은 안 보여 줌 */
+/**
+ * 자산 고르기 (시안 P-1): 앞에 아이콘(카드는 카드 모양, 은행은 은행 이름, 현금은 "현금"). 잔액은 안 보여 줌.
+ * 가족 가계부면 가족 공통 · 내 것만. others 면(이체 입금 · 찾기) 다른 사람 것도 "엄마 것" 아래에
+ */
 @Composable
 internal fun AssetPicker(
     list: List<AssetEntity>, groupOrder: List<String>, current: String,
-    onAdd: (() -> Unit)? = null, onEdit: ((AssetEntity) -> Unit)? = null, onPick: (String) -> Unit,
+    onAdd: (() -> Unit)? = null, onEdit: ((AssetEntity) -> Unit)? = null, others: Boolean = false, onPick: (String) -> Unit,
 ) {
     val c = LocalAppColors.current
+    val own = kr.co.chagok.ui.common.LocalOwnership.current
     var editing by remember { mutableStateOf(false) }
+    val mine = list.filter { own.mine(it) || it.name == current }
+    val theirs = if (others) list.filter { !own.mine(it) && it.name != current } else emptyList()
+    @Composable fun Item(a: AssetEntity, editable: Boolean) {
+        val on = a.name == current
+        Row(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c.priSoft else Color.Transparent)
+            .clickable { if (editing && onEdit != null) { if (editable) onEdit(a) } else onPick(a.name) }.padding(horizontal = 12.dp)
+            .semantics { contentDescription = a.display + (own.ownerName(a)?.let { ", ${it} 것" } ?: "") + if (on) ", 선택됨" else "" }, verticalAlignment = Alignment.CenterVertically) {
+            if (a.kind == kr.co.chagok.data.AssetKind.CARD) kr.co.chagok.ui.assets.MiniCard(a) else kr.co.chagok.ui.assets.BankPill(a)
+            Text(a.name, color = if (on) c.priInk else c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
+            if (own.onlyMe(a) && !editing) Text("나만", color = c.mut, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
+            if (editing) { if (editable) Box(Modifier.padding(start = 8.dp)) { Icon(Icons.Pen, c.sub, 18.dp) } }
+            else if (on) Text("✓", color = c.pri, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 6.dp))
+        }
+    }
     Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (editing) "고칠 자산을 누르세요" else "자산", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 4.dp))
             if (onEdit != null) { SheetAction(if (editing) "완료" else "편집") { editing = !editing }; Spacer(Modifier.width(6.dp)) }
             if (onAdd != null && !editing) SheetAction("＋ 추가", strong = true, onClick = onAdd)
         }
-        list.groupBy { it.groupName }.toList().sortedBy { (g, _) -> groupOrder.indexOf(g).let { if (it < 0) 999 else it } }.forEach { (group, items) ->
+        mine.groupBy { it.groupName }.toList().sortedBy { (g, _) -> groupOrder.indexOf(g).let { if (it < 0) 999 else it } }.forEach { (group, items) ->
             Text(group, color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp))
-            items.sortedBy { it.position }.forEach { a ->
-                val on = a.name == current
-                Row(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c.priSoft else Color.Transparent)
-                    .clickable { if (editing && onEdit != null) onEdit(a) else onPick(a.name) }.padding(horizontal = 12.dp)
-                    .semantics { contentDescription = a.display + if (on) ", 선택됨" else "" }, verticalAlignment = Alignment.CenterVertically) {
-                    if (a.kind == kr.co.chagok.data.AssetKind.CARD) kr.co.chagok.ui.assets.MiniCard(a) else kr.co.chagok.ui.assets.BankPill(a)
-                    Text(a.name, color = if (on) c.priInk else c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
-                    if (editing) Box(Modifier.padding(start = 8.dp)) { Icon(Icons.Pen, c.sub, 18.dp) }
-                    else if (on) Text("✓", color = c.pri, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 6.dp))
-                }
-            }
+            items.sortedBy { it.position }.forEach { a -> Item(a, own.mine(a)) }
+        }
+        theirs.groupBy { own.ownerName(it) ?: "" }.forEach { (who, items) ->
+            Text("$who 것", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp))
+            items.sortedBy { it.position }.forEach { a -> Item(a, false) }
         }
     }
 }

@@ -323,7 +323,7 @@ export function ScheduleEditorPage({ original, onClose }: { original: Schedule |
 
       {picker === 'category' && <CategoryPicker list={s.categories.filter(c => c.income === (kind === Kind.INCOME) && !c.archived)} kind={kind} onClose={() => setPicker('')}
         onPick={c => { setCategory(c); if (!name.trim()) setName(c.split(' › ').pop() ?? c); setPicker(''); setError('') }} />}
-      {(picker === 'account' || picker === 'to') && <AssetPicker current={picker === 'to' ? toAccount : account} onClose={() => setPicker('')}
+      {(picker === 'account' || picker === 'to') && <AssetPicker current={picker === 'to' ? toAccount : account} others={picker === 'to'} onClose={() => setPicker('')}
         onPick={n => { if (picker === 'to') setToAccount(n); else setAccount(n); setPicker('') }} />}
       {picker === 'start' && <DayPicker initial={start} onClose={() => setPicker('')} onPick={d => {
         setStart(d); setAnchor(freq === Freq.MONTHLY && original && anchor >= 1 && anchor <= 31 ? anchor : anchorFor(freq, d)); setPicker('')

@@ -1,9 +1,12 @@
 // 여러 화면에서 같이 쓰는 부품 (안드로이드 ui/common · ui/assets/CardFace 와 같은 모양)
 import { ComponentChildren } from 'preact'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { Asset, AssetKind, Entry, Kind, MEMBER_COLORS, Member, assetKind, rootOf, toneIndex } from './model'
-import { State, getState, subscribe } from './store'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { Asset, AssetKind, Entry, Kind, MEMBER_COLORS, Member, Ownership, assetKind, rootOf, toneIndex } from './model'
+import { State, getState, ownershipOf, subscribe } from './store'
 import { evaluate, hasOp, press, pretty } from './calc'
+
+/** 자산이 누구 것인지 (가족 공통 · 나만 · 다른 사람 것) */
+export function useOwnership(): Ownership { const s = useStore(); return useMemo(() => ownershipOf(s), [s.user, s.household]) }
 
 export function useStore(): State {
   const [s, setS] = useState(getState())

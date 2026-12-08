@@ -4,7 +4,7 @@ import { useMemo, useState } from 'preact/hooks'
 import { evaluate, hasOp, press, pretty } from './calc'
 import { useAssetNames, useIcons } from './home'
 import { Asset, Category, Entry, Kind, SEP, Suggestion, WEEKDAYS, dateLabel, josa, numFmt, suggestions, todaySeoul, weekday } from './model'
-import { AmountSheet, AssetMark, Avatar, Badge, ConfirmSheet, Icon, NumberPad, Segmented, Sheet, authorsOf, toast, useStore } from './parts'
+import { AmountSheet, AssetMark, Avatar, Badge, ConfirmSheet, Icon, NumberPad, Segmented, Sheet, authorsOf, toast, useOwnership, useStore } from './parts'
 import { setPrefs, usePrefs } from './prefs'
 import { Recur, installmentName } from './recur'
 import { createInstallment, deleteEntry, saveEntry, saveFavorite } from './store'
@@ -285,7 +285,7 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
           onClose={() => setPicker('')} onPick={c => { setCategory(c); setError(''); setPicker('') }} />
       )}
       {(picker === 'account' || picker === 'to') && (
-        <AssetPicker current={picker === 'to' ? toAccount : account} onClose={() => setPicker('')}
+        <AssetPicker current={picker === 'to' ? toAccount : account} others={picker === 'to'} onClose={() => setPicker('')}
           onPick={n => { if (picker === 'to') setToAccount(n); else setAccount(n); setError(''); setPicker('') }} />
       )}
       {askMonths && <AmountSheet title="할부 개월" hint="2 ~ 60개월" initial={0} money={false} suffix="개월" maxDigits={2}
@@ -431,21 +431,30 @@ export function CategoryPicker({ list, kind, onClose, onPick, top, footer }: { l
   )
 }
 
-export function AssetPicker({ current, onClose, onPick, footer, all }: { current: string; onClose: () => void; onPick: (n: string) => void; footer?: ComponentChildren; all?: boolean }) {
+/** 자산 고르기. 가족 공통 · 내 것만, others 면(이체 입금 · 찾기) 다른 사람 것도 "엄마 것" 아래에 */
+export function AssetPicker({ current, onClose, onPick, footer, all, others }: { current: string; onClose: () => void; onPick: (n: string) => void; footer?: ComponentChildren; all?: boolean; others?: boolean }) {
   const s = useStore()
+  const own = useOwnership()
   const order = s.groups.map(g => g.name)
   const groups = new Map<string, Asset[]>()
-  for (const a of s.assets.filter(x => !x.archived && (all || !x.hidden))) { const l = groups.get(a.groupName); if (l) l.push(a); else groups.set(a.groupName, [a]) }
+  const theirs = new Map<string, Asset[]>()
+  for (const a of s.assets.filter(x => !x.archived && (all || !x.hidden || x.name === current))) {
+    const m = own.mine(a) || a.name === current ? groups : others ? theirs : null
+    if (!m) continue
+    const k = m === groups ? a.groupName : `${own.ownerName(a)} 것`
+    const l = m.get(k); if (l) l.push(a); else m.set(k, [a])
+  }
   const idx = (g: string) => { const i = order.indexOf(g); return i < 0 ? 999 : i }
   return (
     <Sheet title="자산" onClose={onClose}>
-      {[...groups].sort((a, b) => idx(a[0]) - idx(b[0])).map(([g, items]) => (
+      {[...[...groups].sort((a, b) => idx(a[0]) - idx(b[0])), ...theirs].map(([g, items]) => (
         <div key={g}>
           <div class="glabel">{g}</div>
           {items.sort((a, b) => a.position - b.position).map(a => (
-            <button key={a.id} class={`arow ${a.name === current ? 'on' : ''}`} aria-label={(a.bankName ? `(${a.bankName}) ${a.name}` : a.name) + (a.name === current ? ', 선택됨' : '')} onClick={() => onPick(a.name)}>
+            <button key={a.id} class={`arow ${a.name === current ? 'on' : ''}`} aria-label={(a.bankName ? `(${a.bankName}) ${a.name}` : a.name) + (own.ownerName(a) ? `, ${own.ownerName(a)} 것` : '') + (a.name === current ? ', 선택됨' : '')} onClick={() => onPick(a.name)}>
               <AssetMark a={a} />
               <span class="grow ell">{a.name}</span>
+              {own.onlyMe(a) && <span class="mut" style={{ fontSize: 11, fontWeight: 700, marginRight: 4 }}>나만</span>}
               {a.name === current && <span class="ck">✓</span>}
             </button>
           ))}

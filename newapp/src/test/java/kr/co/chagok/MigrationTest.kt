@@ -92,4 +92,31 @@ class MigrationTest {
         assertEquals(2, dao.allSchedules().map { it.uid }.filter { it.length == 32 }.toSet().size)
         room.close()
     }
+
+    /** 5 → 6: 자산에 owner 칸. 기존 자산은 모두 가족 공통("") */
+    @Test fun v5ToV6AddsAssetOwner() = runBlocking {
+        val ctx = RuntimeEnvironment.getApplication()
+        val file = ctx.getDatabasePath("mig-test-5.db").also { it.parentFile!!.mkdirs(); it.delete() }
+        val schema = JSONObject(File("schemas/kr.co.chagok.data.AppDatabase/5.json").readText()).getJSONObject("database")
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            val ents = schema.getJSONArray("entities")
+            for (i in 0 until ents.length()) {
+                val e = ents.getJSONObject(i)
+                db.execSQL(e.getString("createSql").replace("\${TABLE_NAME}", e.getString("tableName")))
+                val idx = e.optJSONArray("indices")
+                if (idx != null) for (j in 0 until idx.length()) db.execSQL(idx.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", e.getString("tableName")))
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
+            db.execSQL("INSERT INTO assets(uid, name, groupName, openingBalance, memo, position, hidden, archived, kind, bankName, color, border, last4, payDay, payAccount) VALUES " +
+                "('0123456789abcdef0123456789abcdef', '생활 신용카드', '카드', 0, '', 1, 0, 0, 'card', '현대', 1, 0, '1234', 14, '생활비통장')")
+            db.version = 5
+        }
+        val room = Room.databaseBuilder(ctx, AppDatabase::class.java, file.absolutePath).addMigrations(*MIGRATIONS).addCallback(SyncTriggers.callback).allowMainThreadQueries().build()
+        val a = room.dao().allAssets().single()
+        assertEquals("생활 신용카드", a.name); assertEquals("1234", a.last4); assertEquals(14, a.payDay); assertEquals("", a.owner)
+        room.dao().saveAsset(a.copy(owner = "A"))
+        assertEquals("A", room.dao().allAssets().single().owner)
+        room.close()
+    }
 }

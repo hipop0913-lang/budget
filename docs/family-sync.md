@@ -29,7 +29,7 @@ households/{hid}                         { name, ownerUid, members: { uid: { nam
 households/{hid}/entries/{uid}           내역
 households/{hid}/categories/{uid}
 households/{hid}/asset_groups/{uid}      ★ 자산 묶음 (자산이 groupName 으로 가리킴)
-households/{hid}/assets/{uid}            카드번호·CVC 없음 (last4 는 올림 — 아래 '결정할 것')
+households/{hid}/assets/{uid}            카드번호·CVC 없음 (last4 는 올림 — 아래 '결정할 것'). ★ owner: "" 가족 공통 · uid 면 그 사람 것
 households/{hid}/budgets/{month}_{HEX}   ★ HEX = 분류 이름 UTF-8 의 16진수 대문자 ("교통/차량" 의 '/' 때문). 문서: { month, category, amount }
 households/{hid}/schedules/{uid}         정기지출·반복 내역  ← cal. 이 읽음
 households/{hid}/schedule_runs/{sid}_{date}  ★ 그날 처리 기록 { schedule: 일정uid, date, state: pending|skipped|done, entry: 내역uid }
@@ -125,6 +125,21 @@ sync_flag   (id INTEGER PRIMARY KEY, active INTEGER)   — 연결 중이고 '받
 - **기기에만 있는 칸은 받을 때 지키기**: 내역의 `photoUri`(영수증 사진)는 올리지 않고, 다른 사람이 고친 내역을 받아도
   이 폰의 사진 칸은 그대로 둔다.
 - `inbox`, 사진 파일, `CardVault`, 잠금·알림 설정은 동기화와 무관.
+
+### Room 5 → 6 (0.29.0): 지출수단 누구 것
+
+```
+assets + owner TEXT NOT NULL DEFAULT ''   ("" 가족 공통, 그 밖엔 그 사람 uid. 기존 자산은 모두 가족 공통)
+```
+
+- 규칙(`data/Ownership.kt`, 웹 `Ownership` 같은 규칙): 가족 공통 · 내 것만 입력 창에서 고르고 고치고 지움.
+  다른 사람 것은 자산 화면 맨 아래 "엄마 것 · 보기만"에, 이체 입금 · 찾기 고르기 창에는 "엄마 것" 아래에 나옴.
+  가족에서 나간 사람 것은 가족 공통으로 봄. 가족 가계부가 아니면 모두 내 것.
+- 내역은 지금처럼 자산 **이름**으로 가리키므로 이름은 가족 안에서 하나. 다른 사람 자산과 겹치면
+  "엄마의 '체크카드'와 이름이 같아요. '아내 체크카드'처럼…" 으로 알려 줌.
+- 다른 사람 카드의 카드번호 · CVC 는 그 사람 폰에만 있어(CardVault) 앞면만 보임.
+- 지키는 곳은 앱 화면(안드로이드 · 웹). 보안 규칙은 그대로라 다른 앱으로 고치는 것까지 막지는 않음.
+- 시험: `MigrationTest.v5ToV6AddsAssetOwner`, `WebDocCompatTest.assetOwnerRoundTrip`, 웹 e2e(엄마 카드는 내 입력 창에 없음 · 보기만 · 이름 겹침 알림).
 
 ## 5. 동기화 흐름
 
@@ -382,7 +397,7 @@ PC 에서 직접 올리려면(GitHub 없이): `web/firebase-config.txt` 에 fire
 
 - `cd web && npm test`: 문자 해석 · 기간 계산 · 분류 색 · 추천 · 안드로이드 계산 그대로인지 (vitest 36개, 정기 · 할부 · 예산 계산 포함)
 - `web/e2e/run.mjs`: Firebase 에뮬레이터(로그인 + Firestore + 실제 `firestore.rules`)에 붙여 아이폰 13 크기 브라우저로 끝까지 써 봄
-  (밝은/어두운 화면, 99개 확인). 시작 안내 → 로그인 → 초대 코드로 들어가기 → 목록(쓴 사람 동그라미) → 직접 입력 →
+  (밝은/어두운 화면, 103개 확인). 시작 안내 → 로그인 → 초대 코드로 들어가기 → 목록(쓴 사람 동그라미) → 직접 입력 →
   `/add#sms=` (금액 · 카드 끝자리 → 자산 · 읽은 뒤 주소에서 지움) → 붙여넣기(이미 있는 건 빼 둠 · 분류 고르기) → 설정 · 단축어 안내 →
   예산 · 정기 일정(자동 입력 · 확인하고 입력) · 할부 3개월 · 분류 이름 바꾸기 · 자산 추가/숨기기 · 길게 눌러 고르기 → 삭제 · 되돌리기 · 오늘로 복사 →
   인터넷 끊고 저장 → 연결되면 올라감. 마지막에 웹이 쓴 문서의 칸 이름이 안드로이드 `EntryTable` 과 똑같은지, id 32자, `updatedBy` = 나,

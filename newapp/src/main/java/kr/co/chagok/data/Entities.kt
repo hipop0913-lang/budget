@@ -117,6 +117,8 @@ data class AssetEntity(
     val payDay: Int = 0,
     /** 카드 대금 출금 자산 이름 */
     val payAccount: String = "",
+    /** 가족 가계부에서 누구 것인지: "" 가족 공통, 그 밖엔 그 사람 uid (그 사람만 고르고 고침) */
+    @ColumnInfo(defaultValue = "") val owner: String = "",
 ) {
     /** "(농협) 생활비통장" */
     val display: String get() = if (bankName.isNotBlank()) "($bankName) $name" else name

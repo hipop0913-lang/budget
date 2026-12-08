@@ -180,7 +180,7 @@ fun SearchScreen(vm: LedgerViewModel, onBack: () -> Unit, onEdit: (EntryEntity) 
             if (q.category.isNotEmpty()) TextButton({ set(q.copy(category = "")); sheet = "" }, Modifier.padding(start = 12.dp, bottom = 16.dp)) { Text("분류 상관없이 찾기", color = c.sub) }
         }
         "account" -> ModalBottomSheet(onDismissRequest = { sheet = "" }, containerColor = c.card) {
-            AssetPicker(data.assets.filter { !it.archived }, data.groups.sortedBy { it.position }.map { it.name }, q.account) { set(q.copy(account = it)); sheet = "" }
+            AssetPicker(data.assets.filter { !it.archived }, data.groups.sortedBy { it.position }.map { it.name }, q.account, others = true) { set(q.copy(account = it)); sheet = "" }
             if (q.account.isNotEmpty()) TextButton({ set(q.copy(account = "")); sheet = "" }, Modifier.padding(start = 12.dp, bottom = 16.dp)) { Text("자산 상관없이 찾기", color = c.sub) }
         }
         "amount" -> AmountRangeDialog(q.minAmount, q.maxAmount, onDismiss = { sheet = "" }) { lo, hi -> set(q.copy(minAmount = lo, maxAmount = hi)); sheet = "" }

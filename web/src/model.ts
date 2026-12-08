@@ -29,6 +29,8 @@ export interface Asset {
   id: string; name: string; groupName: string; kind: string; bankName: string; last4: string
   hidden: boolean; archived: boolean; position: number
   openingBalance: number; memo: string; color: number; border: number; payDay: number; payAccount: string
+  /** 누구 것: '' 가족 공통, uid 면 그 사람 것 (안드로이드 AssetEntity.owner) */
+  owner: string
 }
 export interface Budget { month: string; category: string; amount: number }
 export interface Member { uid: string; name: string; role: string; joinedAt: number }
@@ -65,7 +67,7 @@ export function assetFromDoc(id: string, d: Doc): Asset {
     id, name: str(d, 'name'), groupName: str(d, 'groupName'), kind: str(d, 'kind'), bankName: str(d, 'bankName'), last4: str(d, 'last4'),
     hidden: bool(d, 'hidden'), archived: bool(d, 'archived'), position: num(d, 'position'),
     openingBalance: num(d, 'openingBalance'), memo: str(d, 'memo'), color: num(d, 'color'), border: num(d, 'border'),
-    payDay: num(d, 'payDay'), payAccount: str(d, 'payAccount'),
+    payDay: num(d, 'payDay'), payAccount: str(d, 'payAccount'), owner: str(d, 'owner'),
   }
 }
 export const assetLabel = (a: Asset | undefined, name: string) => (a && a.bankName ? `(${a.bankName}) ${a.name}` : name)
@@ -300,4 +302,18 @@ export function defaultEntryDate(today: string, calendarDay: string | null, last
   if (calendarDay && calendarDay !== today) return calendarDay
   if (lastDate && savedOn === today) return lastDate
   return today
+}
+
+/** 자산이 누구 것인지 (안드로이드 data/Ownership 과 같은 규칙). 나간 사람 것은 공통으로 봄 */
+export class Ownership {
+  constructor(readonly me: string, readonly names: Map<string, string>) {}
+  get inFamily() { return this.me !== '' }
+  /** 입력 창에서 고르고, 고치고, 지울 수 있는지 */
+  mine(a: Asset) { return !this.me || !a.owner || a.owner === this.me || !this.names.has(a.owner) }
+  ownerName(a: Asset) { return this.mine(a) ? null : this.names.get(a.owner) ?? null }
+  onlyMe(a: Asset) { return this.inFamily && a.owner === this.me }
+  clashText(other: Asset) {
+    const who = this.ownerName(other)
+    return who ? `${who}의 '${other.name}'와 이름이 같아요. '${(this.names.get(this.me) ?? '내').slice(0, 4)} ${other.name}'처럼 다르게 지어 주세요` : '같은 이름의 자산이 이미 있어요'
+  }
 }

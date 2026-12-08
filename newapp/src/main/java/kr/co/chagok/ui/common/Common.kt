@@ -48,6 +48,8 @@ fun assetLabel(name: String): String = LocalAssetNames.current[name] ?: name
 /** 가족 가계부: 쓴 사람 표시 (uid → 첫 글자 · 색 · 이름). 가족이 아니면 비어 있음 */
 data class Author(val letter: String, val color: Color, val name: String)
 val LocalAuthors = androidx.compose.runtime.staticCompositionLocalOf<Map<String, Author>> { emptyMap() }
+/** 자산이 누구 것인지 (가족 공통 · 나만 · 다른 사람 것) */
+val LocalOwnership = androidx.compose.runtime.staticCompositionLocalOf { kr.co.chagok.data.Ownership() }
 
 /** 분류 아이콘 오른쪽 아래 작은 동그라미 (가족 가계부에서 누가 적었는지) */
 @Composable

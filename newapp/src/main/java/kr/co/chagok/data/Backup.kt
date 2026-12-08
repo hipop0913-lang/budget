@@ -92,6 +92,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
                 last4 = it.optString("last4", ""),
                 payDay = it.optInt("payDay", 0),
                 payAccount = it.optString("payAccount", ""),
+                owner = it.optString("owner", ""),
             )
         }
         val budgets = rows(tables, "budgets").map { BudgetEntity(it.getString("month"), it.getString("category"), it.getLong("amount")) }
@@ -163,7 +164,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
             JSONObject().put("uid", it.uid).put("name", it.name).put("groupName", it.groupName).put("openingBalance", it.openingBalance)
                 .put("memo", it.memo).put("position", it.position).put("hidden", it.hidden).put("archived", it.archived)
                 .put("kind", it.kind).put("bankName", it.bankName).put("color", it.color).put("border", it.border)
-                .put("last4", it.last4).put("payDay", it.payDay).put("payAccount", it.payAccount)
+                .put("last4", it.last4).put("payDay", it.payDay).put("payAccount", it.payAccount).put("owner", it.owner)
             // CVC는 보안상 백업에 넣지 않는다
         }))
         tables.put("budgets", JSONArray(dao.allBudgets().map { JSONObject().put("month", it.month).put("category", it.category).put("amount", it.amount) }))

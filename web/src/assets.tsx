@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks'
 import { Asset, AssetKind, Kind, assetKind, numFmt } from './model'
 import { AssetDeleteFlow } from './manage'
-import { AddPill, AssetMark, BankPill, CardFront, Icon, Sheet, toast, useStore } from './parts'
+import { AddPill, AssetMark, BankPill, CardFront, Icon, Sheet, toast, useOwnership, useStore } from './parts'
 import { setAssetHidden } from './store'
 import { usePrefs } from './prefs'
 
@@ -16,7 +16,12 @@ export function AssetsScreen({ onEditAsset }: { onEditAsset: (a: Asset | null) =
   const order = s.groups.map(g => g.name)
   const gi = (g: string) => { const i = order.indexOf(g); return i < 0 ? 999 : i }
   const sort = (l: Asset[]) => l.slice().sort((a, b) => gi(a.groupName) - gi(b.groupName) || a.position - b.position)
-  const all = s.assets.filter(a => !a.archived)
+  const own = useOwnership()
+  const everything = s.assets.filter(a => !a.archived)
+  // 가족 공통 · 내 것은 위에, 다른 사람 것은 맨 아래 "엄마 것"에 (보기만)
+  const all = everything.filter(a => own.mine(a))
+  const theirs = new Map<string, Asset[]>()
+  for (const a of everything.filter(a => !own.mine(a) && !a.hidden)) { const k = own.ownerName(a) ?? ''; const l = theirs.get(k); if (l) l.push(a); else theirs.set(k, [a]) }
   const visible = all.filter(a => !a.hidden)
   const hidden = all.filter(a => a.hidden)
   const groups = new Map<string, Asset[]>()
@@ -33,6 +38,9 @@ export function AssetsScreen({ onEditAsset }: { onEditAsset: (a: Asset | null) =
       </> : [...groups].map(([g, items]) => (
         <div key={g}><div class="gh">{g}</div><ListCard items={items} onOpen={setDetail} /></div>
       ))}
+      {[...theirs].map(([who, items]) => (
+        <div key={'t-' + who}><div class="gh row"><span class="grow">{who} 것</span><span style={{ fontWeight: 500 }}>보기만</span></div><ListCard items={sort(items)} onOpen={setDetail} /></div>
+      ))}
       {!visible.length && <div class="sub" style={{ fontSize: 14, padding: 20 }}>자산이 없어요. 오른쪽 위 "추가"로 통장 · 카드 · 현금을 넣어 보세요.</div>}
       {hidden.length > 0 && <>
         <button class="sub" style={{ fontSize: 13, fontWeight: 700, margin: '16px 0 0 20px', padding: 6 }} onClick={() => setShowHidden(!showHidden)}>
@@ -46,6 +54,7 @@ export function AssetsScreen({ onEditAsset }: { onEditAsset: (a: Asset | null) =
 }
 
 function ListCard({ items, onOpen }: { items: Asset[]; onOpen: (a: Asset) => void }) {
+  const own = useOwnership()
   return (
     <div class="card alist">
       {items.map(a => {
@@ -57,6 +66,7 @@ function ListCard({ items, onOpen }: { items: Asset[]; onOpen: (a: Asset) => voi
               <div class="ell" style={{ fontSize: 15, fontWeight: 600 }}>{a.name}</div>
               {sub && <div class="sub ell" style={{ fontSize: 12, marginTop: 1 }}>{sub}</div>}
             </div>
+            {own.onlyMe(a) && <span class="mut" style={{ fontSize: 11, fontWeight: 700, marginRight: 6 }}>나만</span>}
             <span class="mut"><Icon name="right" size={16} /></span>
           </button>
         )
@@ -93,6 +103,7 @@ function AssetDetail({ a, onClose, onEdit }: { a: Asset; onClose: () => void; on
   const s = useStore()
   const [history, setHistory] = useState(false)
   const [del, setDel] = useState(false)
+  const owner = useOwnership().ownerName(a)
   const list = s.entries.filter(e => e.account === a.name || e.toAccount === a.name)
   const pay = s.assets.find(x => x.name === a.payAccount)
   const payText = [a.payDay > 0 ? `매달 ${a.payDay}일` : '', a.payAccount ? `${pay ? label(pay) : a.payAccount} 출금` : ''].filter(Boolean).join(' · ')
@@ -135,11 +146,11 @@ function AssetDetail({ a, onClose, onEdit }: { a: Asset; onClose: () => void; on
         {list.length > 0 && <span style={{ color: 'var(--pri-ink)', fontSize: 13, fontWeight: 700 }}>내역 보기 ›</span>}
       </button>
       {a.memo && <div class="sub" style={{ fontSize: 13, margin: '12px 4px 0' }}>{a.memo}</div>}
-      <div class="btn2 in">
+      {owner ? <div class="sub" style={{ fontSize: 13, textAlign: 'center', marginTop: 14 }}>{owner} 것이라 {owner}만 고치거나 지울 수 있어요</div> : <div class="btn2 in">
         <button onClick={onEdit}><Icon name="pen" size={16} />수정</button>
         <button onClick={() => { setAssetHidden(a, !a.hidden); toast(a.hidden ? '다시 보여요' : '자산을 숨겼어요'); onClose() }}><Icon name="eye" size={16} />{a.hidden ? '숨김 해제' : '숨기기'}</button>
         <button class="danger" onClick={() => setDel(true)}><Icon name="trash" size={16} />삭제</button>
-      </div>
+      </div>}
     </Sheet>
   )
 }

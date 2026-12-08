@@ -87,16 +87,21 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
     var deleting by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
     var bankSheet by remember { mutableStateOf(false) }
+    val own = kr.co.chagok.ui.common.LocalOwnership.current
+    // 가족 가계부: 새 자산은 가족 공통이 기본, "나만"이면 내 uid
+    var owner by rememberSaveable { mutableStateOf(original?.owner ?: "") }
 
     val preview = (original ?: AssetEntity(name = "", groupName = "")).copy(
         kind = kind, name = name.trim(), bankName = if (kind == AssetKind.CASH) "" else bank.trim(), color = color, border = border, last4 = last4,
         payDay = payDay.toIntOrNull()?.coerceIn(0, 31) ?: 0, payAccount = if (kind == AssetKind.CARD) payAccount else "",
         hidden = hidden, // 잔액 입력은 없앰. 예전에 넣은 시작 잔액(openingBalance)은 그대로 둠
+        owner = if (own.inFamily) owner else original?.owner ?: "",
 
     )
 
     fun save() {
         error = ""
+        data.assets.firstOrNull { it.name == preview.name && it.id != original?.id }?.let { error = own.clashText(it); return }
         vm.saveAsset(original, preview) { e -> if (e == null) onClose() else error = e }
     }
 
@@ -154,6 +159,13 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
                         Icon(Icons.Chevron, c.mut, 16.dp)
                     }
                 }
+            }
+            if (own.inFamily) {
+                // 누구 것: 가족 공통이면 모두의 입력 창에, 나만이면 내 입력 창에만
+                Text("누구 것", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
+                Segmented(listOf("가족 공통", "나만"), if (owner == own.me) 1 else 0, { owner = if (it == 1) own.me else "" })
+                Text(if (owner == own.me) "내 입력 창에만 보여요. 가족은 자산 화면에서 보기만 해요" else "가족 모두 입력할 때 고를 수 있어요",
+                    color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
             }
             if (original != null) {
                 UsageRow("내역", vm.entriesOf(data, original.name).size) { history = true }
@@ -215,7 +227,7 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
     if (pickPay) ModalBottomSheet(onDismissRequest = { pickPay = false }, containerColor = c.card) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
             Text("카드 대금 출금 계좌", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-            (listOf<AssetEntity?>(null) + data.assets.filter { it.kind != AssetKind.CARD && !it.archived && it.name != original?.name }).forEach { a ->
+            (listOf<AssetEntity?>(null) + data.assets.filter { it.kind != AssetKind.CARD && !it.archived && it.name != original?.name && (own.mine(it) || it.name == payAccount) }).forEach { a ->
                 val on = (a?.name ?: "") == payAccount
                 Row(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).background(if (on) c.priSoft else Color.Transparent)
                     .clickable { payAccount = a?.name ?: ""; pickPay = false }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

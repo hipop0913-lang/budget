@@ -37,9 +37,9 @@ await env.withSecurityRulesDisabled(async ctx => {
   for (const [i, [name, isCard]] of [['현금', false], ['은행', false], ['카드', true]].entries())
     await put(`households/${HID}/asset_groups/g${i}`, { name, isCard, position: i + 1, archived: false })
   const assets = [['미지정', '현금', '', '', 0, 'cash', 0, 0, 0], ['생활 신용카드', '카드', '현대', '1234', 1, 'card', 1, 22, 14], ['체크카드', '카드', '국민', '5678', 2, 'card', 5, 0, 0],
-    ['생활비통장', '은행', '농협', '', 3, 'bank', 3, 0, 0], ['현금', '현금', '', '', 4, 'cash', 0, 0, 0]]
-  for (const [i, [name, groupName, bankName, last4, position, kind, color, border, payDay]] of assets.entries())
-    await put(`households/${HID}/assets/a${i}`, { name, groupName, bankName, last4, position, kind, hidden: false, archived: false, openingBalance: 0, memo: '', color, border, payDay, payAccount: payDay ? '생활비통장' : '' })
+    ['생활비통장', '은행', '농협', '', 3, 'bank', 3, 0, 0], ['현금', '현금', '', '', 4, 'cash', 0, 0, 0], ['엄마 국민카드', '카드', '국민', '9999', 5, 'card', 1, 0, 0, 'A']]
+  for (const [i, [name, groupName, bankName, last4, position, kind, color, border, payDay, owner = '']] of assets.entries())
+    await put(`households/${HID}/assets/a${i}`, { name, groupName, bankName, last4, position, kind, hidden: false, archived: false, openingBalance: 0, memo: '', color, border, payDay, payAccount: payDay ? '생활비통장' : '', owner })
   await put(`households/${HID}/favorites/f1`, { name: '점심', kind: 0, amount: 9000, category: '식비 › 점심식대', account: '체크카드', toAccount: '', note: '점심', counterparty: '', fee: 0, position: 1 })
   const e = (id, d, kind, amount, category, note, account, createdBy, extra = {}) => put(`households/${HID}/entries/${id}`, {
     kind, amount, category, note, date: day(d), account, toAccount: '', counterparty: '', fee: 0, memo: '', remark: '', time: '', tags: '', autoDebit: false,
@@ -128,6 +128,8 @@ try {
     await page.locator('.sheet button.chip', { hasText: '교재비' }).click()
     await page.getByLabel('내용', { exact: true }).fill('아이 학원 교재')
     await page.getByRole('button', { name: '자산', exact: true }).click()
+    await page.locator('.arow', { hasText: '생활 신용카드' }).waitFor()
+    check(await page.locator('.arow', { hasText: '엄마 국민카드' }).count() === 0, `${scheme}: 엄마 "나만" 카드는 내 입력 창에 안 나옴`)
     await page.locator('.arow', { hasText: '생활 신용카드' }).click()
     await shot('5-editor')
     await page.getByRole('button', { name: '저장하기' }).click()
@@ -344,12 +346,30 @@ try {
       await page.getByLabel('자산 이름').fill('비상금 통장')
       await page.getByRole('button', { name: '은행 고르기' }).click()
       await page.locator('.presets button', { hasText: '카카오뱅크' }).click()
+      await page.getByRole('tab', { name: '나만' }).click()
       await shot('27-asset-edit')
       await page.getByRole('button', { name: '저장하기' }).click()
-      await poll(() => fsq(async (fs, { getDocs, collection, query, where }) => {
+      await poll(() => fsq(async (fs, { getDocs, collection, query, where, getDoc, doc }) => {
         const l = (await getDocs(query(collection(fs, `households/${HID}/assets`), where('name', '==', '비상금 통장')))).docs
-        return l.length === 1 && l[0].get('kind') === 'bank' && l[0].get('groupName') === '은행' && l[0].get('bankName') === '카카오뱅크' && l[0].get('position') === 5
-      }), 'light: 자산 추가 → 은행 묶음 · 맨 뒤 순서')
+        const me = await page.evaluate(() => window.__uidForTest?.() ?? '')
+        const members = (await getDoc(doc(fs, `households/${HID}`))).get('members')
+        const o = l[0]?.get('owner')
+        return l.length === 1 && l[0].get('kind') === 'bank' && l[0].get('groupName') === '은행' && l[0].get('bankName') === '카카오뱅크' && l[0].get('position') === 6
+          && o && o !== 'A' && members[o]?.name === '아내' && (!me || me === o)
+      }), 'light: 자산 추가 "나만" → 은행 묶음 · 맨 뒤 순서 · owner = 나')
+      // 엄마 것은 맨 아래 "엄마 것" · 보기만, 이름이 같으면 알려 줌
+      await page.locator('.gh', { hasText: '엄마 것' }).waitFor()
+      await page.getByRole('button', { name: '(국민) 엄마 국민카드, 자세히' }).click()
+      await page.getByText('엄마 것이라 엄마만 고치거나 지울 수 있어요').waitFor()
+      check(await page.locator('.sheet').getByRole('button', { name: /수정/ }).count() === 0, 'light: 엄마 카드는 수정 · 숨기기 · 삭제 단추 없음')
+      await shot('28b-theirs')
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: '자산 추가' }).click()
+      await page.getByLabel('자산 이름').fill('엄마 국민카드')
+      await page.getByRole('button', { name: '저장하기' }).click()
+      await page.getByText("엄마의 '엄마 국민카드'와 이름이 같아요", { exact: false }).waitFor()
+      check(true, 'light: 다른 사람 자산과 이름이 같으면 알려 줌')
+      await page.getByLabel('뒤로').click()
       await page.getByRole('button', { name: '(카카오뱅크) 비상금 통장, 자세히' }).click()
       await shot('28-asset-detail')
       await page.locator('.sheet').getByRole('button', { name: '숨기기' }).click()

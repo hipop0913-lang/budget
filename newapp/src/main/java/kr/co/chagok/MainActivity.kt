@@ -131,7 +131,10 @@ class MainActivity : FragmentActivity() {
                         m.uid to kr.co.chagok.ui.common.Author(m.name.take(1).ifEmpty { "?" }, androidx.compose.ui.graphics.Color(kr.co.chagok.family.Family.COLORS[i % kr.co.chagok.family.Family.COLORS.size]), m.name)
                     }.toMap()
                 }
-                androidx.compose.runtime.CompositionLocalProvider(kr.co.chagok.ui.common.LocalAuthors provides authors) {
+                val ownership = remember(fam.inFamily, fam.user, fam.members) {
+                    kr.co.chagok.data.Ownership(if (fam.inFamily) fam.user?.uid ?: "" else "", fam.members.associate { it.uid to it.name })
+                }
+                androidx.compose.runtime.CompositionLocalProvider(kr.co.chagok.ui.common.LocalAuthors provides authors, kr.co.chagok.ui.common.LocalOwnership provides ownership) {
                 Box(Modifier.fillMaxSize()) {
                     AppRoot(vm, onHideRecent = ::applyHideRecent) { theme = it }
                     // 잠긴 동안 내용이 비치지 않게 코랄로 덮고, 그 위에 잠금 창 (열려 있던 창들보다 위)

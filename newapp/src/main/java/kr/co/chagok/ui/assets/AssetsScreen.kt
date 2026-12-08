@@ -63,7 +63,11 @@ fun AssetsScreen(vm: LedgerViewModel, bottom: PaddingValues, cardsView: Boolean,
     var detail by remember { mutableStateOf<AssetEntity?>(null) }
     var deleting by remember { mutableStateOf<AssetEntity?>(null) }
     androidx.activity.compose.BackHandler(editMode) { editMode = false }
-    val all = vm.balances(data)
+    val own = kr.co.chagok.ui.common.LocalOwnership.current
+    val everything = vm.balances(data)
+    // 가족 공통 · 내 것은 위에, 다른 사람 것은 맨 아래 "엄마 것"에 (보기만)
+    val all = everything.filter { own.mine(it.asset) }
+    val theirs = everything.filter { !own.mine(it.asset) && !it.asset.hidden }
     val visible = all.filter { !it.asset.hidden }
     val hidden = all.filter { it.asset.hidden }
     val groupOrder = data.groups.sortedBy { it.position }.map { it.name }
@@ -122,6 +126,12 @@ fun AssetsScreen(vm: LedgerViewModel, bottom: PaddingValues, cardsView: Boolean,
                     }
                 }
         }
+        if (!editMode) theirs.groupBy { own.ownerName(it.asset) ?: "" }.forEach { (who, items) ->
+            item(key = "theirs-$who") {
+                Header("$who 것", "보기만")
+                ListCard(order(items)) { detail = it }
+            }
+        }
         if (visible.isEmpty() && !editMode) item {
             Text("자산이 없어요. 오른쪽 위 \"추가\"로 통장·카드를 넣어보세요.", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
         }
@@ -147,6 +157,7 @@ private fun Header(title: String, right: String?) {
 @Composable
 private fun ListCard(items: List<AssetBalance>, onOpen: (AssetEntity) -> Unit) {
     val c = LocalAppColors.current
+    val own = kr.co.chagok.ui.common.LocalOwnership.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(c).padding(vertical = 4.dp)) {
         items.forEach { b ->
             val a = b.asset
@@ -167,6 +178,7 @@ private fun ListCard(items: List<AssetBalance>, onOpen: (AssetEntity) -> Unit) {
                     }
                     if (sub.isNotEmpty()) Text(sub, color = c.sub, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
                 }
+                if (own.onlyMe(a)) Text("나만", color = c.mut, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 6.dp))
                 Icon(Icons.Chevron, c.mut, 16.dp)
             }
         }

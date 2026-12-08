@@ -144,7 +144,7 @@ internal object AssetTable : SyncTable("assets") {
             "name" to it.name, "groupName" to it.groupName, "openingBalance" to it.openingBalance, "memo" to it.memo,
             "position" to it.position.toLong(), "hidden" to it.hidden, "archived" to it.archived, "kind" to it.kind,
             "bankName" to it.bankName, "color" to it.color.toLong(), "border" to it.border.toLong(), "last4" to it.last4,
-            "payDay" to it.payDay.toLong(), "payAccount" to it.payAccount, "deleted" to false,
+            "payDay" to it.payDay.toLong(), "payAccount" to it.payAccount, "owner" to it.owner, "deleted" to false,
         )
     }
     override suspend fun apply(c: SyncCtx, id: String, d: Map<String, Any?>): Boolean {
@@ -156,7 +156,7 @@ internal object AssetTable : SyncTable("assets") {
                 memo = d.str("memo"), position = d.int("position"), hidden = d.bool("hidden"), archived = d.bool("archived"),
                 kind = d.str("kind").takeIf { it in listOf(AssetKind.CASH, AssetKind.BANK, AssetKind.CARD) } ?: AssetKind.CASH,
                 bankName = d.str("bankName"), color = d.int("color"), border = d.int("border"), last4 = d.str("last4").take(4),
-                payDay = d.int("payDay"), payAccount = d.str("payAccount"),
+                payDay = d.int("payDay"), payAccount = d.str("payAccount"), owner = d.str("owner"),
             ))
         }
     }

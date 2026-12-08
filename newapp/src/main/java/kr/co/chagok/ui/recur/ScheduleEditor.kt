@@ -237,7 +237,7 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
         }
         "account", "to" -> ModalBottomSheet(onDismissRequest = { picker = "" }, containerColor = c.card) {
             AssetPicker(data.assets.filter { !it.archived && !it.hidden },
-                data.groups.sortedBy { it.position }.map { it.name }, if (picker == "to") toAccount else account) { if (picker == "to") toAccount = it else account = it; picker = "" }
+                data.groups.sortedBy { it.position }.map { it.name }, if (picker == "to") toAccount else account, others = picker == "to") { if (picker == "to") toAccount = it else account = it; picker = "" }
         }
         "start" -> DayPickerDialog(LocalDate.parse(start), vm.periods.weekStart, onDismiss = { picker = "" }) { d ->
             start = d.toString(); anchor = anchorFor(freq, d).let { if (freq == Freq.MONTHLY && anchor in 1..31 && original != null) anchor else it }; picker = ""

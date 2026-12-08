@@ -118,7 +118,7 @@ export interface YM { y: number; m: number } // m: 1..12
 const pad = (n: number) => String(n).padStart(2, '0')
 export const ymKey = (p: YM) => `${p.y}-${pad(p.m)}`
 export const iso = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`
-const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate()
+export const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate()
 export function addMonths(p: YM, n: number): YM { const t = p.y * 12 + (p.m - 1) + n; return { y: Math.floor(t / 12), m: (t % 12) + 1 } }
 export function periodStart(p: YM, monthStart: number): string { return iso(p.y, p.m, Math.min(monthStart, daysIn(p.y, p.m))) }
 export function periodEnd(p: YM, monthStart: number): string { return addDays(periodStart(addMonths(p, 1), monthStart), -1) }

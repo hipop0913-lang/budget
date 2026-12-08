@@ -233,6 +233,176 @@ try {
     if (scheme === 'light') await shot('10-edit')
     await page.getByLabel('입력 닫기').click()
 
+    // ───── 2단계: 예산 · 정기·할부 · 할부 나누기 · 분류 관리 · 자산 추가 · 여러 건 고르기 (라이트에서 쓰고, 다크는 화면만) ─────
+    const fsq = async fn => { let r; await env.withSecurityRulesDisabled(async c => { r = await fn(c.firestore(), await import('firebase/firestore')) }); return r }
+    const poll = async (fn, what) => { let ok = false; for (let i = 0; i < 40 && !(ok = await fn()); i++) await page.waitForTimeout(150); check(ok, what) }
+    const more = async name => { await nav('더보기'); await page.locator('button.line', { hasText: name }).click() }
+    const hex = t => Buffer.from(t, 'utf8').toString('hex').toUpperCase()
+    if (scheme === 'light') {
+      await more('예산')
+      await page.getByRole('button', { name: '식비 예산 정하기' }).click()
+      await key(['3', '0', '0', '00', '0'])
+      await page.getByRole('button', { name: '저장', exact: true }).click()
+      await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, `households/${HID}/budgets/${ym}_${hex('식비')}`))).get('amount') === 300000), 'light: 분류 예산 → budgets/{달}_{16진수} (안드로이드 BudgetTable 과 같은 id)')
+      await page.getByLabel('뒤로').click()
+
+      // 정기: 자동으로 입력 (오늘이 그날이라 바로 들어감)
+      await more('정기·할부')
+      await page.getByRole('button', { name: '정기·할부 추가' }).click()
+      await page.getByText('정기지출 · 반복 내역').click()
+      await page.getByLabel('일정 이름').fill('넷플릭스')
+      await page.getByLabel('금액', { exact: true }).fill('17000')
+      await page.getByRole('button', { name: '분류', exact: true }).click()
+      await page.locator('.cgrid button', { hasText: '문화/여가' }).click()
+      await shot('20-schedule-edit')
+      await page.getByRole('button', { name: '저장하기' }).click()
+      await page.locator('.prow', { hasText: '넷플릭스' }).filter({ hasText: '자동 입력됨' }).first().waitFor()
+      // 정기: 확인하고 입력 → 금액 확인 후 저장
+      await page.getByRole('button', { name: '정기·할부 추가' }).click()
+      await page.getByText('정기지출 · 반복 내역').click()
+      await page.getByRole('button', { name: '분류', exact: true }).click()
+      await page.locator('.cgrid button', { hasText: '고정지출' }).click()
+      await page.locator('.sheet button.chip', { hasText: '관리비' }).click()
+      check(await page.getByLabel('일정 이름').inputValue() === '관리비', 'light: 이름이 비었으면 고른 분류 이름이 들어감')
+      await page.getByLabel('금액', { exact: true }).fill('180000')
+      await page.getByRole('radio', { name: /^확인하고 입력/ }).click()
+      await page.getByRole('button', { name: '저장하기' }).click()
+      await page.getByRole('button', { name: '관리비 금액 확인하고 입력' }).waitFor()
+      await shot('21-recur')
+      await page.getByRole('button', { name: '관리비 금액 확인하고 입력' }).click()
+      await page.getByText('정기 내역 저장').waitFor()
+      await page.getByRole('button', { name: '저장하기' }).click()
+      await page.locator('.prow', { hasText: '관리비' }).filter({ hasText: '입력됨' }).first().waitFor()
+      await fsq(async (fs, { getDocs, collection, getDoc, doc }) => {
+        const sch = (await getDocs(collection(fs, `households/${HID}/schedules`))).docs
+        check(sch.length === 2, '정기 일정 2개')
+        const KEYS = ['account', 'amount', 'anchor', 'category', 'counterparty', 'deleted', 'enabled', 'fee', 'freq', 'kind', 'mode', 'name', 'nextDate', 'note', 'position', 'startDate', 'toAccount', 'updatedAt', 'updatedBy']
+        for (const d of sch) {
+          check(JSON.stringify(Object.keys(d.data()).sort()) === JSON.stringify(KEYS), `schedules 칸이 안드로이드 ScheduleDocs 와 같음: ${d.get('name')}`)
+          check(d.get('freq') === 'monthly' && d.get('anchor') === +today.slice(8) && d.get('nextDate') === today && d.get('startDate') === today, `${d.get('name')}: 매월 ${+today.slice(8)}일 · 다음 날짜 오늘`)
+          const run = await getDoc(doc(fs, `households/${HID}/schedule_runs/${d.id}_${today}`))
+          const eid = `sch_${d.id}_${today.replace(/-/g, '')}`
+          check(run.get('state') === 'done' && run.get('entry') === eid, `${d.get('name')}: schedule_runs/{일정}_{날짜} 입력됨 → ${eid.slice(0, 4)}…`)
+          const en = await getDoc(doc(fs, `households/${HID}/entries/${eid}`))
+          check(en.exists() && en.get('amount') === d.get('amount') && en.get('date') === today && en.get('category') === d.get('category'), `${d.get('name')}: 내역 id 가 안드로이드와 같은 sch_{일정}_{날짜}`)
+        }
+      })
+      await page.getByLabel('뒤로').click()
+
+      // 할부 나누기: 카드 지출 120만원 3개월
+      await nav('가계부')
+      await page.getByRole('button', { name: '내역 추가' }).click()
+      await key(['1', '2', '00', '00', '0'])
+      await page.getByRole('button', { name: '완료' }).click()
+      await page.locator('.cgrid button', { hasText: '생활비' }).click()
+      await page.locator('.sheet button.chip', { hasText: '생활용품' }).click()
+      await page.getByLabel('내용', { exact: true }).fill('냉장고')
+      await page.getByRole('button', { name: '자산', exact: true }).click()
+      await page.locator('.arow', { hasText: '생활 신용카드' }).click()
+      await page.getByRole('radio', { name: '3개월' }).click()
+      await page.locator('.ipreview').waitFor()
+      await shot('22-split')
+      await page.getByRole('button', { name: '저장하기' }).click()
+      await poll(() => fsq(async (fs, { getDocs, collection, getDoc, doc }) => {
+        const ins = (await getDocs(collection(fs, `households/${HID}/installments`))).docs
+        if (ins.length !== 1) return false
+        const i = ins[0]
+        const KEYS = ['account', 'category', 'closed', 'counterparty', 'deleted', 'months', 'name', 'note', 'startDate', 'total', 'updatedAt', 'updatedBy']
+        const part = await getDoc(doc(fs, `households/${HID}/installment_parts/${i.id}_1`))
+        const en = await getDoc(doc(fs, `households/${HID}/entries/ins_${i.id}_1`))
+        return JSON.stringify(Object.keys(i.data()).sort()) === JSON.stringify(KEYS) && i.get('total') === 1200000 && i.get('months') === 3
+          && part.get('number') === 1 && part.get('entry') === `ins_${i.id}_1` && en.get('amount') === 400000 && en.get('account') === '생활 신용카드'
+      }), 'light: 할부 3개월 → installments · installment_parts/{할부}_1 · 내역 ins_{할부}_1 (40만원)')
+      await more('정기·할부')
+      await page.getByRole('tab', { name: /^할부/ }).click()
+      await page.locator('.prow', { hasText: '냉장고' }).first().waitFor()
+      await shot('23-installments')
+      await page.locator('.prow', { hasText: '냉장고' }).first().click()
+      await page.getByText('입력된 회차를 누르면', { exact: false }).waitFor()
+      await shot('24-installment')
+      await page.getByLabel('뒤로').click()
+      await page.getByLabel('뒤로').click()
+
+      // 분류 이름 바꾸기 → 내역도 같이
+      await more('분류 관리')
+      await page.getByRole('button', { name: '생활비 수정' }).click()
+      await page.getByLabel('분류 이름').fill('살림')
+      await shot('25-category-sheet')
+      await page.getByRole('button', { name: '저장', exact: true }).click()
+      await page.getByRole('button', { name: '살림 하위 분류 펼치기' }).click()
+      await shot('26-categories')
+      await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, `households/${HID}/entries/e2`))).get('category') === '살림 › 생활용품'), 'light: 분류 이름을 바꾸면 하위 분류 · 내역도 같이 바뀜')
+      await page.getByRole('button', { name: '살림 수정' }).click()
+      await page.getByLabel('분류 이름').fill('생활비')
+      await page.getByRole('button', { name: '저장', exact: true }).click()
+      await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, `households/${HID}/entries/e2`))).get('category') === '생활비 › 생활용품'), 'light: 다시 원래 이름으로')
+      await page.getByLabel('닫기').click()
+
+      // 자산 추가 → 숨기기
+      await nav('자산')
+      await page.getByRole('button', { name: '자산 추가' }).click()
+      await page.getByLabel('자산 이름').fill('비상금 통장')
+      await page.getByRole('button', { name: '은행 고르기' }).click()
+      await page.locator('.presets button', { hasText: '카카오뱅크' }).click()
+      await shot('27-asset-edit')
+      await page.getByRole('button', { name: '저장하기' }).click()
+      await poll(() => fsq(async (fs, { getDocs, collection, query, where }) => {
+        const l = (await getDocs(query(collection(fs, `households/${HID}/assets`), where('name', '==', '비상금 통장')))).docs
+        return l.length === 1 && l[0].get('kind') === 'bank' && l[0].get('groupName') === '은행' && l[0].get('bankName') === '카카오뱅크' && l[0].get('position') === 5
+      }), 'light: 자산 추가 → 은행 묶음 · 맨 뒤 순서')
+      await page.getByRole('button', { name: '(카카오뱅크) 비상금 통장, 자세히' }).click()
+      await shot('28-asset-detail')
+      await page.locator('.sheet').getByRole('button', { name: '숨기기' }).click()
+      await page.getByText('숨긴 자산 1개 보기').waitFor()
+      check(true, 'light: 자산 숨기기')
+
+      // 여러 건 고르기: 길게 눌러 시작 → 삭제 → 되돌리기, 오늘로 복사
+      await nav('가계부')
+      const hold = async text => {
+        // 실제 손가락처럼 터치로 길게 누름
+        const row = page.locator('.erow', { hasText: text }).first()
+        await row.evaluate(el => el.scrollIntoView({ block: 'center' }))
+        await page.waitForTimeout(100)
+        const b = await row.boundingBox()
+        const cdp = await ctx.newCDPSession(page), pt = [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }]
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt })
+        await page.waitForTimeout(650)
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await cdp.detach()
+      }
+      await hold('저녁 모임')
+      await page.locator('.selhead', { hasText: '1건 선택' }).waitFor()
+      await page.locator('.erow', { hasText: '장보기' }).first().evaluate(el => el.scrollIntoView({ block: 'center' }))
+      await page.locator('.erow', { hasText: '장보기' }).first().click()
+      await page.locator('.selhead', { hasText: '2건 선택' }).waitFor()
+      await shot('29-select')
+      await page.getByRole('button', { name: '삭제 2건' }).click()
+      await page.getByText('2건을 삭제했어요').waitFor()
+      await shot('30-undo')
+      await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, `households/${HID}/entries/e5`))).get('deleted') === true), 'light: 고른 2건 삭제 (deleted true)')
+      await page.getByRole('button', { name: '삭제 되돌리기' }).click()
+      await page.getByText('저녁 모임').first().waitFor()
+      await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, `households/${HID}/entries/e5`))).get('deleted') === false && (await getDoc(doc(fs, `households/${HID}/entries/e2`))).get('memo') === '마트'), 'light: 되돌리기 → 그대로 돌아옴')
+      await hold('저녁 모임')
+      await page.getByRole('button', { name: '오늘 날짜로 복사' }).click()
+      await page.getByText('1건을 오늘 날짜로 복사했어요').waitFor()
+      await poll(async () => await page.locator('.erow', { hasText: '저녁 모임' }).count() === 2, 'light: 오늘로 복사')
+    }
+    // 화면만 (다크도)
+    await more('예산')
+    await page.getByText('분류별 예산').waitFor()
+    await shot('b-budget')
+    await page.getByLabel('뒤로').click()
+    await more('정기·할부')
+    await page.getByText('이번 달 일정').waitFor()
+    await shot('r-recur')
+    await page.getByLabel('뒤로').click()
+    await nav('통계')
+    await page.locator('button[aria-expanded]', { hasText: '고정지출' }).click()
+    await page.getByText('정기·할부에서 관리').waitFor()
+    await shot('s-fixed')
+    await nav('가계부')
+
     // 인터넷 끊김 → 적어 두면 연결될 때 올라감 (즐겨찾기로 채움)
     await ctx.setOffline(true)
     await page.getByRole('button', { name: '내역 추가' }).click()
@@ -261,14 +431,16 @@ try {
       const meta = await getDoc(doc(fs, `users/${u}/meta/chagok`))
       check(meta.get('householdId') === HID, 'users/{uid}/meta/chagok 에 가족 id (cal. 이 찾는 곳)')
     }
-    const web = all.docs.filter(d => uids.has(d.get('createdBy')))
-    check(web.length === 8, `웹 내역 화면마다 4건 (입력 · 문자 · 붙여넣기 · 인터넷 끊김)  실제 ${web.length}`)
-    for (const d of web) {
+    const mine = all.docs.filter(d => uids.has(d.get('createdBy')))
+    const web = mine.filter(d => !/^(sch|ins)_/.test(d.id))
+    check(web.length === 9, `웹 내역: 화면마다 4건 (입력 · 문자 · 붙여넣기 · 인터넷 끊김) + 오늘로 복사 1  실제 ${web.length}`)
+    check(mine.length - web.length === 3, `정기 2건 + 할부 1회차  실제 ${mine.length - web.length}`)
+    for (const d of mine) {
       const keys = Object.keys(d.data()).sort()
       check(JSON.stringify(keys) === JSON.stringify(ANDROID_KEYS), `칸 이름이 안드로이드와 같음: ${d.get('note') || d.get('counterparty')}`)
       check(Number.isInteger(d.get('amount')) && Number.isInteger(d.get('createdAt')) && typeof d.get('kind') === 'number', '숫자 칸은 정수')
       check(d.get('updatedBy') === d.get('createdBy') && d.get('deleted') === false && !('photoUri' in d.data()), 'updatedBy = 나 · deleted false · 사진 칸 없음')
-      check(/^[0-9a-f]{32}$/.test(d.id), 'id 는 안드로이드와 같은 32자')
+      check(/^[0-9a-f]{32}$/.test(d.id) || /^(sch|ins)_[0-9a-f]{32}_\d+$/.test(d.id), 'id 는 안드로이드와 같은 32자 (정기 · 할부는 sch_ · ins_)')
     }
     const notes = (await getDocs(collection(fs, `households/${HID}/notes`))).docs
     check(notes.length === 1 && JSON.stringify(Object.keys(notes[0].data()).sort()) === JSON.stringify(['body', 'deleted', 'month', 'updatedAt', 'updatedBy']) && notes[0].get('month') === ym,

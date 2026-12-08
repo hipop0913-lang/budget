@@ -4,24 +4,27 @@ import { useMemo, useState } from 'preact/hooks'
 import { evaluate, hasOp, press, pretty } from './calc'
 import { useAssetNames, useIcons } from './home'
 import { Asset, Category, Entry, Kind, SEP, Suggestion, WEEKDAYS, dateLabel, josa, numFmt, suggestions, todaySeoul, weekday } from './model'
-import { AssetMark, Avatar, Badge, ConfirmSheet, Icon, NumberPad, Segmented, Sheet, authorsOf, toast, useStore } from './parts'
+import { AmountSheet, AssetMark, Avatar, Badge, ConfirmSheet, Icon, NumberPad, Segmented, Sheet, authorsOf, toast, useStore } from './parts'
 import { setPrefs, usePrefs } from './prefs'
-import { deleteEntry, saveEntry, saveFavorite } from './store'
+import { Recur, installmentName } from './recur'
+import { createInstallment, deleteEntry, saveEntry, saveFavorite } from './store'
 import { duplicate } from './suggest'
 
 export interface EditorProps {
   start: Entry
   /** 문자에서 읽었을 때 위에 보일 줄 */
   fromSms?: { reason: string; note: string }
+  /** 미리 채운 새 내역 (정기 일정 '확인하고 입력'): 저장은 onSaved 가 함 */
+  draft?: { title: string; onSaved: (e: Entry) => void }
   onClose: () => void
 }
 
 type Field = '' | 'amount' | 'fee'
 
-export function Editor({ start, fromSms, onClose }: EditorProps) {
+export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
   const s = useStore()
-  const original = start.id ? start : null
-  const fresh = !original && !fromSms
+  const original = start.id && !draft ? start : null
+  const fresh = !original && !fromSms && !draft
   const [kind, setKind] = useState(start.kind)
   const [amount, setAmount] = useState(start.amount > 0 ? String(start.amount) : '')
   const [fee, setFee] = useState(start.fee > 0 ? String(start.fee) : '')
@@ -38,11 +41,18 @@ export function Editor({ start, fromSms, onClose }: EditorProps) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [typing, setTyping] = useState<'' | 'note' | 'party'>('')
   const [offer, setOffer] = useState<Entry | null>(null)
+  const [months, setMonths] = useState(1) // 할부 개월 (1 = 일시불)
+  const [askMonths, setAskMonths] = useState(false)
   const iconOf = useIcons()
   const names = useAssetNames()
   const accent = kind === Kind.INCOME ? 'var(--inc)' : kind === Kind.TRANSFER ? 'var(--transfer)' : 'var(--pri)'
   const assetOf = (n: string) => s.assets.find(a => a.name === n)
   const today = todaySeoul()
+  // 할부: 새 내역 · 문자 내역 · 일시불로 저장했던 카드 내역에서 고를 수 있음. 이미 할부 회차인 내역은 안내만
+  const partOf = original ? s.parts.find(p => p.entry === original.id) : undefined
+  const partPlan = partOf ? s.installments.find(i => i.id === partOf.installment) : undefined
+  const canSplit = !partOf && !draft && kind === Kind.EXPENSE && assetOf(account)?.kind === 'card'
+  const split = canSplit ? months : 1
 
   function build(): Entry | null {
     const a = evaluate(amount) ?? 0
@@ -62,10 +72,12 @@ export function Editor({ start, fromSms, onClose }: EditorProps) {
   function save(keepGoing = false) {
     const e = build()
     if (!e) return
-    saveEntry(e)
+    if (split > 1) createInstallment(e, split, installmentName(e), original?.id)
+    else if (draft) draft.onSaved(e)
+    else saveEntry(e)
     if (fresh) setPrefs({ lastEntryDate: e.date, lastEntrySavedOn: today })
     if (!keepGoing) { onClose(); return }
-    setAmount(''); setFee(''); setNote(''); setParty(''); setMemo(''); setError(''); setOffer(null); setActive('amount')
+    setAmount(''); setFee(''); setNote(''); setParty(''); setMemo(''); setError(''); setOffer(null); setMonths(1); setActive('amount')
     toast('저장했어요. 이어서 적어 주세요')
   }
 
@@ -113,7 +125,7 @@ export function Editor({ start, fromSms, onClose }: EditorProps) {
     <div class="ed">
       <div class="ed-top">
         <button class="icon-btn" aria-label="입력 닫기" onClick={onClose}><Icon name="close" /></button>
-        <div class="tt">{original ? '내역 수정' : fromSms ? '문자 내역 저장' : '내역 추가'}</div>
+        <div class="tt">{original ? '내역 수정' : draft ? draft.title : fromSms ? '문자 내역 저장' : '내역 추가'}</div>
         {original && <button class="icon-btn" style={{ color: 'var(--sub)' }} aria-label="내역 삭제" onClick={() => setConfirmDelete(true)}><Icon name="trash" /></button>}
       </div>
       <div class="ed-body">
@@ -171,6 +183,23 @@ export function Editor({ start, fromSms, onClose }: EditorProps) {
             <AssetValue a={assetOf(account)} name={account || '미지정'} />
           </Row1>
           <Dv />
+          {partOf && <>
+            <div class="r1"><span class="l">할부</span><span class="v" style={{ fontSize: 14 }}>{partPlan ? `${partPlan.months}개월 중 ${partOf.number}회차 · 전체 ${numFmt(partPlan.total)}원` : `${partOf.number}회차`}</span></div>
+            <Dv />
+          </>}
+          {canSplit && <>
+            <div class="r1" style={{ paddingRight: 10 }}>
+              <span class="l">할부</span>
+              <div class="mchips" role="radiogroup" aria-label="할부">
+                {[1, 3, 6, 12, 0].map(m => {
+                  const on = m === 0 ? ![1, 3, 6, 12].includes(months) : months === m
+                  return <button key={m} role="radio" aria-checked={on} class={on ? 'on' : ''} aria-label={m === 1 ? '일시불' : m === 0 ? '할부 개월 직접 입력' : `${m}개월`}
+                    onClick={() => (m === 0 ? setAskMonths(true) : setMonths(m))}>{m === 1 ? '일시불' : m === 0 ? (on ? `${months}개월` : '직접') : `${m}개월`}</button>
+                })}
+              </div>
+            </div>
+            <Dv />
+          </>}
           {kind === Kind.TRANSFER && <>
             <Row1 label="입금" onClick={() => { setActive(''); setPicker('to') }}
               trailing={<button class="icon-btn" style={{ width: 36, height: 36, color: 'var(--sub)' }} aria-label="출금 입금 바꾸기" onClick={e => { e.stopPropagation(); const t = account; setAccount(toAccount); setToAccount(t) }}><Icon name="swap" /></button>}>
@@ -224,6 +253,12 @@ export function Editor({ start, fromSms, onClose }: EditorProps) {
           </div>
         )}
 
+        {split > 1 && paid > 0 && (
+          <div class="ipreview">
+            <b>매월 {numFmt(Recur.partAmount(paid, months, 2))}원 × {months}회 · {date.slice(0, 4)}년 {+date.slice(5, 7)}월 ~ {(d => `${d.slice(0, 4)}년 ${+d.slice(5, 7)}월`)(Recur.partDate(date, months))}</b>
+            <span>{original ? '저장하면 이 내역 대신 할부로 나눠 들어가요' : '매달 이날 그 달 몫이 자동으로 들어가요'}{paid % months !== 0 ? ` (첫 달 ${numFmt(Recur.partAmount(paid, months, 1))}원)` : ''}</span>
+          </div>
+        )}
         <div class="card memo">
           <TextRow label="메모" value={memo} hint="메모 남기기" multi onInput={setMemo} onFocus={() => setActive('')} />
         </div>
@@ -253,6 +288,8 @@ export function Editor({ start, fromSms, onClose }: EditorProps) {
         <AssetPicker current={picker === 'to' ? toAccount : account} onClose={() => setPicker('')}
           onPick={n => { if (picker === 'to') setToAccount(n); else setAccount(n); setError(''); setPicker('') }} />
       )}
+      {askMonths && <AmountSheet title="할부 개월" hint="2 ~ 60개월" initial={0} money={false} suffix="개월" maxDigits={2}
+        check={v => (v >= 2 && v <= 60 ? null : '2 ~ 60개월로 넣어 주세요')} onSave={v => { setMonths(v); setAskMonths(false) }} onClose={() => setAskMonths(false)} />}
       {confirmDelete && original && (
         <ConfirmSheet title="이 내역을 삭제할까요?" text="삭제한 내역은 되돌릴 수 없어요. 가족 모두의 가계부에서 지워져요." confirm="삭제"
           onClose={() => setConfirmDelete(false)} onConfirm={() => { deleteEntry(original.id); setConfirmDelete(false); onClose() }} />

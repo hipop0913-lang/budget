@@ -1,0 +1,269 @@
+// 정기 일정 · 할부: 안드로이드 data/Recur.kt · ui/recur/PlanCalc.kt · ui/budget/BudgetScreen.kt(BudgetCalc) 를 그대로 옮김.
+// 문서 형식은 family/SyncTables.kt (schedules · schedule_runs · installments · installment_parts) 와 같음.
+import { Entry, Kind, SEP, YM, addMonths, blankEntry, daysBetween, daysIn, iso, rootOf, leafOf } from './model'
+
+type Doc = Record<string, unknown>
+const str = (d: Doc, k: string) => (typeof d[k] === 'string' ? (d[k] as string) : '')
+const num = (d: Doc, k: string) => (typeof d[k] === 'number' ? Math.trunc(d[k] as number) : 0)
+
+export const Freq = { DAILY: 'daily', WEEKLY: 'weekly', MONTHLY: 'monthly', YEARLY: 'yearly' } as const
+export const Mode = { AUTO: 'auto', CONFIRM: 'confirm' } as const
+
+export interface Schedule {
+  id: string; name: string; kind: number; amount: number; category: string; account: string; toAccount: string
+  note: string; counterparty: string; fee: number; freq: string; anchor: number; startDate: string; mode: string; enabled: boolean; position: number
+}
+/** 일정이 돌아온 날: done(내역 uid) · skipped · pending(확인 대기) */
+export interface Run { schedule: string; date: string; state: 'done' | 'skipped' | 'pending'; entry: string }
+export interface Installment {
+  id: string; name: string; total: number; months: number; startDate: string; category: string; account: string
+  note: string; counterparty: string; closed: boolean
+}
+export interface Part { installment: string; number: number; entry: string; date: string }
+export interface RecurData { schedules: Schedule[]; runs: Run[]; installments: Installment[]; parts: Part[] }
+
+// ───── 문서 ↔ 값 ─────
+
+export function scheduleFromDoc(id: string, d: Doc, today: string): Schedule {
+  const freq = (Object.values(Freq) as string[]).includes(str(d, 'freq')) ? str(d, 'freq') : Freq.MONTHLY
+  const kind = Math.min(Kind.TRANSFER, Math.max(Kind.EXPENSE, num(d, 'kind')))
+  return {
+    id, name: str(d, 'name'), kind, amount: num(d, 'amount'), category: str(d, 'category'), account: str(d, 'account') || '미지정',
+    toAccount: str(d, 'toAccount'), note: str(d, 'note'), counterparty: str(d, 'counterparty'), fee: num(d, 'fee'), freq, anchor: num(d, 'anchor'),
+    startDate: str(d, 'startDate') || str(d, 'nextDate') || today, mode: str(d, 'mode') === Mode.CONFIRM ? Mode.CONFIRM : Mode.AUTO,
+    enabled: typeof d.enabled === 'boolean' ? d.enabled : true, position: num(d, 'position'),
+  }
+}
+
+/** 안드로이드 ScheduleDocs.toDoc 과 같은 칸 (nextDate 는 cal. 이 읽는 다음 날) */
+export function scheduleToDoc(s: Schedule, today: string): Doc {
+  return {
+    name: s.name, kind: s.kind, amount: s.amount, category: s.category, account: s.account, freq: s.freq, anchor: s.anchor,
+    nextDate: Recur.firstOnOrAfter(s.startDate > today ? s.startDate : today, s.freq, s.anchor), mode: s.mode, enabled: s.enabled, deleted: false,
+    toAccount: s.toAccount, note: s.note, counterparty: s.counterparty, fee: s.fee, startDate: s.startDate, position: s.position,
+  }
+}
+
+export function runFromDoc(id: string, d: Doc): Run {
+  const st = str(d, 'state')
+  const cut = id.lastIndexOf('_')
+  return { schedule: str(d, 'schedule') || id.slice(0, cut), date: str(d, 'date') || id.slice(cut + 1), state: st === 'skipped' ? 'skipped' : st === 'done' ? 'done' : 'pending', entry: str(d, 'entry') }
+}
+export const runId = (scheduleId: string, date: string) => `${scheduleId}_${date}`
+
+export function installmentFromDoc(id: string, d: Doc): Installment {
+  return {
+    id, name: str(d, 'name'), total: num(d, 'total'), months: Math.max(1, num(d, 'months')), startDate: str(d, 'startDate'), category: str(d, 'category'),
+    account: str(d, 'account') || '미지정', note: str(d, 'note'), counterparty: str(d, 'counterparty'), closed: d.closed === true,
+  }
+}
+export function installmentToDoc(i: Installment): Doc {
+  return { name: i.name, total: i.total, months: i.months, startDate: i.startDate, category: i.category, account: i.account, note: i.note, counterparty: i.counterparty, closed: i.closed, deleted: false }
+}
+export function partFromDoc(id: string, d: Doc): Part {
+  const cut = id.lastIndexOf('_')
+  return { installment: str(d, 'installment') || id.slice(0, cut), number: num(d, 'number') || +id.slice(cut + 1), entry: str(d, 'entry'), date: str(d, 'date') }
+}
+export const partId = (installmentId: string, n: number) => `${installmentId}_${n}`
+
+// ───── 날짜 ─────
+
+const ymOf = (date: string): YM => ({ y: +date.slice(0, 4), m: +date.slice(5, 7) })
+/** 1(월) ~ 7(일) */
+const isoDow = (date: string) => { const w = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10))).getUTCDay(); return w === 0 ? 7 : w }
+const plusDays = (date: string, n: number) => { const t = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10) + n)); return t.toISOString().slice(0, 10) }
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+export const Recur = {
+  /** 매월 n일: 그 달에 없으면 말일 */
+  dayIn(p: YM, day: number): string { return iso(p.y, p.m, Math.min(clamp(day, 1, 31), daysIn(p.y, p.m))) },
+  yearly(year: number, mmdd: number): string { return Recur.dayIn({ y: year, m: clamp(Math.floor(mmdd / 100), 1, 12) }, mmdd % 100) },
+
+  /** from 당일 또는 그 뒤로 처음 돌아오는 날 */
+  firstOnOrAfter(from: string, freq: string, anchor: number): string {
+    switch (freq) {
+      case Freq.DAILY: return from
+      case Freq.WEEKLY: { const t = clamp(anchor, 1, 7); let d = from; while (isoDow(d) !== t) d = plusDays(d, 1); return d }
+      case Freq.YEARLY: { const y = +from.slice(0, 4); const d = Recur.yearly(y, anchor); return d < from ? Recur.yearly(y + 1, anchor) : d }
+      default: { const d = Recur.dayIn(ymOf(from), anchor); return d < from ? Recur.dayIn(addMonths(ymOf(from), 1), anchor) : d }
+    }
+  },
+
+  /** date 다음 번 */
+  next(date: string, freq: string, anchor: number): string {
+    switch (freq) {
+      case Freq.DAILY: return plusDays(date, 1)
+      case Freq.WEEKLY: return plusDays(date, 7)
+      case Freq.YEARLY: return Recur.yearly(+date.slice(0, 4) + 1, anchor)
+      default: return Recur.dayIn(addMonths(ymOf(date), 1), anchor)
+    }
+  },
+
+  /** start 부터 돌아오는 날 중 [from, to] 안에 드는 날들 */
+  between(start: string, freq: string, anchor: number, from: string, to: string): string[] {
+    const out: string[] = []
+    let d = Recur.firstOnOrAfter(start > from ? start : from, freq, anchor)
+    let guard = 0
+    while (d <= to && guard++ < 800) { if (d >= from && d >= start) out.push(d); d = Recur.next(d, freq, anchor) }
+    return out
+  },
+
+  label(freq: string, anchor: number): string {
+    switch (freq) {
+      case Freq.DAILY: return '매일'
+      case Freq.WEEKLY: return `매주 ${['월', '화', '수', '목', '금', '토', '일'][clamp(anchor - 1, 0, 6)]}요일`
+      case Freq.YEARLY: return `매년 ${Math.floor(anchor / 100)}월 ${anchor % 100}일`
+      default: return anchor >= 31 ? '매월 말일' : `매월 ${anchor}일`
+    }
+  },
+
+  /** n회차 금액: 원 단위 나머지는 1회차에 */
+  partAmount(total: number, months: number, n: number): number {
+    const base = Math.trunc(total / months)
+    return n === 1 ? total - base * (months - 1) : base
+  },
+  /** n회차 날짜: 첫 회와 같은 날(없는 달은 말일) */
+  partDate(start: string, n: number): string { return Recur.dayIn(addMonths(ymOf(start), n - 1), +start.slice(8, 10)) },
+
+  /** 정기지출이 그날 만든 내역의 전역 id (가족 폰 여러 대가 각자 넣어도 같은 id) */
+  scheduleEntryUid: (scheduleId: string, date: string) => (scheduleId ? `sch_${scheduleId}_${date.replace(/-/g, '')}` : ''),
+  partEntryUid: (installmentId: string, n: number) => (installmentId ? `ins_${installmentId}_${n}` : ''),
+
+  /** 일정 하나 → 그날 들어갈 내역 */
+  entryOf(s: Schedule, date: string, amount = s.amount): Entry {
+    const t = s.kind === Kind.TRANSFER
+    return {
+      ...blankEntry(date), id: Recur.scheduleEntryUid(s.id, date), kind: s.kind, amount, category: t ? '' : s.category, note: s.note || s.name,
+      account: s.account || '미지정', toAccount: t ? s.toAccount : '', counterparty: t ? '' : s.counterparty, fee: t ? s.fee : 0, createdAt: Date.now(),
+    }
+  },
+
+  partEntry(i: Installment, n: number): Entry {
+    return {
+      ...blankEntry(Recur.partDate(i.startDate, n)), id: Recur.partEntryUid(i.id, n), kind: Kind.EXPENSE, amount: Recur.partAmount(i.total, i.months, n),
+      category: i.category, note: `${i.note || i.name} (${n}/${i.months})`, account: i.account || '미지정', counterparty: i.counterparty, createdAt: Date.now(),
+    }
+  },
+}
+
+// ───── 이번 기간 계획 (PlanCalc) ─────
+
+export type PlanStatus = 'AUTO_DONE' | 'DONE' | 'CONFIRM' | 'SKIPPED' | 'TODAY' | 'SOON' | 'LATER'
+export interface PlanItem {
+  date: string; title: string; sub: string; amount: number; kind: number; approx: boolean; status: PlanStatus; daysLeft: number
+  schedule?: Schedule; installment?: Installment; part?: number
+}
+export interface Plan { items: PlanItem[]; total: number; paid: number; installmentLeft: number }
+export type FixedState = 'DONE' | 'CONFIRM' | 'PLANNED'
+export interface FixedItem { date: string; name: string; category: string; amount: number; approx: boolean; state: FixedState; schedule: Schedule }
+export interface Fixed { items: FixedItem[]; total: number; done: number; planned: number }
+
+const byDateTitle = <T extends { date: string }>(name: (t: T) => string) => (a: T, b: T) => (a.date === b.date ? (name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : 0) : a.date < b.date ? -1 : 1)
+const counted = (items: PlanItem[]) => items.filter(i => i.kind !== Kind.INCOME && i.status !== 'SKIPPED')
+const isPaid = (i: PlanItem) => i.status === 'AUTO_DONE' || i.status === 'DONE'
+
+export const PlanCalc = {
+  plan(r: RecurData, from: string, to: string, today: string): Plan {
+    const runs = new Map(r.runs.map(x => [runId(x.schedule, x.date), x]))
+    const parts = new Map(r.parts.map(p => [partId(p.installment, p.number), p]))
+    const items: PlanItem[] = []
+    const future = (d: string): [PlanStatus, number] => {
+      const left = daysBetween(today, d)
+      return left === 0 ? ['TODAY', 0] : left >= 1 && left <= 7 ? ['SOON', left] : ['LATER', left]
+    }
+    for (const s of r.schedules.filter(s => s.enabled)) {
+      for (const d of Recur.between(s.startDate, s.freq, s.anchor, from, to)) {
+        const run = runs.get(runId(s.id, d))
+        const [st, left]: [PlanStatus, number] = !run ? (d > today ? future(d) : [s.mode === Mode.CONFIRM ? 'CONFIRM' : 'TODAY', 0])
+          : run.state === 'done' ? [s.mode === Mode.AUTO ? 'AUTO_DONE' : 'DONE', 0]
+          : run.state === 'skipped' ? ['SKIPPED', 0] : ['CONFIRM', 0]
+        const sub = Recur.label(s.freq, s.anchor) + ' · ' + (s.mode === Mode.CONFIRM ? '확인하고 입력' : s.kind === Kind.TRANSFER ? `${s.account} → ${s.toAccount}` : '자동 입력')
+        items.push({ date: d, title: s.name, sub, amount: s.amount, kind: s.kind, approx: s.mode === Mode.CONFIRM, status: st, daysLeft: left, schedule: s })
+      }
+    }
+    for (const i of r.installments) {
+      for (let n = 1; n <= i.months; n++) {
+        const d = Recur.partDate(i.startDate, n)
+        if (d < from) continue
+        if (d > to) break
+        const made = parts.get(partId(i.id, n))
+        if (i.closed && !made) continue
+        const [st, left]: [PlanStatus, number] = made ? ['AUTO_DONE', 0] : future(d)
+        items.push({ date: d, title: i.name + ' 할부', sub: `${i.months}개월 중 ${n}회차`, amount: Recur.partAmount(i.total, i.months, n), kind: Kind.EXPENSE, approx: false, status: st, daysLeft: left, installment: i, part: n })
+      }
+    }
+    items.sort(byDateTitle(i => i.title))
+    const c = counted(items)
+    // 지난달 이전에 확인하지 않은 일정은 맨 위에 (이번 달 합계에는 안 넣음)
+    const byId = new Map(r.schedules.map(s => [s.id, s]))
+    const overdue: PlanItem[] = r.runs.filter(x => x.state === 'pending' && x.date < from).flatMap(x => {
+      const s = byId.get(x.schedule)
+      if (!s) return []
+      return [{ date: x.date, title: s.name, sub: `${+x.date.slice(5, 7)}월 ${+x.date.slice(8, 10)}일 · 아직 확인 안 함`, amount: s.amount, kind: s.kind, approx: s.mode === Mode.CONFIRM, status: 'CONFIRM' as PlanStatus, daysLeft: 0, schedule: s }]
+    }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+    const total = c.reduce((a, x) => a + x.amount, 0)
+    const paid = c.filter(isPaid).reduce((a, x) => a + x.amount, 0)
+    const left = r.installments.filter(i => !i.closed).reduce((a, i) => a + PlanCalc.remaining(i, r), 0)
+    return { items: [...overdue, ...items], total, paid, installmentLeft: left }
+  },
+
+  /** 정기지출: 정기 일정에 등록한 지출만. 완료는 실제 입력된 내역 금액 */
+  fixed(r: RecurData, entries: Entry[], from: string, to: string, today: string): Fixed {
+    const runs = new Map(r.runs.map(x => [runId(x.schedule, x.date), x]))
+    const amountOf = new Map(entries.map(e => [e.id, e.kind === Kind.TRANSFER ? e.fee : e.kind === Kind.INCOME ? 0 : e.amount]))
+    const items: FixedItem[] = []
+    for (const s of r.schedules.filter(s => s.kind === Kind.EXPENSE)) {
+      for (const d of Recur.between(s.startDate, s.freq, s.anchor, from, to)) {
+        const run = runs.get(runId(s.id, d))
+        if (run?.state === 'done') items.push({ date: d, name: s.name, category: s.category, amount: amountOf.get(run.entry) ?? s.amount, approx: false, state: 'DONE', schedule: s })
+        else if (run?.state === 'skipped' || !s.enabled) continue
+        else items.push({ date: d, name: s.name, category: s.category, amount: s.amount, approx: s.mode === Mode.CONFIRM, state: run || d < today ? 'CONFIRM' : 'PLANNED', schedule: s })
+      }
+    }
+    items.sort(byDateTitle(i => i.name))
+    const total = items.reduce((a, i) => a + i.amount, 0)
+    const done = items.filter(i => i.state === 'DONE').reduce((a, i) => a + i.amount, 0)
+    return { items, total, done, planned: total - done }
+  },
+
+  /** 할부 남은 금액 (아직 입력 안 된 회차) */
+  remaining(i: Installment, r: RecurData): number {
+    if (i.closed) return 0
+    const made = new Set(r.parts.filter(p => p.installment === i.id).map(p => p.number))
+    let sum = 0
+    for (let n = 1; n <= i.months; n++) if (!made.has(n)) sum += Recur.partAmount(i.total, i.months, n)
+    return sum
+  },
+  doneCount: (i: Installment, r: RecurData) => r.parts.filter(p => p.installment === i.id).length,
+  finished: (i: Installment, r: RecurData) => i.closed || PlanCalc.doneCount(i, r) >= i.months,
+  lastDate: (i: Installment) => Recur.partDate(i.startDate, i.months),
+  nextPart(i: Installment, r: RecurData): number | null {
+    const made = new Set(r.parts.filter(p => p.installment === i.id).map(p => p.number))
+    for (let n = 1; n <= i.months; n++) if (!made.has(n)) return n
+    return null
+  },
+  sum(items: PlanItem[]): [number, number] {
+    const c = counted(items)
+    return [c.reduce((a, x) => a + x.amount, 0), c.filter(isPaid).reduce((a, x) => a + x.amount, 0)]
+  },
+}
+
+// ───── 예산 (BudgetCalc) ─────
+
+export const BudgetCalc = {
+  /** 분류 예산에 잡히는 지출: 그 분류와 하위 분류의 지출 */
+  spent: (entries: Entry[], category: string) =>
+    entries.filter(e => e.kind === Kind.EXPENSE && (e.category === category || e.category.startsWith(category + SEP))).reduce((a, e) => a + e.amount, 0),
+  /** 예산 없는 분류 (큰 분류 기준, 쓴 돈 많은 순) */
+  unbudgeted(entries: Entry[], budgeted: Set<string>): [string, number][] {
+    const m = new Map<string, number>()
+    for (const e of entries) if (e.kind === Kind.EXPENSE && e.category.trim()) { const r = rootOf(e.category); m.set(r, (m.get(r) ?? 0) + e.amount) }
+    return [...m].filter(([k, v]) => !budgeted.has(k) && v > 0).sort((a, b) => b[1] - a[1])
+  },
+}
+
+/** 할부 이름: 내용 → 지출처 → 하위 분류 → 큰 분류 → '할부' (안드로이드 createInstallment) */
+export function installmentName(e: Entry): string {
+  return e.note.trim() || e.counterparty.trim() || leafOf(e.category) || rootOf(e.category) || '할부'
+}
+

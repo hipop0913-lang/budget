@@ -3,6 +3,7 @@ import { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Asset, AssetKind, Entry, Kind, MEMBER_COLORS, Member, assetKind, rootOf, toneIndex } from './model'
 import { State, getState, subscribe } from './store'
+import { evaluate, hasOp, press, pretty } from './calc'
 
 export function useStore(): State {
   const [s, setS] = useState(getState())
@@ -73,6 +74,8 @@ const P: Record<string, string> = {
   note: 'M6 4H15L18 7V20H6ZM9 11H15M9 15H15',
   eye: 'M2 12C4 8 7.5 5 12 5C16.5 5 20 8 22 12C20 16 16.5 19 12 19C7.5 19 4 16 2 12ZM15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12',
   check: 'M5 12L10 17L19 7',
+  up: 'M6 15L12 9L18 15', down: 'M6 9L12 15L18 9',
+  bank: 'M3.5 9.5L12 4.5L20.5 9.5ZM5.5 10V17M10 10V17M14 10V17M18.5 10V17M3.5 19.5H20.5',
   phone: 'M8 3H16A1.5 1.5 0 0 1 17.5 4.5V19.5A1.5 1.5 0 0 1 16 21H8A1.5 1.5 0 0 1 6.5 19.5V4.5A1.5 1.5 0 0 1 8 3ZM11 18H13',
   copy: 'M10 8H18A2 2 0 0 1 20 10V18A2 2 0 0 1 18 20H10A2 2 0 0 1 8 18V10A2 2 0 0 1 10 8ZM16 8V5A1 1 0 0 0 15 4H5A1 1 0 0 0 4 5V15A1 1 0 0 0 5 16H8',
 }
@@ -276,3 +279,66 @@ export function ToastHost() {
   }, [])
   return t ? <div class="toast" role="status">{t}</div> : null
 }
+
+/** 화면 위 줄: 뒤로(또는 닫기) · 제목 · 오른쪽 버튼 */
+export function TopBar({ title, onBack, right, close }: { title: string; onBack: () => void; right?: ComponentChildren; close?: boolean }) {
+  return (
+    <div class="ed-top" style={{ padding: '6px 6px 4px' }}>
+      <button class="icon-btn" aria-label={close ? '닫기' : '뒤로'} onClick={onBack}><Icon name={close ? 'close' : 'left'} /></button>
+      <div class="tt">{title}</div>
+      {right}
+    </div>
+  )
+}
+
+/** 오른쪽 위 '+ 추가' 버튼 */
+export function AddPill({ label = '추가', aria, onClick }: { label?: string; aria: string; onClick: () => void }) {
+  return <button class="addpill" aria-label={aria} onClick={onClick}><Icon name="plus" size={16} /><span>{label}</span></button>
+}
+
+/**
+ * 금액 · 개월 입력 창 (안드로이드 AmountSheet): 큰 숫자 + 앱 숫자판, 숫자판의 큰 버튼이 저장.
+ * money 면 + − × ÷ 계산, 아니면 숫자만 (maxDigits 자리)
+ */
+export function AmountSheet({ title, hint, initial, onSave, onClose, money = true, suffix = '원', maxDigits = 12, extra, check }: {
+  title: string; hint?: string; initial: number; onSave: (v: number) => void; onClose: () => void; money?: boolean; suffix?: string; maxDigits?: number
+  extra?: { label: string; onClick: () => void }; check?: (v: number) => string | null
+}) {
+  const [expr, setExpr] = useState(initial > 0 ? String(initial) : '')
+  const [error, setError] = useState('')
+  const calc = money && hasOp(expr)
+  const value = calc ? evaluate(expr) : expr ? Number(expr) : null
+  const shown = !expr ? '0' : value === null ? '?' : money ? value.toLocaleString('ko-KR') : String(value)
+  const chk = check ?? (v => (v <= 0 ? '금액을 넣어 주세요' : null))
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <div class="amt" aria-label={`${title} ${value ?? 0}${suffix}`}>
+        {calc && <div class="ex">{pretty(expr)}<i class="caret" /></div>}
+        <div class="v">
+          {!expr && <i class="caret big" />}
+          <b class={!expr ? 'mut' : ''} style={{ fontSize: shown.length > 11 ? 30 : 38 }}>{(calc ? '= ' : '') + shown}</b>
+          {!calc && expr && <i class="caret big" />}
+          <span>{suffix}</span>
+        </div>
+        {error ? <div class="err">{error}</div> : hint && <div class="hint">{hint}</div>}
+        {extra && <button class="xbtn" onClick={extra.onClick}>{extra.label}</button>}
+      </div>
+      <NumberPad accent="var(--pri)" ops={money} doneLabel="저장" onKey={k => {
+        setError('')
+        setExpr(cur => money ? press(cur, k) : k === 'C' ? '' : k === '⌫' ? cur.slice(0, -1) : (cur + k).replace(/^0+/, '').slice(0, maxDigits))
+      }} onDone={() => {
+        const v = money && hasOp(expr) ? evaluate(expr) : Number(expr || '0')
+        if (v === null) { setError('계산할 수 없는 식이에요'); return }
+        const e = chk(v)
+        if (e) setError(e); else onSave(v)
+      }} />
+    </Sheet>
+  )
+}
+
+/** 켜고 끄는 스위치 */
+export function Toggle({ on }: { on: boolean }) { return <span class={`tgl ${on ? 'on' : ''}`}><i /></span> }
+
+/** 상태 꼬리표 (자동 입력됨 · 확인 필요 · 예정 …) */
+export type Tone = 'inc' | 'pri' | 'gray' | 'mut'
+export function Tag({ text, tone }: { text: string; tone: Tone }) { return <span class={`tag ${tone}`}>{text}</span> }

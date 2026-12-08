@@ -1,0 +1,111 @@
+// 안드로이드 RecurTest · BudgetSearchLockTest 와 같은 값으로 정기 · 할부 · 예산 계산을 확인
+import { describe, expect, it } from 'vitest'
+import { Entry, Kind, blankEntry } from '../src/model'
+import { BudgetCalc, Freq, Installment, Mode, Part, PlanCalc, Recur, RecurData, Run, Schedule } from '../src/recur'
+
+const sch = (p: Partial<Schedule>): Schedule => ({
+  id: 's', name: '', kind: Kind.EXPENSE, amount: 0, category: '', account: '미지정', toAccount: '', note: '', counterparty: '', fee: 0,
+  freq: Freq.MONTHLY, anchor: 1, startDate: '2026-01-01', mode: Mode.AUTO, enabled: true, position: 0, ...p,
+})
+const inst = (p: Partial<Installment>): Installment => ({ id: 'i', name: '', total: 0, months: 1, startDate: '2026-01-01', category: '', account: '미지정', note: '', counterparty: '', closed: false, ...p })
+const ent = (id: string, kind: number, amount: number, category: string, date: string): Entry => ({ ...blankEntry(date), id, kind, amount, category })
+
+describe('Recur 날짜', () => {
+  it('안드로이드 RecurTest.dates 와 같음', () => {
+    expect(Recur.next('2027-01-31', Freq.MONTHLY, 31)).toBe('2027-02-28')
+    expect(Recur.next('2027-02-28', Freq.MONTHLY, 31)).toBe('2027-03-31')
+    expect(Recur.firstOnOrAfter('2026-12-03', Freq.MONTHLY, 25)).toBe('2026-12-25')
+    expect(Recur.firstOnOrAfter('2026-12-03', Freq.MONTHLY, 1)).toBe('2027-01-01')
+    expect(Recur.firstOnOrAfter('2026-12-03', Freq.WEEKLY, 1)).toBe('2026-12-07')
+    expect(Recur.firstOnOrAfter('2026-12-03', Freq.YEARLY, 305)).toBe('2027-03-05')
+    expect(Recur.between('2026-11-01', Freq.WEEKLY, 1, '2026-12-01', '2026-12-31')).toEqual(['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28'])
+    expect(Recur.label(Freq.MONTHLY, 31)).toBe('매월 말일')
+    let sum = 0
+    for (let n = 1; n <= 12; n++) sum += Recur.partAmount(2_390_000, 12, n)
+    expect(sum).toBe(2_390_000)
+    expect(Recur.partAmount(2_390_000, 12, 1)).toBe(199_174)
+    expect(Recur.partAmount(2_390_000, 12, 2)).toBe(199_166)
+    expect(Recur.partDate('2026-12-31', 3)).toBe('2027-02-28')
+    expect(Recur.scheduleEntryUid('abc', '2026-12-05')).toBe('sch_abc_20261205')
+    expect(Recur.partEntryUid('xyz', 3)).toBe('ins_xyz_3')
+  })
+})
+
+describe('PlanCalc', () => {
+  // 안드로이드 RecurRunner 가 2026-12-20 에 돌고 난 뒤와 같은 자료
+  const netflix = sch({ id: 'n', name: '넷플릭스', amount: 17_000, category: '문화', anchor: 17, startDate: '2026-10-17' })
+  const bill = sch({ id: 'b', name: '관리비', amount: 180_000, category: '고정', anchor: 31, startDate: '2026-11-30', mode: Mode.CONFIRM })
+  const laptop = inst({ id: 'l', name: '노트북', total: 2_390_000, months: 12, startDate: '2026-10-10', category: '문화', account: '카드' })
+  const runs: Run[] = ['2026-10-17', '2026-11-17', '2026-12-17'].map(d => ({ schedule: 'n', date: d, state: 'done' as const, entry: Recur.scheduleEntryUid('n', d) }))
+  runs.push({ schedule: 'b', date: '2026-11-30', state: 'pending', entry: '' })
+  const parts: Part[] = [1, 2, 3].map(n => ({ installment: 'l', number: n, entry: Recur.partEntryUid('l', n), date: Recur.partDate('2026-10-10', n) }))
+  const r: RecurData = { schedules: [netflix, bill], runs, installments: [laptop], parts }
+  const entries = runs.filter(x => x.state === 'done').map(x => ent(x.entry, Kind.EXPENSE, 17_000, '문화', x.date))
+
+  it('이번 달 계획: 자동 입력됨 · 지난달 확인 안 한 건 맨 위', () => {
+    const plan = PlanCalc.plan(r, '2026-12-01', '2026-12-31', '2026-12-20')
+    expect(plan.items.find(i => i.title === '넷플릭스' && i.date === '2026-12-17')?.status).toBe('AUTO_DONE')
+    expect(plan.items.find(i => i.title === '노트북 할부')?.status).toBe('AUTO_DONE')
+    expect(plan.items[0]).toMatchObject({ title: '관리비', date: '2026-11-30', status: 'CONFIRM' })
+    expect(plan.paid).toBe(17_000 + 199_166)
+    expect(plan.total).toBe(17_000 + 199_166 + 180_000)
+    expect(plan.installmentLeft).toBe(2_390_000 - 199_174 - 199_166 * 2)
+  })
+
+  it('통계 정기지출: 할부는 빼고 정기 일정 지출만', () => {
+    const f = PlanCalc.fixed(r, entries, '2026-12-01', '2026-12-31', '2026-12-20')
+    expect(f.items.map(i => i.name)).toEqual(['넷플릭스', '관리비'])
+    expect(f.items.map(i => i.state)).toEqual(['DONE', 'PLANNED'])
+    expect(f.done).toBe(17_000)
+    expect(f.total).toBe(197_000)
+    expect(PlanCalc.fixed(r, entries, '2026-11-01', '2026-11-30', '2026-12-20').items.find(i => i.name === '관리비')?.state).toBe('CONFIRM')
+  })
+
+  it('fixedCountsOnlyScheduledExpenses', () => {
+    const s = (id: string, name: string, kind: number, enabled: boolean) => sch({ id, name, kind, enabled, amount: 50_000, category: '금융 › 보험료', anchor: 5, startDate: '2026-10-05' })
+    const rr: RecurData = {
+      schedules: [s('1', '실손보험', Kind.EXPENSE, true), s('2', '적금', Kind.TRANSFER, true), s('3', '월급', Kind.INCOME, true), s('4', '멈춘 구독', Kind.EXPENSE, false), s('5', '건너뛴 회비', Kind.EXPENSE, true)],
+      runs: [{ schedule: '1', date: '2026-12-05', state: 'done', entry: 'e10' }, { schedule: '4', date: '2026-12-05', state: 'done', entry: 'e11' }, { schedule: '5', date: '2026-12-05', state: 'skipped', entry: '' }],
+      installments: [inst({ id: 'x', name: '노트북', total: 1_200_000, months: 12, startDate: '2026-12-10' })], parts: [],
+    }
+    const es = [ent('e10', Kind.EXPENSE, 52_000, '금융 › 보험료', '2026-12-05'), ent('e11', Kind.EXPENSE, 9_900, '문화/여가', '2026-12-05')]
+    const f = PlanCalc.fixed(rr, es, '2026-12-01', '2026-12-31', '2026-12-20')
+    expect(f.items.map(i => i.name)).toEqual(['멈춘 구독', '실손보험'])
+    expect(f.total).toBe(52_000 + 9_900)
+    expect(PlanCalc.fixed(rr, es, '2027-01-01', '2027-01-31', '2026-12-20').items.map(i => i.name)).toEqual(['건너뛴 회비', '실손보험'])
+  })
+
+  it('installmentTab', () => {
+    const i = inst({ id: '1', name: '노트북', total: 1_200_000, months: 3, startDate: '2026-11-10' })
+    const part = (n: number): Part => ({ installment: '1', number: n, entry: `e${n}`, date: '2026-12-10' })
+    const rr = (ps: Part[]): RecurData => ({ schedules: [], runs: [], installments: [i], parts: ps })
+    expect(PlanCalc.lastDate(i)).toBe('2027-01-10')
+    expect(PlanCalc.nextPart(i, rr([part(1)]))).toBe(2)
+    expect(PlanCalc.finished(i, rr([part(1), part(2)]))).toBe(false)
+    expect(PlanCalc.finished(i, rr([part(1), part(2), part(3)]))).toBe(true)
+    expect(PlanCalc.nextPart(i, rr([part(1), part(2), part(3)]))).toBe(null)
+    expect(PlanCalc.finished({ ...i, closed: true }, rr([]))).toBe(true)
+    const plan = PlanCalc.plan(rr([part(1), part(2)]), '2026-12-01', '2026-12-31', '2026-12-20')
+    expect(PlanCalc.sum(plan.items)).toEqual([400_000, 400_000])
+  })
+
+  it('일정 · 할부 회차 내역은 안드로이드와 같은 id 와 내용', () => {
+    const e = Recur.entryOf(netflix, '2026-12-17')
+    expect(e).toMatchObject({ id: 'sch_n_20261217', note: '넷플릭스', amount: 17_000, category: '문화', date: '2026-12-17', account: '미지정' })
+    const p = Recur.partEntry(laptop, 1)
+    expect(p).toMatchObject({ id: 'ins_l_1', note: '노트북 (1/12)', amount: 199_174, date: '2026-10-10', account: '카드' })
+  })
+})
+
+describe('BudgetCalc', () => {
+  const e = (category: string, amount: number, date: string, kind: number = Kind.EXPENSE) => ent('', kind, amount, category, date)
+  it('하위 분류 포함, 이름만 비슷한 분류는 빠짐', () => {
+    const list = [e('식비 › 점심식대', 9_500, '2026-11-03'), e('식비', 20_000, '2026-11-04'), e('식비대', 1_000, '2026-11-04'), e('급여', 100, '2026-11-01', Kind.INCOME)]
+    expect(BudgetCalc.spent(list, '식비')).toBe(29_500)
+  })
+  it('예산 없는 분류는 큰 분류로 묶어 쓴 돈 많은 순', () => {
+    const list = [e('식비 › 점심식대', 9_500, '2026-11-03'), e('쇼핑', 52_000, '2026-11-04'), e('쇼핑 › 옷', 1_000, '2026-11-05'),
+      e('문화/여가', 27_000, '2026-11-04'), e('급여', 100, '2026-11-01', Kind.INCOME), e('', 5_000, '2026-11-02')]
+    expect(BudgetCalc.unbudgeted(list, new Set(['식비']))).toEqual([['쇼핑', 53_000], ['문화/여가', 27_000]])
+  })
+})

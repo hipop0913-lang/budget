@@ -6,6 +6,7 @@ import {
 } from './model'
 import { Author, Badge, Icon, Sheet, amountClass, authorsOf, useStore } from './parts'
 import { setPrefs, usePrefs } from './prefs'
+import { endSelect, selectAll, toggleMany, toggleSelect, useLongPress, useSelection } from './selection'
 import { deleteNote, saveNote } from './store'
 import { goToday, moveMonth, openMonth, select, setTab, useView } from './view'
 
@@ -62,12 +63,23 @@ export function HomeScreen({ onEdit, onSearch, onBudget }: { onEdit: (e: Entry) 
   const label = yearly ? `${month.y}년` : monthLabel(month, today)
   const header = <MonthHeader label={label} unit={yearly ? '해' : '달'} showToday={ymKey(month) !== ymKey(periodOf(today, ms))} onSearch={onSearch} />
   const tabs = <TabPills items={['목록', '달력', '월별', '결산']} selected={v.tab} onSelect={setTab} />
+  const sel = useSelection()
+  const visible = v.tab === 0 ? list : v.tab === 1 ? list.filter(e => e.date === v.selected) : []
+  const selHead = sel.size > 0 && (
+    <div class="selhead">
+      <div class="r">
+        <button class="icon-btn" aria-label="선택 끝내기" onClick={endSelect}><Icon name="close" /></button>
+        <span class="tt">{sel.size}건 선택</span>
+        <button class="all" onClick={() => selectAll(visible.map(e => e.id))}>전체 선택</button>
+      </div>
+      <div class="note">눌러서 더 고르기 · 날짜를 누르면 그날 전부</div>
+    </div>
+  )
   const pending = s.pending > 0 && <div class="notice">아직 안 올라간 게 {s.pending}건 있어요 · 인터넷이 연결되면 올라가요</div>
 
   return (
     <div class="page">
-      {header}
-      {tabs}
+      {selHead || <>{header}{tabs}</>}
       {v.tab === 1 ? (
         <>
           {pending}
@@ -118,14 +130,21 @@ function SummaryHero({ expense, income, label, budget, daysLeft, onBudget }: { e
   )
 }
 
-/** 내역 한 줄 */
-export function EntryRow({ e, icon, author, onEdit }: { e: Entry; icon: string; author?: Author; onEdit: (e: Entry) => void }) {
+/** 내역 한 줄. selectable 이면 길게 눌러 고르기 시작, 고르는 중엔 누르면 고름 */
+export function EntryRow({ e, icon, author, onEdit, selectable }: { e: Entry; icon: string; author?: Author; onEdit: (e: Entry) => void; selectable?: boolean }) {
   const names = useAssetNames()
+  const sel = useSelection()
+  const lp = useLongPress(() => { if (selectable) toggleSelect(e.id) })
+  const selecting = selectable && sel.size > 0
+  const on = selecting && sel.has(e.id)
   const title = e.note || e.counterparty || (e.kind === Kind.TRANSFER ? '이체' : leafOf(e.category) || rootOf(e.category))
   const meta = e.kind === Kind.TRANSFER ? `${names(e.account)} → ${names(e.toAccount)}` + (e.fee > 0 ? ` · 수수료 ${numFmt(e.fee)}` : '')
     : (e.category || '미분류') + (pointsOf(e) > 0 ? ` · 포인트 ${numFmt(pointsOf(e))}` : '')
   return (
-    <button class="erow" onClick={() => onEdit(e)} aria-label={`${title} ${numFmt(e.amount)}원, 수정`}>
+    <button class={`erow ${on ? 'sel' : ''}`} {...(selectable ? lp.handlers : {})}
+      onClick={() => { if (lp.fired.current) { lp.fired.current = false; return } if (selecting) toggleSelect(e.id); else onEdit(e) }}
+      aria-pressed={selecting ? on : undefined} aria-label={`${title} ${numFmt(e.amount)}원, ${selecting ? (on ? '선택됨' : '선택') : '수정'}`}>
+      {selecting && <span class="ck" aria-hidden="true">{on ? '✓' : ''}</span>}
       <Badge category={e.category} icon={icon} kind={e.kind} size={32} author={author} />
       <div class="grow">
         <div class="t ell">{title}</div>
@@ -138,10 +157,13 @@ export function EntryRow({ e, icon, author, onEdit }: { e: Entry; icon: string; 
 
 const byTime = (a: Entry, b: Entry) => (b.time > a.time ? 1 : b.time < a.time ? -1 : b.createdAt - a.createdAt)
 
-function DayHead({ date, total, high }: { date: string; total?: [number, number]; high?: boolean }) {
+function DayHead({ date, total, high, ids }: { date: string; total?: [number, number]; high?: boolean; ids?: string[] }) {
   const wd = weekday(date)
+  const sel = useSelection()
+  const Tag = sel.size > 0 && ids ? 'button' : 'div'
   return (
-    <div class="dhead">
+    <Tag class="dhead" style={Tag === 'button' ? { width: '100%', textAlign: 'left' } : undefined} onClick={Tag === 'button' ? () => toggleMany(ids!) : undefined}
+      aria-label={Tag === 'button' ? `${+date.slice(5, 7)}월 ${+date.slice(8, 10)}일 내역 전부 고르기` : undefined}>
       {+date.slice(5, 7)}.{+date.slice(8, 10)}&nbsp;<span class={wd === 0 ? 'sun' : wd === 6 ? 'sat' : 'wd'}>{WEEKDAYS[wd]}</span>
       {date === todaySeoul() && <span class="tdy">&nbsp;· 오늘</span>}
       {high && <span class="high">많이 씀</span>}
@@ -150,7 +172,7 @@ function DayHead({ date, total, high }: { date: string; total?: [number, number]
         {total[0] > 0 && <span class="exp">{numFmt(total[0])}</span>}
         {total[1] > 0 && <span class="inc" style={{ marginLeft: 8 }}>{numFmt(total[1])}</span>}
       </>}
-    </div>
+    </Tag>
   )
 }
 
@@ -168,8 +190,8 @@ function DayList({ list, iconOf, authors, onEdit }: { list: Entry[]; iconOf: (e:
       {groups.map(([d, l], i) => (
         <div key={d}>
           {i > 0 && <div class="dsep" />}
-          <DayHead date={d} />
-          {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} />)}
+          <DayHead date={d} ids={l.map(e => e.id)} />
+          {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable />)}
         </div>
       ))}
     </div>
@@ -259,8 +281,8 @@ function CalendarPane({ month, selected, periodEntries, budget, expense, iconOf,
         return (
           <div key={d} style={{ margin: '0 16px', background: 'var(--card)', borderRadius: `${prevEmpty ? 22 : 0}px ${prevEmpty ? 22 : 0}px ${last ? 22 : 0}px ${last ? 22 : 0}px`, padding: `${prevEmpty ? 6 : 0}px 0 ${last ? 6 : 0}px` }}>
             {!prevEmpty && <div class="dsep" />}
-            <DayHead date={d} total={[l.reduce((a, e) => a + expenseAmount(e), 0), l.reduce((a, e) => a + incomeAmount(e), 0)]} high={high.has(d)} />
-            {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} />)}
+            <DayHead date={d} total={[l.reduce((a, e) => a + expenseAmount(e), 0), l.reduce((a, e) => a + incomeAmount(e), 0)]} high={high.has(d)} ids={l.map(e => e.id)} />
+            {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable />)}
           </div>
         )
       })}

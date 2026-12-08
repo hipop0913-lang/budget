@@ -1,14 +1,20 @@
 import { useEffect, useState } from 'preact/hooks'
 import { AssetsScreen } from './assets'
+import { BudgetPage } from './budget'
 import { Editor, EditorProps } from './editor'
 import { HomeScreen } from './home'
-import { Entry, Kind, blankEntry, defaultEntryDate, todaySeoul } from './model'
-import { FamilyPage, MorePage, MoreScreen, SearchPage, SettingsPage, SmsPage, SoonSheet } from './more'
+import { Asset, Entry, Kind, blankEntry, defaultEntryDate, numFmt, todaySeoul } from './model'
+import { AssetEditorPage, AssetManagerPage, CategoryManagerPage } from './manage'
+import { FamilyPage, MoreScreen, SearchPage, SettingsPage, SmsPage } from './more'
 import { Guide, Intro, Join, Login, NotConfigured, Paste } from './other'
 import { parsePasted } from './parser'
-import { Nav, ToastHost, useStore } from './parts'
+import { Icon, Nav, ToastHost, toast, useStore } from './parts'
 import { getPrefs } from './prefs'
+import { Recur, Schedule } from './recur'
+import { InstallmentPage, RecurPage, ScheduleEditorPage } from './recurpage'
+import { endSelect, useSelection } from './selection'
 import { StatsScreen } from './stats'
+import { confirmRun, copyToToday, deleteEntries, restoreEntries } from './store'
 import { suggest } from './suggest'
 import { getView, goToday } from './view'
 
@@ -17,6 +23,8 @@ type Route =
   | { name: 'edit'; props: Omit<EditorProps, 'onClose'> }
   | { name: 'paste' } | { name: 'guide' } | { name: 'intro' } | { name: 'search' }
   | { name: 'family' } | { name: 'settings' } | { name: 'sms' }
+  | { name: 'budget' } | { name: 'recur' } | { name: 'categories' } | { name: 'assets' }
+  | { name: 'schedule'; schedule: Schedule | null } | { name: 'installment'; id: string } | { name: 'asset'; asset: Asset | null }
 
 const SMS_KEY = 'chagok.sms'
 const kv = {
@@ -37,18 +45,18 @@ function takeSmsFromUrl(): string | null {
 }
 
 const standalone = () => (navigator as unknown as { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches
-const SOON: Partial<Record<MorePage, string>> = { budget: '예산', recur: '정기·할부', categories: '분류 관리', assets: '자산 관리' }
 
 export function App() {
   const s = useStore()
   const [tab, setTab] = useState(0)
   const [stack, setStack] = useState<Route[]>([])
-  const [soon, setSoon] = useState('')
+  const sel = useSelection()
+  const [undo, setUndo] = useState<Entry[] | null>(null)
   const [introSeen, setIntroSeen] = useState(() => standalone() || kv.get('chagok.intro') === '1')
   // 로그인하러 다녀와도 문자를 잃지 않게 세션에 잠깐 둠 (원문은 서버에 안 보냄)
   const [sms, setSms] = useState<string | null>(() => { const t = takeSmsFromUrl(); if (t) kv.sset(SMS_KEY, t); return t ?? kv.sget(SMS_KEY) })
 
-  const push = (r: Route) => { history.pushState({ depth: stack.length + 1 }, ''); setStack(st => [...st, r]) }
+  const push = (r: Route) => { endSelect(); history.pushState({ depth: stack.length + 1 }, ''); setStack(st => [...st, r]) }
   const back = () => { if (history.state?.depth) history.back(); else setStack(st => st.slice(0, -1)) }
   useEffect(() => {
     const f = () => { const d = (history.state?.depth as number | undefined) ?? 0; setStack(st => st.slice(0, d)) }
@@ -76,6 +84,10 @@ export function App() {
     return e
   }
   const edit = (e: Entry) => push({ name: 'edit', props: { start: e } })
+  /** 확인하고 입력: 정기 일정으로 채운 입력 화면, 저장하면 그 날 일정을 끝낸 것으로 */
+  const confirm = (sc: Schedule, date: string) => push({ name: 'edit', props: { start: Recur.entryOf(sc, date), draft: { title: '정기 내역 저장', onSaved: e => confirmRun(sc, date, e) } } })
+  useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 6000); return () => clearTimeout(t) }, [undo])
+  useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape') endSelect() }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [])
 
   if (!s.configured && !s.loading) return <NotConfigured />
   const top = stack[stack.length - 1]
@@ -93,20 +105,51 @@ export function App() {
     case 'search': body = <SearchPage onBack={back} onEdit={edit} />; break
     case 'family': body = <FamilyPage onBack={back} />; break
     case 'settings': body = <SettingsPage onBack={back} onIntro={() => push({ name: 'intro' })} />; break
+    case 'budget': body = <BudgetPage onBack={back} onRecur={() => push({ name: 'recur' })} />; break
+    case 'recur': body = <RecurPage onBack={back} onSchedule={sc => push({ name: 'schedule', schedule: sc })} onInstallment={i => push({ name: 'installment', id: i.id })}
+      onConfirm={confirm} onNewEntry={() => push({ name: 'edit', props: { start: newEntry() } })} />; break
+    case 'schedule': body = <ScheduleEditorPage key={top.schedule?.id ?? 'new'} original={top.schedule} onClose={back} />; break
+    case 'installment': body = <InstallmentPage id={top.id} onClose={back} onEdit={edit} />; break
+    case 'categories': body = <CategoryManagerPage onClose={back} />; break
+    case 'assets': body = <AssetManagerPage onClose={back} onEdit={a => push({ name: 'asset', asset: a })} />; break
+    case 'asset': body = <AssetEditorPage key={top.asset?.id ?? 'new'} original={top.asset} onClose={back} />; break
     case 'sms': body = <SmsPage onBack={back} onGuide={() => push({ name: 'guide' })} onPaste={() => push({ name: 'paste' })} />; break
     default: body = <>
-      {tab === 0 && <HomeScreen onEdit={edit} onSearch={() => push({ name: 'search' })} onBudget={() => setSoon('예산')} />}
-      {tab === 1 && <StatsScreen onEdit={edit} />}
-      {tab === 2 && <AssetsScreen />}
-      {tab === 3 && <MoreScreen open={p => (SOON[p] ? setSoon(SOON[p]!) : push({ name: p as 'family' | 'settings' | 'sms' }))} />}
-      <Nav active={tab} onSelect={i => { setTab(i); scrollTo(0, 0) }} onAdd={() => push({ name: 'edit', props: { start: newEntry() } })} />
+      {tab === 0 && <HomeScreen onEdit={edit} onSearch={() => push({ name: 'search' })} onBudget={() => push({ name: 'budget' })} />}
+      {tab === 1 && <StatsScreen onEdit={edit} onRecur={() => push({ name: 'recur' })} />}
+      {tab === 2 && <AssetsScreen onEditAsset={a => push({ name: 'asset', asset: a })} />}
+      {tab === 3 && <MoreScreen open={p => push({ name: p })} />}
+      {tab === 0 && sel.size > 0 ? <SelectionBar onDone={list => setUndo(list)} />
+        : <Nav active={tab} onSelect={i => { endSelect(); setTab(i); scrollTo(0, 0) }} onAdd={() => push({ name: 'edit', props: { start: newEntry() } })} />}
+      {undo && !sel.size && (
+        <div class="undobar" role="status">
+          <span>{undo.length}건을 삭제했어요</span>
+          <button aria-label="삭제 되돌리기" onClick={() => { restoreEntries(undo); setUndo(null) }}>되돌리기</button>
+        </div>
+      )}
     </>
   }
   return (
     <div class="app">
       {body}
-      {soon && <SoonSheet title={soon} onClose={() => setSoon('')} />}
       <ToastHost />
+    </div>
+  )
+}
+
+/** 고른 내역: 합계 · 오늘로 복사 · 삭제 (안드로이드 SelectionBar) */
+function SelectionBar({ onDone }: { onDone: (deleted: Entry[]) => void }) {
+  const s = useStore()
+  const sel = useSelection()
+  const list = s.entries.filter(e => sel.has(e.id))
+  const sum = list.reduce((a, e) => a + (e.kind === Kind.INCOME ? e.amount : e.kind === Kind.EXPENSE ? -e.amount : -e.fee), 0)
+  return (
+    <div class="selbar" role="toolbar" aria-label="고른 내역">
+      <div class="r1"><b>{list.length}건 선택</b><span>합계</span><strong style={{ color: sum > 0 ? 'var(--inc)' : 'var(--ink)' }}>{sum > 0 ? '+' : sum < 0 ? '-' : ''}{numFmt(Math.abs(sum))}원</strong></div>
+      <div class="r2">
+        <button class="cp" aria-label="오늘 날짜로 복사" disabled={!list.length} onClick={() => { const n = copyToToday(list); endSelect(); toast(`${n}건을 오늘 날짜로 복사했어요`) }}><Icon name="copy" size={18} />오늘로 복사</button>
+        <button class="dl" disabled={!list.length} onClick={() => { deleteEntries(list); endSelect(); onDone(list) }}><Icon name="trash" size={18} />삭제 {list.length}건</button>
+      </div>
     </div>
   )
 }

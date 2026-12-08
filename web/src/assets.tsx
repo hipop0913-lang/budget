@@ -1,12 +1,14 @@
 // 자산 탭 (안드로이드 ui/assets/AssetsScreen: 목록형 / 카드 넘기기, 누르면 자세히)
 import { useState } from 'preact/hooks'
 import { Asset, AssetKind, Kind, assetKind, numFmt } from './model'
-import { AssetMark, BankPill, CardFront, Icon, Sheet, useStore } from './parts'
+import { AssetDeleteFlow } from './manage'
+import { AddPill, AssetMark, BankPill, CardFront, Icon, Sheet, toast, useStore } from './parts'
+import { setAssetHidden } from './store'
 import { usePrefs } from './prefs'
 
 const label = (a: Asset) => (a.bankName ? `(${a.bankName}) ${a.name}` : a.name)
 
-export function AssetsScreen() {
+export function AssetsScreen({ onEditAsset }: { onEditAsset: (a: Asset | null) => void }) {
   const s = useStore()
   const p = usePrefs()
   const [showHidden, setShowHidden] = useState(false)
@@ -24,21 +26,21 @@ export function AssetsScreen() {
 
   return (
     <div class="page">
-      <div class="ahead"><h1>자산</h1></div>
+      <div class="ahead row"><h1 class="grow">자산</h1><AddPill aria="자산 추가" onClick={() => onEditAsset(null)} /></div>
       {p.assetView === 'cards' ? <>
         {cards.length > 0 && <Carousel cards={cards} onOpen={setDetail} />}
         {others.length > 0 && <><div class="gh">은행 · 현금</div><ListCard items={others} onOpen={setDetail} /></>}
       </> : [...groups].map(([g, items]) => (
         <div key={g}><div class="gh">{g}</div><ListCard items={items} onOpen={setDetail} /></div>
       ))}
-      {!visible.length && <div class="sub" style={{ fontSize: 14, padding: 20 }}>자산이 없어요. 휴대폰 bud.에서 통장·카드를 넣으면 여기에도 보여요.</div>}
+      {!visible.length && <div class="sub" style={{ fontSize: 14, padding: 20 }}>자산이 없어요. 오른쪽 위 "추가"로 통장 · 카드 · 현금을 넣어 보세요.</div>}
       {hidden.length > 0 && <>
         <button class="sub" style={{ fontSize: 13, fontWeight: 700, margin: '16px 0 0 20px', padding: 6 }} onClick={() => setShowHidden(!showHidden)}>
           {showHidden ? '숨긴 자산 접기' : `숨긴 자산 ${hidden.length}개 보기`}
         </button>
         {showHidden && <ListCard items={sort(hidden)} onOpen={setDetail} />}
       </>}
-      {detail && <AssetDetail a={detail} onClose={() => setDetail(null)} />}
+      {detail && <AssetDetail a={detail} onClose={() => setDetail(null)} onEdit={() => { setDetail(null); onEditAsset(detail) }} />}
     </div>
   )
 }
@@ -87,13 +89,15 @@ function Carousel({ cards, onOpen }: { cards: Asset[]; onOpen: (a: Asset) => voi
   </>
 }
 
-function AssetDetail({ a, onClose }: { a: Asset; onClose: () => void }) {
+function AssetDetail({ a, onClose, onEdit }: { a: Asset; onClose: () => void; onEdit: () => void }) {
   const s = useStore()
   const [history, setHistory] = useState(false)
+  const [del, setDel] = useState(false)
   const list = s.entries.filter(e => e.account === a.name || e.toAccount === a.name)
   const pay = s.assets.find(x => x.name === a.payAccount)
   const payText = [a.payDay > 0 ? `매달 ${a.payDay}일` : '', a.payAccount ? `${pay ? label(pay) : a.payAccount} 출금` : ''].filter(Boolean).join(' · ')
   const names = new Map(s.assets.map(x => [x.name, label(x)]))
+  if (del) return <AssetDeleteFlow a={a} onClose={() => setDel(false)} onDone={onClose} />
   if (history) return (
     <Sheet title={`${label(a)} 내역 ${numFmt(list.length)}건`} onClose={onClose}>
       <div style={{ marginTop: 8 }}>
@@ -131,6 +135,11 @@ function AssetDetail({ a, onClose }: { a: Asset; onClose: () => void }) {
         {list.length > 0 && <span style={{ color: 'var(--pri-ink)', fontSize: 13, fontWeight: 700 }}>내역 보기 ›</span>}
       </button>
       {a.memo && <div class="sub" style={{ fontSize: 13, margin: '12px 4px 0' }}>{a.memo}</div>}
+      <div class="btn2 in">
+        <button onClick={onEdit}><Icon name="pen" size={16} />수정</button>
+        <button onClick={() => { setAssetHidden(a, !a.hidden); toast(a.hidden ? '다시 보여요' : '자산을 숨겼어요'); onClose() }}><Icon name="eye" size={16} />{a.hidden ? '숨김 해제' : '숨기기'}</button>
+        <button class="danger" onClick={() => setDel(true)}><Icon name="trash" size={16} />삭제</button>
+      </div>
     </Sheet>
   )
 }

@@ -7,12 +7,15 @@ import {
 } from 'firebase/auth'
 import {
   Firestore, Unsubscribe, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocFromServer, initializeFirestore,
-  onSnapshot, persistentLocalCache, persistentMultipleTabManager, serverTimestamp, setDoc, updateDoc,
+  onSnapshot, persistentLocalCache, persistentMultipleTabManager, serverTimestamp, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore'
 import {
   Asset, AssetGroup, Budget, Category, Entry, Favorite, Member, Note, assetFromDoc, categoryFromDoc, entryFromDoc, entryToDoc, favoriteFromDoc,
-  favoriteToDoc, groupFromDoc, newUid, noteFromDoc,
+  favoriteToDoc, groupFromDoc, newUid, noteFromDoc, todaySeoul, SEP, Kind, AssetKind,
 } from './model'
+import {
+  Installment, Part, Recur, Run, Schedule, installmentFromDoc, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
+} from './recur'
 
 export interface User { uid: string; name: string; email: string }
 export interface Household { id: string; name: string; ownerUid: string; members: Member[] }
@@ -34,6 +37,10 @@ export interface State {
   groups: AssetGroup[]
   favorites: Favorite[]
   notes: Note[]
+  schedules: Schedule[]
+  runs: Run[]
+  installments: Installment[]
+  parts: Part[]
   monthStart: number
   /** 아직 서버에 안 올라간 내역 수 (인터넷 끊김) */
   pending: number
@@ -46,7 +53,7 @@ export interface State {
 
 const initial: State = {
   configured: false, loading: true, user: null, hid: undefined, household: null, entries: [], categories: [], assets: [], budgets: [],
-  groups: [], favorites: [], notes: [], monthStart: 1, pending: 0, loaded: false, removed: false, error: '',
+  groups: [], favorites: [], notes: [], schedules: [], runs: [], installments: [], parts: [], monthStart: 1, pending: 0, loaded: false, removed: false, error: '',
 }
 
 let state: State = initial
@@ -195,6 +202,29 @@ function listen(hid: string) {
     q.forEach(d => { if (d.get('deleted') !== true) list.push(noteFromDoc(d.id, d.data())) })
     set({ notes: list })
   }, fail))
+  unsubs.push(onSnapshot(collection(db!, 'households', hid, 'schedules'), q => {
+    const list: Schedule[] = []
+    const today = todaySeoul()
+    q.forEach(d => { if (d.get('deleted') !== true) list.push(scheduleFromDoc(d.id, d.data(), today)) })
+    list.sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
+    set({ schedules: list })
+  }, fail))
+  unsubs.push(onSnapshot(collection(db!, 'households', hid, 'schedule_runs'), q => {
+    const list: Run[] = []
+    q.forEach(d => { if (d.get('deleted') !== true) list.push(runFromDoc(d.id, d.data())) })
+    set({ runs: list })
+  }, fail))
+  unsubs.push(onSnapshot(collection(db!, 'households', hid, 'installments'), q => {
+    const list: Installment[] = []
+    q.forEach(d => { if (d.get('deleted') !== true && d.get('startDate')) list.push(installmentFromDoc(d.id, d.data())) })
+    list.sort((a, b) => (a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0))
+    set({ installments: list })
+  }, fail))
+  unsubs.push(onSnapshot(collection(db!, 'households', hid, 'installment_parts'), q => {
+    const list: Part[] = []
+    q.forEach(d => { if (d.get('deleted') !== true) list.push(partFromDoc(d.id, d.data())) })
+    set({ parts: list })
+  }, fail))
   unsubs.push(onSnapshot(doc(db!, 'households', hid, 'config', 'ledger'), d => {
     const ms = d.get('monthStart')
     if (typeof ms === 'number' && ms >= 1 && ms <= 31) set({ monthStart: ms })
@@ -301,3 +331,261 @@ export function deleteNote(id: string) {
   setDoc(doc(db!, 'households', state.hid!, 'notes', id), { deleted: true, updatedAt: serverTimestamp(), updatedBy: me }, { merge: true })
     .catch(() => set({ error: '메모를 삭제하지 못했어요' }))
 }
+
+// ───── 여러 문서를 한 번에 (분류 이름 바꾸기 · 자산 옮기기 등). 인터넷이 없어도 화면에 바로, 연결되면 올라감 ─────
+
+type Doc = Record<string, unknown>
+interface Write { col: string; id: string; data: Doc; merge?: boolean }
+
+function put(col: string, id: string, data: Doc): Write { return { col, id, data } }
+function patch(col: string, id: string, data: Doc): Write { return { col, id, data, merge: true } }
+function gone(col: string, id: string): Write { return { col, id, data: { deleted: true }, merge: true } }
+
+/** 한 묶음 최대 450개씩 나눠 씀 (Firestore 는 500개까지) */
+function commit(ws: Write[], failText: string) {
+  const me = state.user!.uid, hid = state.hid!
+  for (let i = 0; i < ws.length; i += 450) {
+    const b = writeBatch(db!)
+    for (const w of ws.slice(i, i + 450)) {
+      const ref = doc(db!, 'households', hid, w.col, w.id)
+      const data = { ...w.data, updatedAt: serverTimestamp(), updatedBy: me }
+      if (w.merge) b.set(ref, data, { merge: true }); else b.set(ref, data)
+    }
+    b.commit().catch(() => set({ error: failText }))
+  }
+}
+
+const entryWrite = (e: Entry): Write => {
+  const me = state.user!.uid
+  return put('entries', e.id, entryToDoc({ ...e, createdAt: e.createdAt || Date.now(), createdBy: e.createdBy || me }, me))
+}
+
+// ───── 예산 (BudgetTable: {달}_{분류 UTF-8 16진수 대문자}) ─────
+
+export function hexOf(s: string): string {
+  return [...new TextEncoder().encode(s)].map(b => b.toString(16).toUpperCase().padStart(2, '0')).join('')
+}
+export const budgetId = (month: string, category: string) => `${month}_${hexOf(category)}`
+
+export function saveBudget(month: string, category: string, amount: number) {
+  if (amount <= 0) { deleteBudget(month, category); return }
+  commit([put('budgets', budgetId(month, category), { month, category, amount, deleted: false })], '예산을 저장하지 못했어요')
+}
+export function deleteBudget(month: string, category: string) { commit([gone('budgets', budgetId(month, category))], '예산을 지우지 못했어요') }
+
+/** 지난달 예산을 이 달로 (이 달 예산은 지난달 것으로 바뀜) */
+export function copyBudgets(from: string, to: string) {
+  const src = state.budgets.filter(b => b.month === from)
+  if (!src.length) return
+  const ws = state.budgets.filter(b => b.month === to && !src.some(x => x.category === b.category)).map(b => gone('budgets', budgetId(to, b.category)))
+  for (const b of src) ws.push(put('budgets', budgetId(to, b.category), { month: to, category: b.category, amount: b.amount, deleted: false }))
+  commit(ws, '예산을 옮기지 못했어요')
+}
+
+// ───── 정기 일정 · 할부 ─────
+
+/**
+ * 저장. 새 일정이면 안드로이드(saveSchedule → RecurRunner)처럼 시작일부터 오늘까지 돌아온 날을 바로 처리:
+ * 자동 입력은 내역 + 기록, 확인하고 입력은 '확인 대기' 기록. 내역 id 는 sch_{일정}_{날짜} 라 다른 폰이 같은 날을 넣어도 한 건.
+ */
+export function saveSchedule(s: Schedule, isNew: boolean) {
+  const today = todaySeoul()
+  const id = s.id || newUid()
+  const position = isNew ? state.schedules.reduce((a, x) => Math.max(a, x.position), 0) + 1 : s.position
+  const full: Schedule = { ...s, id, position }
+  const ws: Write[] = [put('schedules', id, scheduleToDoc(full, today))]
+  if (isNew && full.enabled) {
+    for (const d of Recur.between(full.startDate, full.freq, full.anchor, full.startDate, today)) {
+      if (full.mode === Mode.AUTO) {
+        const e = Recur.entryOf(full, d)
+        if (!state.entries.some(x => x.id === e.id)) ws.push(entryWrite(e))
+        ws.push(put('schedule_runs', runId(id, d), { schedule: id, date: d, state: 'done', entry: e.id, deleted: false }))
+      } else ws.push(put('schedule_runs', runId(id, d), { schedule: id, date: d, state: 'pending', entry: '', deleted: false }))
+    }
+  }
+  commit(ws, '정기 일정을 저장하지 못했어요')
+}
+
+/** 삭제: 일정과 그 기록만 (이미 들어간 내역은 그대로) */
+export function deleteSchedule(s: Schedule) {
+  commit([gone('schedules', s.id), ...state.runs.filter(r => r.schedule === s.id).map(r => gone('schedule_runs', runId(r.schedule, r.date)))], '정기 일정을 지우지 못했어요')
+}
+
+/** 확인하고 입력: 고친 금액으로 내역을 넣고 그날 기록을 '입력됨'으로 */
+export function confirmRun(s: Schedule, date: string, e: Entry) {
+  const entry = { ...e, id: e.id || Recur.scheduleEntryUid(s.id, date) }
+  commit([entryWrite(entry), put('schedule_runs', runId(s.id, date), { schedule: s.id, date, state: 'done', entry: entry.id, deleted: false })], '저장하지 못했어요')
+  return entry.id
+}
+export function skipRun(s: Schedule, date: string) {
+  commit([put('schedule_runs', runId(s.id, date), { schedule: s.id, date, state: 'skipped', entry: '', deleted: false })], '건너뛰지 못했어요')
+}
+
+/**
+ * 할부 만들기 (안드로이드 createInstallment). replaceId 가 있으면 그 내역(일시불로 저장했던 것)을 지우고 할부로.
+ * 날이 온 회차는 바로 넣고(ins_{할부}_{회차}), 메모 · 시각은 1회차에. 앞으로 회차는 그날 안드로이드 bud.가 넣음
+ */
+export function createInstallment(e: Entry, months: number, name: string, replaceId?: string) {
+  const today = todaySeoul()
+  const i: Installment = {
+    id: newUid(), name, total: e.amount, months, startDate: e.date, category: e.category, account: e.account,
+    note: e.note || e.counterparty, counterparty: e.counterparty, closed: false,
+  }
+  const ws: Write[] = []
+  if (replaceId) ws.push(gone('entries', replaceId))
+  ws.push(put('installments', i.id, installmentToDoc(i)))
+  for (let n = 1; n <= months; n++) {
+    const d = Recur.partDate(i.startDate, n)
+    if (d > today) break
+    const pe = Recur.partEntry(i, n)
+    const full = n === 1 ? { ...pe, memo: e.memo, time: e.time } : pe
+    ws.push(entryWrite(full), put('installment_parts', partId(i.id, n), { installment: i.id, number: n, entry: pe.id, date: d, deleted: false }))
+  }
+  commit(ws, '할부를 저장하지 못했어요')
+}
+
+/** 남은 금액 한 번에 정리: 오늘 날짜 내역 하나 + 앞으로 회차 멈춤 */
+export function payOffInstallment(i: Installment, remaining: number) {
+  const ws: Write[] = []
+  if (remaining > 0) ws.push(entryWrite({
+    id: newUid(), kind: Kind.EXPENSE, amount: remaining, category: i.category, note: `${i.note || i.name} (남은 금액)`, date: todaySeoul(), account: i.account,
+    toAccount: '', counterparty: i.counterparty, fee: 0, memo: '', remark: '', time: '', tags: '', autoDebit: false, createdAt: Date.now(), createdBy: '', updatedBy: '',
+  }))
+  ws.push(put('installments', i.id, installmentToDoc({ ...i, closed: true })))
+  commit(ws, '정리하지 못했어요')
+}
+export function stopInstallment(i: Installment) { commit([put('installments', i.id, installmentToDoc({ ...i, closed: true }))], '멈추지 못했어요') }
+/** 할부와 입력된 회차 내역까지 삭제 */
+export function deleteInstallment(i: Installment) {
+  const ps = state.parts.filter(p => p.installment === i.id)
+  commit([...ps.filter(p => p.entry).map(p => gone('entries', p.entry)), ...ps.map(p => gone('installment_parts', partId(i.id, p.number))), gone('installments', i.id)], '할부를 지우지 못했어요')
+}
+
+export function deleteFavorite(f: Favorite) { commit([gone('favorites', f.id)], '즐겨찾기를 지우지 못했어요') }
+
+// ───── 분류 관리 (안드로이드 saveCategory · deleteCategory · reorderCategories) ─────
+
+const inCat = (c: string, name: string) => c === name || c.startsWith(name + SEP)
+const kindOf = (income: boolean) => (income ? Kind.INCOME : Kind.EXPENSE)
+
+/** 추가 · 수정. 이름이 바뀌면 하위 분류 · 내역 · 예산의 분류도 같이. 실패하면 까닭 */
+export function saveCategory(old: Category | null, income: boolean, parent: string | null, leaf: string, icon: string, archived: boolean): string | null {
+  const l = leaf.trim().replaceAll('›', '').trim()
+  if (!l) return '이름을 입력해주세요'
+  const full = parent !== null ? parent + SEP + l : l
+  const all = state.categories.filter(c => c.income === income)
+  if (all.some(c => c.name === full && c.id !== old?.id)) return '같은 이름의 분류가 이미 있어요'
+  const ws: Write[] = []
+  const doc0 = (c: Category) => ({ income: c.income, name: c.name, icon: c.icon, archived: c.archived, position: c.position, deleted: false })
+  if (!old) {
+    const siblings = all.filter(c => (parent === null ? !c.name.includes(SEP) : c.name.startsWith(parent + SEP)))
+    ws.push(put('categories', newUid(), doc0({ id: '', income, name: full, icon, archived, position: siblings.reduce((a, c) => Math.max(a, c.position), 0) + 1 })))
+  } else {
+    ws.push(put('categories', old.id, doc0({ ...old, name: full, icon, archived })))
+    if (old.name !== full) {
+      if (!old.name.includes(SEP)) for (const ch of all.filter(c => c.name.startsWith(old.name + SEP)))
+        ws.push(put('categories', ch.id, doc0({ ...ch, name: full + ch.name.slice(old.name.length) })))
+      for (const e of state.entries.filter(e => e.kind === kindOf(income) && inCat(e.category, old.name)))
+        ws.push(patch('entries', e.id, { category: full + e.category.slice(old.name.length) }))
+      for (const b of state.budgets.filter(b => inCat(b.category, old.name))) {
+        const to = full + b.category.slice(old.name.length)
+        ws.push(gone('budgets', budgetId(b.month, b.category)), put('budgets', budgetId(b.month, to), { month: b.month, category: to, amount: b.amount, deleted: false }))
+      }
+    }
+  }
+  commit(ws, '분류를 저장하지 못했어요')
+  return null
+}
+
+export const categoryUsage = (c: Category) => state.entries.filter(e => e.kind === kindOf(c.income) && inCat(e.category, c.name)).length
+
+/** 삭제(하위 분류 포함). moveTo 가 있으면 내역을 그 분류로 */
+export function deleteCategory(c: Category, moveTo: string | null) {
+  const ws: Write[] = []
+  if (moveTo !== null) for (const e of state.entries.filter(e => e.kind === kindOf(c.income) && inCat(e.category, c.name))) ws.push(patch('entries', e.id, { category: moveTo }))
+  for (const b of state.budgets.filter(b => inCat(b.category, c.name))) ws.push(gone('budgets', budgetId(b.month, b.category)))
+  for (const x of state.categories.filter(x => x.income === c.income && inCat(x.name, c.name))) ws.push(gone('categories', x.id))
+  commit(ws, '분류를 지우지 못했어요')
+}
+
+/** 받은 순서대로 position 1, 2, 3… */
+export function reorderCategories(items: Category[]) {
+  commit(items.map((c, i) => patch('categories', c.id, { position: i + 1 })), '순서를 바꾸지 못했어요')
+}
+
+// ───── 자산 관리 (안드로이드 saveAsset · deleteAsset · deleteAssetWithEntries) ─────
+
+const assetDoc = (a: Asset): Doc => ({
+  name: a.name, groupName: a.groupName, openingBalance: a.openingBalance, memo: a.memo, position: a.position, hidden: a.hidden, archived: a.archived,
+  kind: a.kind, bankName: a.bankName, color: a.color, border: a.border, last4: a.last4, payDay: a.payDay, payAccount: a.payAccount, deleted: false,
+})
+
+/** 종류에 맞는 묶음 이름 (없으면 만듦) */
+function groupFor(kind: string, ws: Write[]): string {
+  const groups = [...state.groups].sort((a, b) => a.position - b.position)
+  const found = kind === AssetKind.CARD ? groups.find(g => g.isCard) : kind === AssetKind.CASH ? groups.find(g => g.name === '현금')
+    : groups.find(g => g.name === '은행') ?? groups.find(g => !g.isCard && g.name !== '현금')
+  if (found) return found.name
+  const name = kind === AssetKind.CARD ? '카드' : kind === AssetKind.CASH ? '현금' : '은행'
+  ws.push(put('asset_groups', newUid(), { name, isCard: kind === AssetKind.CARD, position: groups.reduce((a, g) => Math.max(a, g.position), 0) + 1, archived: false, deleted: false }))
+  return name
+}
+
+function renameAssetWrites(from: string, to: string): Write[] {
+  const ws: Write[] = []
+  for (const e of state.entries) {
+    const p: Doc = {}
+    if (e.account === from) p.account = to
+    if (e.toAccount === from) p.toAccount = to
+    if (Object.keys(p).length) ws.push(patch('entries', e.id, p))
+  }
+  for (const a of state.assets.filter(a => a.payAccount === from)) ws.push(patch('assets', a.id, { payAccount: to }))
+  return ws
+}
+
+/** 저장. 이름이 바뀌면 그 이름을 쓰던 내역 · 카드 출금 계좌도 같이. 실패하면 까닭 */
+export function saveAsset(old: Asset | null, edited: Asset): string | null {
+  const name = edited.name.trim()
+  if (!name) return '이름을 입력해주세요'
+  if (state.assets.some(a => a.name === name && a.id !== edited.id)) return '같은 이름의 자산이 이미 있어요'
+  const ws: Write[] = []
+  const groupName = old && old.kind === edited.kind ? old.groupName : groupFor(edited.kind, ws)
+  const position = old ? edited.position : state.assets.reduce((a, x) => Math.max(a, x.position), 0) + 1
+  const id = edited.id || newUid()
+  ws.push(put('assets', id, assetDoc({ ...edited, id, name, bankName: edited.bankName.trim(), groupName, position })))
+  if (old && old.name !== name) ws.push(...renameAssetWrites(old.name, name))
+  commit(ws, '자산을 저장하지 못했어요')
+  return null
+}
+
+export const assetEntries = (name: string) => state.entries.filter(e => e.account === name || e.toAccount === name)
+export function setAssetHidden(a: Asset, hidden: boolean) { commit([patch('assets', a.id, { hidden })], '바꾸지 못했어요') }
+
+/** 삭제. moveTo 가 있으면 내역을 그 자산으로 옮긴 뒤 */
+export function deleteAsset(a: Asset, moveTo: string | null) {
+  const ws: Write[] = moveTo !== null ? renameAssetWrites(a.name, moveTo).filter(w => w.col === 'entries') : []
+  for (const x of state.assets.filter(x => x.payAccount === a.name)) ws.push(patch('assets', x.id, { payAccount: '' }))
+  ws.push(gone('assets', a.id))
+  commit(ws, '자산을 지우지 못했어요')
+}
+/** 내역까지 함께 삭제 (이 자산이 출금 · 입금인 이체도) */
+export function deleteAssetWithEntries(a: Asset) {
+  const ws: Write[] = assetEntries(a.name).map(e => gone('entries', e.id))
+  for (const x of state.assets.filter(x => x.payAccount === a.name)) ws.push(patch('assets', x.id, { payAccount: '' }))
+  ws.push(gone('assets', a.id))
+  commit(ws, '자산을 지우지 못했어요')
+}
+export function reorderAssets(items: Asset[]) { commit(items.map((a, i) => patch('assets', a.id, { position: i + 1 })), '순서를 바꾸지 못했어요') }
+
+// ───── 여러 건 고르기 ─────
+
+export function deleteEntries(list: Entry[]) { commit(list.map(e => gone('entries', e.id)), '지우지 못했어요') }
+/** 되돌리기: 지운 내역을 그대로 다시 */
+export function restoreEntries(list: Entry[]) { commit(list.map(entryWrite), '되돌리지 못했어요') }
+/** 고른 내역을 오늘 날짜로 다시 입력 */
+export function copyToToday(list: Entry[]) {
+  const me = state.user!.uid, today = todaySeoul(), now = Date.now()
+  commit(list.map(e => entryWrite({ ...e, id: newUid(), date: today, createdAt: now, createdBy: me, time: '' })), '복사하지 못했어요')
+  return list.length
+}
+

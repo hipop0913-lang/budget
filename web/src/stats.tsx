@@ -2,13 +2,16 @@
 import { useMemo, useState } from 'preact/hooks'
 import { MonthHeader, monthLabel } from './home'
 import { Entry, Kind, Stats, YM, addMonths, expenseAmount, inRange, leafOf, numFmt, periodEnd, periodOf, periodStart, pointsOf, todaySeoul, ymKey } from './model'
-import { Badge, Sheet, useStore } from './parts'
+import { recurOf } from './budget'
+import { Badge, Icon, Sheet, Tag, useStore } from './parts'
+import { setPrefs, usePrefs } from './prefs'
+import { PlanCalc } from './recur'
 import { showMonth, useView } from './view'
 
 const SERIES = ['var(--s0)', 'var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)']
 const short = (v: number) => (v >= 100_000_000 ? `${(Math.round(v / 10_000_000) / 10).toString()}억` : v >= 10_000 ? `${Math.trunc(v / 10_000)}만` : numFmt(v))
 
-export function StatsScreen({ onEdit }: { onEdit: (e: Entry) => void }) {
+export function StatsScreen({ onEdit, onRecur }: { onEdit: (e: Entry) => void; onRecur: () => void }) {
   const s = useStore()
   const v = useView()
   const month = v.month
@@ -74,6 +77,7 @@ export function StatsScreen({ onEdit }: { onEdit: (e: Entry) => void }) {
           })}
         </div>
       )}
+      <FixedCard month={month} onRecur={onRecur} />
       <div class="card sc">
         <h3>최근 6달</h3>
         <div class="bars">
@@ -133,5 +137,42 @@ function CategorySheet({ root, icon, now, before, onClose, onEdit }: { root: str
         </button>
       ))}
     </Sheet>
+  )
+}
+
+/** 고정지출: 정기 일정에 넣은 지출만 (안드로이드 StatsScreen FixedCard) */
+function FixedCard({ month, onRecur }: { month: YM; onRecur: () => void }) {
+  const s = useStore()
+  const p = usePrefs()
+  const today = todaySeoul()
+  const r = useMemo(() => recurOf(s), [s.schedules, s.runs, s.installments, s.parts])
+  const f = useMemo(() => PlanCalc.fixed(r, s.entries, periodStart(month, s.monthStart), periodEnd(month, s.monthStart), today), [r, s.entries, month, s.monthStart, today])
+  if (!r.schedules.some(x => x.kind === Kind.EXPENSE)) return null
+  const open = p.statsFixedOpen
+  return (
+    <div class="card sc" style={{ paddingTop: 14, paddingBottom: open ? 8 : 14 }}>
+      <button class="row" style={{ width: '100%', textAlign: 'left' }} aria-expanded={open} onClick={() => setPrefs({ statsFixedOpen: !open })}>
+        <div class="grow">
+          <h3 style={{ margin: 0 }}>고정지출</h3>
+          <div class="sub" style={{ fontSize: 12, marginTop: 2 }}>완료 {numFmt(f.done)} · 예정 {numFmt(f.planned)}</div>
+        </div>
+        <b style={{ fontSize: 17, fontWeight: 800, marginRight: 6 }}>{numFmt(f.total)}원</b>
+        <span class="mut">{open ? '︿' : '﹀'}</span>
+      </button>
+      {open && <>
+        {f.items.length === 0 && <div class="mut" style={{ fontSize: 13, padding: '10px 0' }}>이 달에는 고정지출이 없어요</div>}
+        {f.items.map(x => (
+          <div key={x.schedule.id + x.date} class="row" style={{ padding: '9px 0', gap: 10 }}>
+            <span class="sub" style={{ width: 34, fontSize: 13, flex: 'none' }}>{+x.date.slice(8)}일</span>
+            <div class="grow" style={{ minWidth: 0 }}><div class="ell" style={{ fontSize: 14.5, fontWeight: 700 }}>{x.name}</div><div class="sub ell" style={{ fontSize: 12 }}>{x.category}</div></div>
+            <b style={{ fontSize: 14.5, fontWeight: 800, marginRight: 8 }}>{x.approx ? '약 ' : ''}{numFmt(x.amount)}</b>
+            <Tag text={x.state === 'DONE' ? '완료' : x.state === 'CONFIRM' ? '확인 필요' : '예정'} tone={x.state === 'DONE' ? 'inc' : x.state === 'CONFIRM' ? 'pri' : 'gray'} />
+          </div>
+        ))}
+        <button class="row" style={{ width: '100%', padding: '10px 0 6px', color: 'var(--pri-ink)', fontSize: 13, fontWeight: 700 }} onClick={onRecur}>
+          <span class="grow" style={{ textAlign: 'left' }}>정기·할부에서 관리</span><Icon name="right" size={14} />
+        </button>
+      </>}
+    </div>
   )
 }

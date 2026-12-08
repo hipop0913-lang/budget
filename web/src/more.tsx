@@ -1,23 +1,16 @@
 // 더보기 · 설정 · 가족 · 찾기 (안드로이드 ui/more/MoreScreen · SettingPages · ui/search/SearchScreen)
-import { ComponentChildren } from 'preact'
 import { useMemo, useState } from 'preact/hooks'
 import { AssetPicker, CategoryPicker } from './editor'
 import { EntryRow, useAssetNames, useIcons } from './home'
 import { Entry, Kind, YM, inRange, numFmt, periodEnd, periodOf, periodStart, todaySeoul, ymKey } from './model'
-import { Avatar, Choice, ConfirmSheet, Icon, IconName, Segmented, Sheet, authorsOf, colorOf, useStore } from './parts'
+import { Avatar, Choice, ConfirmSheet, Icon, IconName, Segmented, Sheet, TopBar, authorsOf, colorOf, useStore } from './parts'
 import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
 import { leave, signOut } from './store'
 
-export const VERSION = '0.29.0'
+export const VERSION = '0.30.0'
 
-const Back = ({ title, onBack, right }: { title: string; onBack: () => void; right?: ComponentChildren }) => (
-  <div class="ed-top" style={{ padding: '6px 6px 4px' }}>
-    <button class="icon-btn" aria-label="뒤로" onClick={onBack}><Icon name="left" /></button>
-    <div class="tt">{title}</div>
-    {right}
-  </div>
-)
+const Back = TopBar
 
 function Line({ icon, tone, title, status, onClick }: { icon: IconName; tone: number | null; title: string; status?: string; onClick: () => void }) {
   return (
@@ -66,15 +59,6 @@ export function MoreScreen({ open }: { open: (p: MorePage) => void }) {
       <div class="card grp"><Line icon="gear" tone={null} title="설정" status="화면 · 계정" onClick={() => open('settings')} /></div>
       <div class="ver">bud. 웹 {VERSION} · 글꼴 Pretendard (SIL OFL)</div>
     </div>
-  )
-}
-
-/** 아직 웹에 없는 화면: 숨기지 않고 알려 줌 */
-export function SoonSheet({ title, onClose }: { title: string; onClose: () => void }) {
-  return (
-    <Sheet title={title} text="웹에서는 다음 업데이트에 열려요. 지금은 휴대폰 bud.에서 바꾸면 여기에도 바로 반영돼요." onClose={onClose}>
-      <div class="btns"><button class="sbtn" onClick={onClose}>확인</button></div>
-    </Sheet>
   )
 }
 

@@ -159,19 +159,24 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         dao.saveBudgets(src.map { it.copy(month = to.toString()) })
     }
 
-    fun balances(d: LedgerData): List<AssetBalance> {
-        val map = HashMap<String, Long>()
-        for (e in d.entries) {
-            when (e.kind) {
-                Kind.INCOME -> map[e.account] = (map[e.account] ?: 0) + e.amount
-                Kind.EXPENSE -> map[e.account] = (map[e.account] ?: 0) - e.amount
-                Kind.TRANSFER -> {
-                    map[e.account] = (map[e.account] ?: 0) - e.amount - e.fee
-                    map[e.toAccount] = (map[e.toAccount] ?: 0) + e.amount
+    fun balances(d: LedgerData): List<AssetBalance> = balancesOf(d.entries, d.assets)
+
+    companion object {
+        /** 자산별 잔액: 시작 잔액 + 수입 − 지출, 이체는 출금 쪽에서 금액 + 수수료를 빼고 입금 쪽에 금액을 더함 */
+        fun balancesOf(entries: List<EntryEntity>, assets: List<AssetEntity>): List<AssetBalance> {
+            val map = HashMap<String, Long>()
+            for (e in entries) {
+                when (e.kind) {
+                    Kind.INCOME -> map[e.account] = (map[e.account] ?: 0) + e.amount
+                    Kind.EXPENSE -> map[e.account] = (map[e.account] ?: 0) - e.amount
+                    Kind.TRANSFER -> {
+                        map[e.account] = (map[e.account] ?: 0) - e.amount - e.fee
+                        map[e.toAccount] = (map[e.toAccount] ?: 0) + e.amount
+                    }
                 }
             }
+            return assets.filter { !it.archived }.map { AssetBalance(it, it.openingBalance + (map[it.name] ?: 0)) }
         }
-        return d.assets.filter { !it.archived }.map { AssetBalance(it, it.openingBalance + (map[it.name] ?: 0)) }
     }
 
     // ---------- 저장 ----------
@@ -280,13 +285,36 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     fun suggest(item: InboxEntity, d: LedgerData = data.value): Suggestion =
         Suggest.of(item, d.entries, d.categories, d.assets, Collector.assetFor(getApplication(), item.pkg))
 
-    fun duplicateOf(entry: EntryEntity): EntryEntity? = Suggest.duplicate(entry, data.value.entries)
+    fun duplicateOf(entry: EntryEntity): kr.co.chagok.collect.Matching.Dup? = kr.co.chagok.collect.Matching.duplicate(entry, data.value.entries)
 
-    /** 알림을 내역으로 저장 */
-    fun saveInbox(item: InboxEntity, entry: EntryEntity, done: () -> Unit = {}) = viewModelScope.launch {
-        val id = dao.saveEntry(entry.copy(id = 0, createdAt = System.currentTimeMillis()))
-        dao.markInbox(item.id, InboxStatus.SAVED, id, System.currentTimeMillis())
-        done()
+    /** 알림을 내역으로 저장 (두 번 눌러도 한 번만). done(true) = 저장함 */
+    fun saveInbox(item: InboxEntity, entry: EntryEntity, done: (Boolean) -> Unit = {}) = viewModelScope.launch {
+        val id = runCatching { dao.saveFromInbox(item.id, entry, System.currentTimeMillis()) }.getOrDefault(-1L)
+        done(id > 0)
+    }
+
+    /** 취소 알림을 원래 내역에 반영. 결과 문구를 돌려줌 */
+    fun applyCancel(item: InboxEntity, original: EntryEntity, force: Boolean = false, done: (String, Boolean) -> Unit) = viewModelScope.launch {
+        when (val r = kr.co.chagok.collect.Matching.applyCancel(original, item.amount, item.date, force)) {
+            is kr.co.chagok.collect.Matching.Cancel.TooMuch -> done("취소 금액이 남은 금액(${kr.co.chagok.ui.common.num(r.remaining)}원)보다 커요", false)
+            kr.co.chagok.collect.Matching.Cancel.Already -> done("같은 날 같은 금액 취소가 이미 반영됐어요", false)
+            is kr.co.chagok.collect.Matching.Cancel.Remove -> {
+                val ok = dao.applyCancelFromInbox(item.id, null, r.original, System.currentTimeMillis())
+                done(if (ok) "전액 취소라 원래 내역을 지웠어요" else "이미 처리한 알림이에요", ok)
+            }
+            is kr.co.chagok.collect.Matching.Cancel.Reduce -> {
+                val ok = dao.applyCancelFromInbox(item.id, r.updated, null, System.currentTimeMillis())
+                done(if (ok) "원래 내역을 ${kr.co.chagok.ui.common.num(r.updated.amount)}원으로 줄였어요" else "이미 처리한 알림이에요", ok)
+            }
+        }
+    }
+
+    /** 저장한 알림 되돌리기: 그 알림으로 만든 내역을 지우고 다시 확인 대기로 (취소 반영은 되돌릴 수 없어 막음) */
+    fun unsaveInbox(item: InboxEntity, done: (Boolean) -> Unit) = viewModelScope.launch {
+        if (item.kind == "cancel") { done(false); return@launch }
+        dao.entry(item.entryId)?.let { dao.deleteEntry(it) }
+        dao.markInbox(item.id, InboxStatus.PENDING, 0, 0)
+        done(true)
     }
 
     /** 이미 다른 화면(입력 화면)에서 저장한 경우 표시만 */
@@ -300,12 +328,13 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         val d = data.value
         var saved = 0; var left = 0
         val added = ArrayList<EntryEntity>()
+        val sameInbox = kr.co.chagok.collect.Matching.sameInInbox(pendingInbox.value)
         for (item in pendingInbox.value) {
             val sg = suggest(item, d)
             if (!sg.quick) { left++; continue }
-            if (Suggest.duplicate(sg.entry, d.entries + added) != null) { left++; continue }
-            val id = dao.saveEntry(sg.entry.copy(createdAt = System.currentTimeMillis()))
-            dao.markInbox(item.id, InboxStatus.SAVED, id, System.currentTimeMillis())
+            if (item.id in sameInbox || kr.co.chagok.collect.Matching.duplicate(sg.entry, d.entries + added) != null) { left++; continue }
+            val id = runCatching { dao.saveFromInbox(item.id, sg.entry, System.currentTimeMillis()) }.getOrDefault(-1L)
+            if (id <= 0) { left++; continue } // 이미 처리됨 · 저장 실패 → 다시 눌러도 겹치지 않음
             added += sg.entry
             saved++
         }
@@ -358,10 +387,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         if (all.any { it.name == name && it.id != edited.id }) { done("같은 이름의 자산이 이미 있어요"); return@launch }
         val group = if (old != null && old.kind == edited.kind) old.groupName else groupFor(edited.kind)
         val pos = if (old == null) (all.maxOfOrNull { it.position } ?: 0) + 1 else edited.position
-        dao.saveAsset(edited.copy(name = name, bankName = edited.bankName.trim(), groupName = group, position = pos))
-        if (old != null && old.name != name) {
-            dao.moveAccount(old.name, name); dao.moveToAccount(old.name, name); dao.movePayAccount(old.name, name)
-        }
+        dao.renameAsset(edited.copy(name = name, bankName = edited.bankName.trim(), groupName = group, position = pos), old?.name ?: name)
         done(null)
     }
 
@@ -382,9 +408,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 삭제. moveTo 가 있으면 내역을 그 자산으로 옮긴 뒤 지운다 */
     fun deleteAsset(asset: AssetEntity, moveTo: String?) = viewModelScope.launch {
-        if (moveTo != null) { dao.moveAccount(asset.name, moveTo); dao.moveToAccount(asset.name, moveTo) }
-        dao.movePayAccount(asset.name, "")
-        dao.deleteAsset(asset)
+        dao.deleteAssetMoving(asset, moveTo)
         CardVault(getApplication()).remove(asset.id)
     }
 
@@ -400,14 +424,8 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
             val siblings = all.filter { if (parent == null) it.isRoot else !it.isRoot && it.parent == parent }
             dao.saveCategory(CategoryEntity(income = income, name = full, icon = icon, archived = archived, position = (siblings.maxOfOrNull { it.position } ?: 0) + 1))
         } else {
-            dao.saveCategory(old.copy(name = full, icon = icon, archived = archived))
-            if (old.name != full) {
-                if (old.isRoot) all.filter { !it.isRoot && it.parent == old.name }.forEach { ch ->
-                    dao.saveCategory(ch.copy(name = full + ch.name.substring(old.name.length)))
-                }
-                dao.moveCategory(old.name, full, income)
-                dao.moveBudgetCategory(old.name, full)
-            }
+            val children = if (old.isRoot) all.filter { !it.isRoot && it.parent == old.name } else emptyList()
+            dao.renameCategory(old.copy(name = full, icon = icon, archived = archived), old.name, children)
         }
         done(null)
     }
@@ -416,9 +434,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 삭제(하위 분류 포함). moveTo 가 있으면 내역을 그 분류로 옮긴다 */
     fun deleteCategory(c: CategoryEntity, moveTo: String?) = viewModelScope.launch {
-        if (moveTo != null) dao.reassignCategory(c.name, moveTo, c.income)
-        dao.deleteBudgetsFor(c.name)
-        dao.deleteCategoryTree(c.name, c.income)
+        dao.deleteCategoryMoving(c, moveTo)
     }
 
     /** 순서 바꾸기: 받은 순서대로 position 1, 2, 3… */
@@ -460,6 +476,10 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             data.collect { if (it.loaded && it.categories.isNotEmpty() && !started.value) { settings.started = true; started.value = true } }
         }
+        // 0.30.0: 예전 카드번호 · CVC · 유효기간 정리 (뒤 4자리가 이미 있는 카드는 바로, 없는 카드는 뒷면에서 고를 때까지 둠)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { CardVault(getApplication()).cleanup(dao.allAssets()) }
+        }
         // 어느 내역에도 안 쓰는 영수증 사진 정리 (앱을 열 때 한 번)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { kr.co.chagok.data.Receipts.cleanup(getApplication(), kr.co.chagok.data.Receipts.referenced(dao.allEntries())) }
@@ -482,6 +502,8 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun inspectBackup(text: String): Result<Map<String, Int>> = runCatching { chagok.backup.inspect(text) }
+
+    fun currentCounts(done: (Map<String, Int>) -> Unit) = viewModelScope.launch { done(chagok.backup.currentCounts()) }
 
     fun exportBackup(done: (String) -> Unit) = viewModelScope.launch { done(chagok.backup.export(settings)) }
 }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -48,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -145,7 +147,6 @@ private fun SignedOut(family: Family, ui: FamilyUi) {
                 Text("같이 보는 것", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Check(true, "내역 · 분류 · 자산 · 예산 · 정기지출 · 할부 · 즐겨찾기 · 메모")
                 Text("내 폰에만 남는 것", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-                Check(false, "카드번호 · CVC")
                 Check(false, "은행·카드 알림 문자")
                 Check(false, "영수증 사진")
             }
@@ -459,14 +460,22 @@ private fun InFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean)
                 if (big) Text("중간에 앱을 닫아도 다음에 이어서 올라가요", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             }
         } else if (ui.pending > 0 || ui.problem.isNotEmpty()) {
+            // 오프라인 · 실패 · 못 올린 건수 · 마지막 성공 시각 + 다시 시도 (거짓으로 "최신"이라 하지 않음)
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).clip(RoundedCornerShape(18.dp)).background(WARN_BG)
-                .clickable { family.syncSoon() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFC88A00)))
-                Column(Modifier.padding(start = 10.dp)) {
-                    Text(if (ui.pending > 0) "아직 안 올라간 게 ${ui.pending}건 있어요" else "아직 못 맞췄어요", color = WARN_INK, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(listOfNotNull(ui.problem.ifEmpty { null }, ui.lastSyncAt.takeIf { it > 0 }?.let { "마지막 업데이트 " + timeLabel(it) }).joinToString(" · "),
+                Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                    val head = when {
+                        ui.problem.isNotEmpty() && ui.offline -> "오프라인이에요"
+                        ui.problem.isNotEmpty() -> "동기화에 실패했어요"
+                        else -> "이 폰에 저장됐어요 · 올리기 전"
+                    }
+                    Text(head + if (ui.pending > 0) " · 안 올라간 ${ui.pending}건" else "", color = WARN_INK, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(listOfNotNull(ui.problem.ifEmpty { null }, if (ui.lastSyncAt > 0) "마지막 성공 " + timeLabel(ui.lastSyncAt) else "아직 성공한 적 없음").joinToString(" · "),
                         color = WARN_INK, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 }
+                Text("다시 시도", color = WARN_INK, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { family.syncSoon() }.padding(horizontal = 10.dp, vertical = 14.dp))
             }
         } else {
             Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -475,6 +484,17 @@ private fun InFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean)
                     color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp).weight(1f))
                 Text("새로고침", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { family.syncSoon() }.padding(10.dp))
+            }
+        }
+        // 다른 가족이 지운 내역을 이 폰에서 고쳤던 경우 (지운 게 이김 → 알리고 되살리기 제공)
+        if (ui.dropped > 0) Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).clip(RoundedCornerShape(18.dp)).background(WARN_BG).padding(14.dp)) {
+            Text("다른 가족이 지운 내역 ${ui.dropped}건을 이 폰에서 고쳤었어요", color = WARN_INK, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Text("지운 쪽을 따라 목록에서 빠졌어요. 고친 내용이 필요하면 새 내역으로 되살릴 수 있어요.", color = WARN_INK, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
+                Text("그대로 두기", color = WARN_INK, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { family.dismissDropped() }.padding(horizontal = 12.dp, vertical = 14.dp))
+                Text("되살리기", color = WARN_INK, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { scope.launch { family.restoreDropped() } }.padding(horizontal = 12.dp, vertical = 14.dp))
             }
         }
         // 구성원

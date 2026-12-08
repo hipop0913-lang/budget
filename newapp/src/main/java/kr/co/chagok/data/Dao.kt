@@ -61,6 +61,31 @@ interface LedgerDao {
     @Query("UPDATE inbox SET status = :status, entryId = :entryId, handledAt = :at WHERE id = :id")
     suspend fun markInbox(id: Long, status: String, entryId: Long, at: Long)
 
+    @Query("SELECT status FROM inbox WHERE id = :id") suspend fun inboxStatus(id: Long): String?
+
+    /**
+     * 알림 → 내역 저장을 한 번만 (0.30.0). 이미 처리된 알림(두 번 누름 · 재시도)이면 저장하지 않고 -1.
+     * 저장과 알림 표시가 한 트랜잭션이라 둘 중 하나만 남지 않음.
+     */
+    @androidx.room.Transaction
+    suspend fun saveFromInbox(itemId: Long, entry: EntryEntity, at: Long): Long {
+        if (inboxStatus(itemId) != InboxStatus.PENDING) return -1
+        val id = saveEntry(entry.copy(id = 0, createdAt = at))
+        markInbox(itemId, InboxStatus.SAVED, id, at)
+        return id
+    }
+
+    /** 취소 알림을 원래 내역에 반영 (부분: updated 저장, 전액: remove 지움). 이미 처리된 알림이면 false */
+    @androidx.room.Transaction
+    suspend fun applyCancelFromInbox(itemId: Long, updated: EntryEntity?, remove: EntryEntity?, at: Long): Boolean {
+        if (inboxStatus(itemId) != InboxStatus.PENDING) return false
+        val target = updated ?: remove ?: return false
+        if (updated != null) saveEntry(updated)
+        if (remove != null) deleteEntry(remove)
+        markInbox(itemId, InboxStatus.SAVED, target.id, at)
+        return true
+    }
+
     @Query("DELETE FROM inbox WHERE status <> 'pending'")
     suspend fun clearHandledInbox()
 
@@ -86,6 +111,8 @@ interface LedgerDao {
     @Query("SELECT COUNT(*) FROM sync_outbox") fun outboxCount(): Flow<Int>
     @Query("SELECT COUNT(*) FROM sync_outbox") suspend fun outboxSize(): Int
     @Query("SELECT docId FROM sync_outbox WHERE collection = :collection") suspend fun pendingIds(collection: String): List<String>
+    @Query("SELECT docId FROM sync_outbox WHERE collection = :collection AND deleted = 1") suspend fun pendingDeletes(collection: String): List<String>
+    @Query("DELETE FROM sync_outbox WHERE collection = :collection AND docId = :docId") suspend fun outboxDrop(collection: String, docId: String)
     /** 올린 것 지우기. 올리는 동안 다시 바뀐 것(at 이 더 큼)은 남김 */
     @Query("DELETE FROM sync_outbox WHERE collection = :collection AND docId = :docId AND at <= :at") suspend fun outboxDone(collection: String, docId: String, at: Long)
     @Query("DELETE FROM sync_outbox") suspend fun clearOutbox()
@@ -161,6 +188,69 @@ interface LedgerDao {
 
     @Query("UPDATE assets SET payAccount = :to WHERE payAccount = :from")
     suspend fun movePayAccount(from: String, to: String)
+
+    // 0.30.0: 정기지출 · 할부 · 즐겨찾기도 자산 · 분류를 이름으로 가리키므로 함께 바꿈 (예전엔 내역만 바뀌어 다음 회차 참조가 끊겼음)
+    @Query("UPDATE schedules SET account = CASE WHEN account = :from THEN :to ELSE account END, toAccount = CASE WHEN toAccount = :from THEN :to ELSE toAccount END WHERE account = :from OR toAccount = :from")
+    suspend fun moveScheduleAccount(from: String, to: String)
+    @Query("UPDATE installments SET account = :to WHERE account = :from")
+    suspend fun moveInstallmentAccount(from: String, to: String)
+    @Query("UPDATE favorites SET account = CASE WHEN account = :from THEN :to ELSE account END, toAccount = CASE WHEN toAccount = :from THEN :to ELSE toAccount END WHERE account = :from OR toAccount = :from")
+    suspend fun moveFavoriteAccount(from: String, to: String)
+    @Query("UPDATE schedules SET category = :to || substr(category, length(:from) + 1) WHERE (category = :from OR category LIKE :from || ' › %') AND ((:income = 1 AND kind = 1) OR (:income = 0 AND kind = 0))")
+    suspend fun moveScheduleCategory(from: String, to: String, income: Boolean)
+    @Query("UPDATE installments SET category = :to || substr(category, length(:from) + 1) WHERE :income = 0 AND (category = :from OR category LIKE :from || ' › %')")
+    suspend fun moveInstallmentCategory(from: String, to: String, income: Boolean)
+    @Query("UPDATE favorites SET category = :to || substr(category, length(:from) + 1) WHERE (category = :from OR category LIKE :from || ' › %') AND ((:income = 1 AND kind = 1) OR (:income = 0 AND kind = 0))")
+    suspend fun moveFavoriteCategory(from: String, to: String, income: Boolean)
+
+    /** 자산 이름 바꾸기: 자산과 그 이름을 가리키는 모든 곳을 한 트랜잭션으로 */
+    @androidx.room.Transaction
+    suspend fun renameAsset(asset: AssetEntity, from: String) {
+        saveAsset(asset)
+        if (from == asset.name) return
+        moveAccount(from, asset.name); moveToAccount(from, asset.name); movePayAccount(from, asset.name)
+        moveScheduleAccount(from, asset.name); moveInstallmentAccount(from, asset.name); moveFavoriteAccount(from, asset.name)
+    }
+
+    /** 자산을 지우며 내역을 다른 자산으로 옮김 (정기지출 · 할부 · 즐겨찾기도). to 가 null 이면 옮기지 않음 */
+    @androidx.room.Transaction
+    suspend fun deleteAssetMoving(asset: AssetEntity, to: String?) {
+        if (to != null) {
+            moveAccount(asset.name, to); moveToAccount(asset.name, to)
+            moveScheduleAccount(asset.name, to); moveInstallmentAccount(asset.name, to); moveFavoriteAccount(asset.name, to)
+        }
+        movePayAccount(asset.name, "")
+        deleteAsset(asset)
+    }
+
+    @Query("UPDATE schedules SET category = :to WHERE (category = :from OR category LIKE :from || ' › %') AND ((:income = 1 AND kind = 1) OR (:income = 0 AND kind = 0))")
+    suspend fun reassignScheduleCategory(from: String, to: String, income: Boolean)
+    @Query("UPDATE installments SET category = :to WHERE :income = 0 AND (category = :from OR category LIKE :from || ' › %')")
+    suspend fun reassignInstallmentCategory(from: String, to: String, income: Boolean)
+    @Query("UPDATE favorites SET category = :to WHERE (category = :from OR category LIKE :from || ' › %') AND ((:income = 1 AND kind = 1) OR (:income = 0 AND kind = 0))")
+    suspend fun reassignFavoriteCategory(from: String, to: String, income: Boolean)
+
+    /** 분류 지우기(하위 포함). to 가 있으면 내역 · 정기지출 · 할부 · 즐겨찾기를 그 분류로 옮김 */
+    @androidx.room.Transaction
+    suspend fun deleteCategoryMoving(cat: CategoryEntity, to: String?) {
+        if (to != null) {
+            reassignCategory(cat.name, to, cat.income)
+            reassignScheduleCategory(cat.name, to, cat.income); reassignInstallmentCategory(cat.name, to, cat.income); reassignFavoriteCategory(cat.name, to, cat.income)
+        }
+        deleteBudgetsFor(cat.name)
+        deleteCategoryTree(cat.name, cat.income)
+    }
+
+    /** 분류 이름 바꾸기 (하위 분류 · 내역 · 예산 · 정기지출 · 할부 · 즐겨찾기) 한 트랜잭션 */
+    @androidx.room.Transaction
+    suspend fun renameCategory(cat: CategoryEntity, from: String, children: List<CategoryEntity>) {
+        saveCategory(cat)
+        if (from == cat.name) return
+        children.forEach { saveCategory(it.copy(name = cat.name + it.name.substring(from.length))) }
+        moveCategory(from, cat.name, cat.income)
+        moveBudgetCategory(from, cat.name)
+        moveScheduleCategory(from, cat.name, cat.income); moveInstallmentCategory(from, cat.name, cat.income); moveFavoriteCategory(from, cat.name, cat.income)
+    }
 
     @Query("SELECT COUNT(*) FROM entries WHERE (category = :name OR category LIKE :name || ' › %') AND ((:income = 1 AND kind = 1) OR (:income = 0 AND kind = 0))")
     suspend fun entriesUsingCategory(name: String, income: Boolean): Int

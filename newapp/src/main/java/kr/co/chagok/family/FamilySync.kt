@@ -2,6 +2,7 @@ package kr.co.chagok.family
 
 import androidx.room.withTransaction
 import kr.co.chagok.data.AppDatabase
+import kr.co.chagok.data.EntryEntity
 import java.time.LocalDate
 
 /** 가족이 같은 기준으로 봐야 하는 설정 (config/ledger 문서) */
@@ -15,6 +16,8 @@ interface LedgerConfig {
  * 올리기: sync_outbox(트리거가 채움) → 표 순서대로 Remote.push → 올린 것만 지움
  * 받기: 표 순서대로 updatedAt > 마지막으로 받은 시각(5분 겹침) → 내가 아직 못 올린 문서는 건너뜀 → 트리거 끄고 Room 에 적음
  * 충돌: 문서 단위 마지막 저장 우선. 같은 이름 분류·자산은 작은 uid 하나로 합침
+ * 단, 내역은 "지운 게 이김"(0.30.0): 다른 폰이 지운 내역을 이 폰이 (못 받은 채) 고쳤으면 되살리지 않고,
+ * 고친 내용은 Result.dropped 로 돌려줘 화면에서 알리고 새 내역으로 되살릴 수 있게 한다 (조용히 사라지지 않게).
  */
 class FamilySync(
     private val db: AppDatabase,
@@ -24,7 +27,7 @@ class FamilySync(
 ) {
     private val dao = db.dao()
 
-    data class Result(val pushed: Int, val pulled: Int, val configChanged: Boolean = false)
+    data class Result(val pushed: Int, val pulled: Int, val configChanged: Boolean = false, val dropped: List<EntryEntity> = emptyList())
 
     suspend fun active(): Boolean = dao.syncValue(KEY_ACTIVE) == 1L
 
@@ -104,8 +107,9 @@ class FamilySync(
     suspend fun pendingCount(): Int = dao.outboxSize()
 
     suspend fun sync(hid: String, uid: String, today: LocalDate = ScheduleDocs.today(), progress: (sent: Int, total: Int) -> Unit = { _, _ -> }): Result {
-        val pushed = push(hid, uid, today, progress)
+        // 받기 먼저: 다른 폰이 지운 내역을 이 폰의 못 올린 수정이 되살리지 않게 (0.30.0)
         val pulled = pull(hid, uid, today)
+        val pushed = push(hid, uid, today, progress)
         dao.setSyncValue(KEY_LAST_SYNC, now())
         return pulled.copy(pushed = pushed)
     }
@@ -148,6 +152,7 @@ class FamilySync(
     suspend fun pull(hid: String, uid: String = "", today: LocalDate = ScheduleDocs.today()): Result {
         val c = SyncCtx(db, uid, today, now())
         var applied = 0
+        val dropped = mutableListOf<EntryEntity>()
         for (t in SyncTable.ALL) {
             val key = "pulled:" + t.collection
             val last = dao.syncValue(key) ?: 0L
@@ -155,8 +160,15 @@ class FamilySync(
             if (docs.isEmpty()) continue
             db.withTransaction {
                 val pending = dao.pendingIds(t.collection).toSet()
+                val pendingDeletes = if (t === EntryTable) dao.pendingDeletes(t.collection).toSet() else emptySet()
                 dao.setSyncValue(KEY_ACTIVE, 0) // 받은 것은 되올리지 않음
                 for (d in docs) {
+                    if (d.id in pending && t === EntryTable && d.data["deleted"] == true && d.id !in pendingDeletes) {
+                        // 내역: 지운 게 이김. 이 폰에서 고친 내용은 따로 돌려줌
+                        db.syncDao().entry(d.id)?.let { dropped += it }
+                        t.remove(c, d.id); dao.outboxDrop(t.collection, d.id); applied++
+                        continue
+                    }
                     if (d.id in pending) continue // 내가 고친 게 아직 안 올라감 → 내 것이 마지막
                     val ok = if (d.data["deleted"] == true) t.remove(c, d.id) else t.apply(c, d.id, d.data)
                     if (ok) applied++
@@ -165,7 +177,7 @@ class FamilySync(
                 dao.setSyncValue(key, maxOf(last, docs.maxOf { it.updatedAt }))
             }
         }
-        return Result(0, applied, pullConfig(hid))
+        return Result(0, applied, pullConfig(hid), dropped)
     }
 
     /** 가족 설정 받기. 이 폰에서 바꾸고 아직 못 올렸으면 이 폰 것이 이김 */

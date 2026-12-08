@@ -137,7 +137,7 @@ fun CardFront(a: AssetEntity, modifier: Modifier = Modifier, compact: Boolean = 
     }
 }
 
-/** 카드 뒷면: 자기띠 + 서명란(CVC 자리) */
+/** 카드 뒷면: 자기띠 + 관리 정보 */
 @Composable
 fun CardBack(a: AssetEntity, modifier: Modifier = Modifier, panel: @Composable BoxScope.() -> Unit) {
     val sw = swatch(a.color)

@@ -75,7 +75,7 @@ function ListCard({ items, onOpen }: { items: Asset[]; onOpen: (a: Asset) => voi
   )
 }
 
-/** 카드 넘기기: 옆으로 밀어서 보고, 누르면 자세히 (뒷면 카드번호 · CVC 는 휴대폰 안에만) */
+/** 카드 넘기기: 옆으로 밀어서 보고, 누르면 자세히 (카드번호 · CVC 는 저장하지 않음) */
 function Carousel({ cards, onOpen }: { cards: Asset[]; onOpen: (a: Asset) => void }) {
   const [page, setPage] = useState(0)
   const cur = cards[Math.min(page, cards.length - 1)]
@@ -131,7 +131,7 @@ function AssetDetail({ a, onClose, onEdit }: { a: Asset; onClose: () => void; on
     <Sheet onClose={onClose}>
       {assetKind(a) === AssetKind.CARD ? <>
         <div style={{ padding: '0 28px' }}><CardFront a={a} /></div>
-        <div class="mut" style={{ fontSize: 12, textAlign: 'center', marginTop: 8 }}>카드번호 · 유효기간 · CVC 는 휴대폰 bud. 안에만 있어요</div>
+        <div class="mut" style={{ fontSize: 12, textAlign: 'center', marginTop: 8 }}>카드번호 · 유효기간 · CVC 는 저장하지 않아요</div>
       </> : (
         <div class="row" style={{ gap: 12 }}><BankPill a={a} height={36} /><b class="ell" style={{ fontSize: 18, fontWeight: 800 }}>{a.name}</b></div>
       )}

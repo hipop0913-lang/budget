@@ -138,7 +138,7 @@ internal object GroupTable : SyncTable("asset_groups") {
 }
 
 internal object AssetTable : SyncTable("assets") {
-    // 카드번호 · CVC 는 이 표에 없음 (CardVault, 기기 안에만)
+    // 카드번호 · 유효기간 · CVC 는 이 표에 없음 (0.30.0부터 앱 어디에도 저장하지 않음)
     override suspend fun doc(c: SyncCtx, id: String) = c.s.asset(id)?.let {
         mapOf(
             "name" to it.name, "groupName" to it.groupName, "openingBalance" to it.openingBalance, "memo" to it.memo,

@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kr.co.chagok.data.AppDatabase
 import kr.co.chagok.data.Backup
+import kr.co.chagok.data.EntryEntity
 import kr.co.chagok.data.Settings
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,6 +50,10 @@ data class FamilyUi(
     val pending: Int = 0,
     /** 문제 있을 때 한 줄 (없으면 "") */
     val problem: String = "",
+    /** 마지막 맞추기가 인터넷 없음으로 실패했는지 (아니면 다른 실패) */
+    val offline: Boolean = false,
+    /** 다른 가족이 지운 내역을 이 폰에서 고쳤던 건수 (지운 게 이겨서 반영 안 됨, 되살리기 가능) */
+    val dropped: Int = 0,
     val busy: Boolean = false,
     /** 지금 맞추는 중 (뒤에서 저절로 맞출 때도) · 올린 건수 / 올릴 건수 */
     val syncing: Boolean = false,
@@ -104,7 +109,37 @@ class Family(
         invite = store.getString("invite", null)?.let { inviteFrom(it) }?.takeIf { it.valid() },
         lastSyncAt = store.getLong("lastSync", 0),
         removed = store.getBoolean("removed", false),
+        dropped = runCatching { JSONArray(store.getString("dropped", "[]")).length() }.getOrDefault(0),
     )
+
+    /** 지운 게 이겨 반영되지 않은 이 폰의 수정 내용 보관 (이 폰 안에만, 로그에 안 남김) */
+    private fun keepDropped(list: List<EntryEntity>) {
+        if (list.isEmpty()) return
+        val arr = runCatching { JSONArray(store.getString("dropped", "[]")) }.getOrDefault(JSONArray())
+        list.forEach { e ->
+            arr.put(JSONObject().put("kind", e.kind).put("amount", e.amount).put("category", e.category).put("note", e.note).put("date", e.date)
+                .put("account", e.account).put("toAccount", e.toAccount).put("counterparty", e.counterparty).put("fee", e.fee).put("memo", e.memo)
+                .put("remark", e.remark).put("photoUri", e.photoUri).put("time", e.time).put("tags", e.tags))
+        }
+        store.edit().putString("dropped", arr.toString()).apply()
+        _ui.value = _ui.value.copy(dropped = arr.length())
+    }
+
+    /** 보관한 수정 내용을 새 내역으로 되살림 (새 id 로 올라감). 되살린 건수 */
+    suspend fun restoreDropped(): Int {
+        val arr = runCatching { JSONArray(store.getString("dropped", "[]")) }.getOrDefault(JSONArray())
+        val list = (0 until arr.length()).map { i -> arr.getJSONObject(i) }.map { o ->
+            EntryEntity(kind = o.optInt("kind"), amount = o.optLong("amount"), category = o.optString("category"), note = o.optString("note"),
+                date = o.optString("date"), account = o.optString("account", "미지정"), toAccount = o.optString("toAccount"),
+                counterparty = o.optString("counterparty"), fee = o.optLong("fee"), memo = o.optString("memo"), remark = o.optString("remark"),
+                photoUri = o.optString("photoUri"), time = o.optString("time"), tags = o.optString("tags"))
+        }
+        if (list.isNotEmpty()) db.dao().insertEntries(list)
+        dismissDropped()
+        return list.size
+    }
+
+    fun dismissDropped() { store.edit().remove("dropped").apply(); _ui.value = _ui.value.copy(dropped = 0) }
 
     private fun save(h: Household) {
         store.edit().putString("hid", h.id).putString("name", h.name).putString("owner", h.ownerUid)
@@ -131,6 +166,8 @@ class Family(
     private fun watch() {
         if (watcher != null) return
         watcher = scope.launch {
+            // 못 올린 건수는 바로 보여 줌 (저장만 되고 아직 안 올라간 것을 "최신 상태"로 보이지 않게)
+            launch { db.dao().outboxCount().collect { n -> if (_ui.value.inFamily && !_ui.value.syncing) _ui.value = _ui.value.copy(pending = n) } }
             db.dao().outboxCount().debounce(1500).filter { it > 0 }.collect { if (_ui.value.inFamily) syncNow() }
         }
     }
@@ -151,7 +188,8 @@ class Family(
             runCatching { save(remote!!.household(hid)) }.onFailure { if (it is RemoteDenied) throw it }
             val at = System.currentTimeMillis()
             store.edit().putLong("lastSync", at).apply()
-            _ui.value = _ui.value.copy(lastSyncAt = at, pending = s.pendingCount(), problem = "", user = u)
+            keepDropped(r.dropped)
+            _ui.value = _ui.value.copy(lastSyncAt = at, pending = s.pendingCount(), problem = "", offline = false, user = u)
             Log.i(TAG, "sync ok up=${r.pushed} down=${r.pulled}")
             if (r.configChanged) onConfigChanged()
             true
@@ -164,7 +202,8 @@ class Family(
         } catch (e: Exception) {
             Log.w(TAG, "sync failed: ${e.javaClass.simpleName}")
             val n = s.pendingCount()
-            _ui.value = _ui.value.copy(pending = n, problem = if (e is RemoteOffline) "인터넷이 연결되면 올라가요" else "잠시 뒤 다시 해 볼게요")
+            _ui.value = _ui.value.copy(pending = n, offline = e is RemoteOffline,
+                problem = if (e is RemoteOffline) "인터넷이 연결되면 올라가요" else "잠시 뒤 저절로 다시 해 볼게요")
             scheduler.retry()
             false
         } finally {

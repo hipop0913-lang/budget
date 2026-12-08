@@ -111,7 +111,7 @@ fun AssetsScreen(vm: LedgerViewModel, bottom: PaddingValues, cardsView: Boolean,
         } else if (cardsView) {
             val cards = order(visible.filter { it.asset.kind == AssetKind.CARD })
             val others = order(visible.filter { it.asset.kind != AssetKind.CARD })
-            if (cards.isNotEmpty()) item { CardCarousel(cards) { detail = it } }
+            if (cards.isNotEmpty()) item { CardCarousel(cards, { kr.co.chagok.data.CardInfo.of(it, data.entries, data.assets) }, { a, l4 -> vm.saveAsset(a, a.copy(last4 = l4)) {} }) { detail = it } }
             if (others.isNotEmpty()) item {
                 Header("은행 · 현금", null)
                 ListCard(others) { detail = it }
@@ -185,10 +185,10 @@ private fun ListCard(items: List<AssetBalance>, onOpen: (AssetEntity) -> Unit) {
     }
 }
 
-/** A-1 카드 넘기기: 누르면 뒤집혀서 뒷면(CVC) */
+/** A-1 카드 넘기기: 누르면 뒤집혀서 뒷면(이번 달 사용 · 결제) */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CardCarousel(cards: List<AssetBalance>, onOpen: (AssetEntity) -> Unit) {
+private fun CardCarousel(cards: List<AssetBalance>, info: (AssetEntity) -> kr.co.chagok.data.CardInfo, onLast4: (AssetEntity, String) -> Unit, onOpen: (AssetEntity) -> Unit) {
     val c = LocalAppColors.current
     val pager = rememberPagerState { cards.size }
     val flipped = remember { mutableStateMapOf<Long, Boolean>() }
@@ -198,7 +198,7 @@ private fun CardCarousel(cards: List<AssetBalance>, onOpen: (AssetEntity) -> Uni
     }
     HorizontalPager(pager, contentPadding = PaddingValues(start = 16.dp, end = 48.dp), pageSpacing = 12.dp) { i ->
         val a = cards[i].asset
-        FlipCard(a, flipped[a.id] == true, { flipped[a.id] = flipped[a.id] != true }, Modifier.fillMaxWidth().padding(vertical = 6.dp), onLongClick = { onOpen(a) }) { CardSecretPanel(a) }
+        FlipCard(a, flipped[a.id] == true, { flipped[a.id] = flipped[a.id] != true }, Modifier.fillMaxWidth().padding(vertical = 6.dp), onLongClick = { onOpen(a) }) { CardSecretPanel(a, info(a)) { l4 -> onLast4(a, l4) } }
     }
     val cur = cards.getOrNull(pager.currentPage) ?: return
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {

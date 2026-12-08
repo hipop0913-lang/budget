@@ -89,13 +89,13 @@ fun AssetDetailSheet(vm: LedgerViewModel, asset: AssetEntity, onEdit: (AssetEnti
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.card, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 24.dp)) {
             if (a.kind == AssetKind.CARD && owner != null) {
-                // 다른 사람 카드: 카드번호 · CVC 는 그 사람 폰에만 있어 앞면만
+                // 다른 사람 카드: 앞면만
                 CardFront(a, Modifier.fillMaxWidth().padding(horizontal = 28.dp))
             } else if (a.kind == AssetKind.CARD) {
                 FlipCard(a, flipped, { flipped = !flipped }, Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
-                    CardSecretPanel(a) { l4 -> vm.saveAsset(a, a.copy(last4 = l4)) {} }
+                    CardSecretPanel(a, kr.co.chagok.data.CardInfo.of(a, data.entries, data.assets)) { l4 -> vm.saveAsset(a, a.copy(last4 = l4)) {} }
                 }
-                Text(if (flipped) "카드를 누르면 앞면" else "카드를 누르면 뒷면(카드번호·유효기간·CVC)", color = c.mut, fontSize = 12.sp,
+                Text(if (flipped) "카드를 누르면 앞면" else "카드를 누르면 뒷면(이번 달 사용 · 결제)", color = c.mut, fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {

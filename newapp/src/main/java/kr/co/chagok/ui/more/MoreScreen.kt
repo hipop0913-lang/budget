@@ -65,12 +65,13 @@ fun rememberImport(vm: LedgerViewModel, onDone: () -> Unit = {}): () -> Unit {
     val context = LocalContext.current
     var pending by remember { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var now by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var result by remember { mutableStateOf<String?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val text = runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
         if (text == null) { Toast.makeText(context, "파일을 읽지 못했어요", Toast.LENGTH_LONG).show(); return@rememberLauncherForActivityResult }
-        vm.inspectBackup(text).onSuccess { preview = it; pending = text }
+        vm.inspectBackup(text).onSuccess { p -> vm.currentCounts { now = it; preview = p; pending = text } }
             .onFailure { Toast.makeText(context, it.message ?: "백업 파일이 아니에요", Toast.LENGTH_LONG).show() }
     }
     val c = LocalAppColors.current
@@ -80,9 +81,27 @@ fun rememberImport(vm: LedgerViewModel, onDone: () -> Unit = {}): () -> Unit {
         val shared = family?.ui?.value?.inFamily == true
         kr.co.chagok.ui.common.BudSheet({ pending = null }, if (shared) "가족 가계부를 이 백업으로 바꿀까요?" else "이 백업으로 바꿀까요?",
             if (shared) "가족 모두의 폰에서 지금 내용이 지워지고 백업 내용으로 바뀌어요." else "지금 이 앱에 있는 내용은 지워지고 백업 내용으로 바뀌어요.") {
+            // 지금 ↔ 백업 건수 비교 (주요 항목) + 백업에만 있는 나머지 표
             Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(c.card2).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                preview.filter { it.value > 0 }.forEach { (k, v) -> Text("${TABLE_NAMES[k] ?: k} ${v}건", color = c.ink, fontSize = 14.sp, modifier = Modifier.padding(vertical = 2.dp)) }
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                    Text("항목", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("지금", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(64.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                    Text("백업", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(64.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                }
+                val main = listOf("entries" to listOf("entries"), "assets" to listOf("assets"), "categories" to listOf("categories"),
+                    "schedules" to listOf("schedules", "auto_debit_plans", "recurring"), "receipts" to listOf("receipts"))
+                main.forEach { (k, keys) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                        Text(when (k) { "schedules" -> "정기지출"; "receipts" -> "영수증 사진"; else -> TABLE_NAMES[k] ?: k }, color = c.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text("%,d".format(now[k] ?: 0), color = c.ink, fontSize = 14.sp, modifier = Modifier.width(64.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                        Text("%,d".format(keys.sumOf { preview[it] ?: 0 }), color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(64.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                    }
+                }
+                val shown = main.flatMap { it.second }.toSet()
+                preview.filter { it.value > 0 && it.key !in shown }.forEach { (k, v) -> Text("${TABLE_NAMES[k] ?: k} ${v}건", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
             }
+            Text("· 덮어쓰기예요. 합치지 않아요.\n· 바꾸기 전에 지금 자료를 앱 안에 자동으로 백업하고, 그 백업이 실패하면 멈춰요.\n· 백업 파일은 암호화되지 않은 JSON이에요. 카드번호 · CVC는 들어 있지 않아요.",
+                color = c.sub, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
             kr.co.chagok.ui.common.SheetButtons("바꾸기", {
                 pending = null
                 vm.importBackup(text) { r ->

@@ -250,7 +250,7 @@ export function MiniCard({ a }: { a: Asset }) {
   return <span class="minicard" style={cardBg(a, true)} />
 }
 
-/** 카드 앞면 (실물 비율). 카드번호 · CVC 는 휴대폰 안에만 있어 웹에는 끝 4자리만 */
+/** 카드 앞면 (실물 비율). 카드번호 · CVC 는 저장하지 않고 끝 4자리만 */
 export function CardFront({ a }: { a: Asset }) {
   const [, , , ink] = swatch(a.color)
   return (

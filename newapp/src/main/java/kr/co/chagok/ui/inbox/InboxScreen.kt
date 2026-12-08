@@ -99,7 +99,9 @@ fun InboxScreen(vm: LedgerViewModel, onBack: () -> Unit, onSettings: () -> Unit,
     val handled by vm.handledInbox.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(0) }
     var original by remember { mutableStateOf<InboxEntity?>(null) }
-    var dup by remember { mutableStateOf<Triple<InboxEntity, EntryEntity, EntryEntity>?>(null) } // 알림, 저장할 내역, 비슷한 내역
+    var dup by remember { mutableStateOf<Triple<InboxEntity, EntryEntity, kr.co.chagok.collect.Matching.Dup>?>(null) } // 알림, 저장할 내역, 비슷한 내역
+    var cancelFor by remember { mutableStateOf<InboxEntity?>(null) } // 원거래 찾기
+    fun toast(m: String) = Toast.makeText(context, m, Toast.LENGTH_LONG).show()
     var askClear by remember { mutableStateOf(false) }
     val icons = remember(data.categories) { data.categories.filter { it.isRoot }.associate { (if (it.income) "1:" else "0:") + it.name to it.icon } }
     BackHandler(onBack = onBack)
@@ -112,11 +114,11 @@ fun InboxScreen(vm: LedgerViewModel, onBack: () -> Unit, onSettings: () -> Unit,
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icons.Left, "뒤로", onBack)
-            Text(if (pending.isEmpty()) "은행·카드 알림" else "확인할 알림 ${pending.size}건", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 2.dp))
+            Text(if (pending.isEmpty()) "거래 알림함" else "확인 대기 ${pending.size}건", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 2.dp))
             IconButton(Icons.Gear, "알림 모으기 설정", onSettings, tint = c.sub)
         }
         Row(Modifier.padding(start = 16.dp, top = 2.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("확인 대기 ${pending.size}", "처리 내역").forEachIndexed { i, label ->
+            listOf("확인 대기 ${pending.size}", "처리 완료 · 제외").forEachIndexed { i, label ->
                 val on = i == tab
                 Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) c.pri else c.card).clickable(role = Role.Tab) { tab = i }
                     .padding(horizontal = 14.dp).semantics { contentDescription = label + if (on) ", 선택됨" else "" }, contentAlignment = Alignment.Center) {
@@ -125,30 +127,36 @@ fun InboxScreen(vm: LedgerViewModel, onBack: () -> Unit, onSettings: () -> Unit,
             }
         }
         if (tab == 0) {
+            val same = remember(pending) { kr.co.chagok.collect.Matching.sameInInbox(pending) }
             val suggestions = pending.map { it to vm.suggest(it, data) }
-            val quickCount = suggestions.count { it.second.quick }
+            // 일괄 저장 대상: 확실하고(분류·금액·종류) 다른 알림 · 기존 내역과 겹치지 않는 것만
+            val quickIds = suggestions.filter { (i, sg) -> sg.quick && i.id !in same && kr.co.chagok.collect.Matching.duplicate(sg.entry, data.entries) == null }.map { it.first.id }.toSet()
+            val quickCount = quickIds.size
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
                 if (pending.isEmpty()) item { EmptyInbox(Collector.enabled(context), onSettings) }
                 items(suggestions, key = { it.first.id }) { (item, sg) ->
-                    InboxCard(item, sg, icons, onOriginal = { original = item },
-                        onQuick = { quickSave(item, sg.entry) }, onEdit = { onEdit(item, sg.entry) }, onIgnore = { vm.ignoreInbox(item) })
+                    InboxCard(item, sg, icons, same[item.id], onOriginal = { original = item },
+                        onQuick = { quickSave(item, sg.entry) }, onEdit = { onEdit(item, sg.entry) }, onIgnore = { vm.ignoreInbox(item) },
+                        onAsExpense = { onEdit(item, sg.entry.copy(kind = Kind.EXPENSE, toAccount = "", counterparty = item.party)) },
+                        onFindOriginal = { cancelFor = item })
                 }
-                if (quickCount >= 2) item {
+                if (quickCount >= 1) item {
                     Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).height(50.dp).clip(RoundedCornerShape(16.dp)).background(c.ink)
                         .clickable(role = Role.Button) {
                             vm.saveAllSuggested { saved, left ->
                                 Toast.makeText(context, "${saved}건 저장했어요" + if (left > 0) " · 확인이 필요한 ${left}건은 남겨뒀어요" else "", Toast.LENGTH_LONG).show()
                             }
                         }, contentAlignment = Alignment.Center) {
-                        Text("추천대로 ${quickCount}건 모두 저장", color = c.bg, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("확실한 내역만 일괄 저장 (${quickCount}건)", color = c.bg, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                     }
-                    Text("분류가 확실한 것만 저장하고, 중복 의심·확인 필요는 남겨요", color = c.mut, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text("저장 ${quickCount}건 · 확인이 필요한 ${pending.size - quickCount}건은 남겨요 (취소·이체·중복 후보·분류 없음)", color = c.mut, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 16.dp, end = 16.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         } else {
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
                 if (handled.isEmpty()) item { Text("처리한 알림이 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(24.dp)) }
-                items(handled, key = { it.id }) { item -> HistoryRow(item, onOriginal = { original = item }, onRestore = { vm.restoreInbox(item) }) }
+                items(handled, key = { it.id }) { item -> HistoryRow(item, onOriginal = { original = item }, onRestore = { vm.restoreInbox(item) },
+                    onUnsave = { vm.unsaveInbox(item) { ok -> toast(if (ok) "저장한 내역을 지우고 확인 대기로 돌렸어요" else "취소 반영은 되돌릴 수 없어요. 원래 내역을 직접 고쳐 주세요") } }) }
                 if (handled.isNotEmpty()) item {
                     Text("처리 내역 비우기", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 20.dp, top = 14.dp).clip(RoundedCornerShape(8.dp)).clickable { askClear = true }.padding(6.dp))
@@ -158,12 +166,16 @@ fun InboxScreen(vm: LedgerViewModel, onBack: () -> Unit, onSettings: () -> Unit,
     }
 
     original?.let { o -> OriginalSheet(o) { original = null } }
-    dup?.let { (item, entry, same) ->
+    dup?.let { (item, entry, sameDup) ->
+        val same = sameDup.entry
         ModalBottomSheet(onDismissRequest = { dup = null }, containerColor = c.card) {
             Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 24.dp)) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFFFF3CC)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("⚠", color = Color(0xFF7A5600), fontSize = 16.sp)
-                    Text("같은 날짜·금액 내역이 이미 있어요", color = Color(0xFF7A5600), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+                    Column(Modifier.padding(start = 8.dp)) {
+                        Text(if (sameDup.strong) "같은 거래로 보이는 내역이 있어요" else "비슷한 내역이 있어요", color = Color(0xFF7A5600), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(sameDup.why, color = Color(0xFF7A5600), fontSize = 12.sp)
+                    }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp).border(1.dp, c.line, RoundedCornerShape(16.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     val root = same.category.substringBefore(" › ")
@@ -175,18 +187,21 @@ fun InboxScreen(vm: LedgerViewModel, onBack: () -> Unit, onSettings: () -> Unit,
                     Text(num(same.amount), color = if (same.kind == Kind.INCOME) c.inc else c.pri, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Text("알림 원문", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp, start = 2.dp))
-                Text((item.title + "\n" + item.body).trim(), color = c.ink, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().heightIn(max = 140.dp).clip(RoundedCornerShape(14.dp)).background(c.card2).padding(12.dp))
+                Text(kr.co.chagok.collect.Matching.mask((item.title + "\n" + item.body).trim()), color = c.ink, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().heightIn(max = 140.dp).clip(RoundedCornerShape(14.dp)).background(c.card2).padding(12.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(c.card2).clickable(role = Role.Button) { vm.ignoreInbox(item); dup = null }, contentAlignment = Alignment.Center) {
-                        Text("중복이라 무시", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(c.card2).clickable(role = Role.Button) {
+                        // 기존 내역과 연결: 새로 저장하지 않고 그 내역으로 처리 표시
+                        vm.markInboxSaved(item, same.id); dup = null }, contentAlignment = Alignment.Center) {
+                        Text("기존 내역과 연결", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(c.pri).clickable(role = Role.Button) { vm.saveInbox(item, entry); dup = null }, contentAlignment = Alignment.Center) {
-                        Text("그래도 저장", color = c.onPri, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("별도 거래로 저장", color = c.onPri, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
         }
     }
+    cancelFor?.let { item -> CancelSheet(vm, item, data.entries, Collector.assetFor(context, item.pkg), icons, ::toast) { cancelFor = null } }
     if (askClear) kr.co.chagok.ui.common.ConfirmSheet("처리 내역을 비울까요?", "저장하거나 무시한 알림 목록을 지워요. 가계부 내역과 확인 대기 알림은 그대로예요.", "비우기",
         onConfirm = { vm.clearInboxHistory(); askClear = false }, onDismiss = { askClear = false })
 }
@@ -204,7 +219,8 @@ private fun EmptyInbox(enabled: Boolean, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun InboxCard(item: InboxEntity, sg: kr.co.chagok.collect.Suggestion, icons: Map<String, String>, onOriginal: () -> Unit, onQuick: () -> Unit, onEdit: () -> Unit, onIgnore: () -> Unit) {
+private fun InboxCard(item: InboxEntity, sg: kr.co.chagok.collect.Suggestion, icons: Map<String, String>, sameAs: InboxEntity?, onOriginal: () -> Unit, onQuick: () -> Unit, onEdit: () -> Unit, onIgnore: () -> Unit,
+                      onAsExpense: () -> Unit, onFindOriginal: () -> Unit) {
     val c = LocalAppColors.current
     val e = sg.entry
     val income = e.kind == Kind.INCOME
@@ -228,12 +244,23 @@ private fun InboxCard(item: InboxEntity, sg: kr.co.chagok.collect.Suggestion, ic
                 Text(NotificationParser.label(item.kind), color = kc, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
+        if (sameAs != null) Text("ⓘ " + (if (kr.co.chagok.collect.Matching.approvalNo(item.body).isNotEmpty() && kr.co.chagok.collect.Matching.approvalNo(item.body) == kr.co.chagok.collect.Matching.approvalNo(sameAs.body))
+            "승인번호가 같은 알림이 ${sameAs.appName.ifBlank { "다른 앱" }}에서도 왔어요 · 하나만 저장하세요" else "${sameAs.appName.ifBlank { "다른 앱" }} 알림과 같은 거래로 보여요 (같은 금액 · 3분 안)"),
+            color = Color(0xFF8A5A00), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         if (sg.note.isNotEmpty()) Text("ⓘ " + sg.note, color = Color(0xFF8A5A00), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-        else if (sg.reason.isNotEmpty()) Text("✨ " + sg.reason, color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        else if (sg.reason.isNotEmpty()) Text("✨ 추천 근거: " + sg.reason, color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (sg.quick) Btn("바로 저장", kc, Color.White, 1.4f, onQuick)
-            Btn("고쳐서 저장", if (sg.quick) c.card2 else c.pri, if (sg.quick) c.ink else c.onPri, 1.2f, onEdit)
-            Btn("무시", c.card2, c.sub, 0.7f, onIgnore)
+            when (item.kind) {
+                // 취소: 원거래를 찾아 연결한 뒤 반영
+                "cancel" -> Btn("원거래 찾기", c.pri, c.onPri, 1.4f, onFindOriginal)
+                // 송금 · 이체: 지출인지 이체인지 고름
+                "transfer" -> { Btn("지출로 저장", c.pri, c.onPri, 1.1f, onAsExpense); Btn("이체로 저장", c.card2, c.ink, 1.1f, onEdit) }
+                else -> {
+                    if (sg.quick && sameAs == null) Btn("바로 저장", kc, Color.White, 1.4f, onQuick)
+                    Btn("고쳐서 저장", if (sg.quick && sameAs == null) c.card2 else c.pri, if (sg.quick && sameAs == null) c.ink else c.onPri, 1.2f, onEdit)
+                }
+            }
+            Btn("제외", c.card2, c.sub, 0.7f, onIgnore)
         }
     }
 }
@@ -245,7 +272,7 @@ private fun androidx.compose.foundation.layout.RowScope.Btn(label: String, bg: C
 }
 
 @Composable
-private fun HistoryRow(item: InboxEntity, onOriginal: () -> Unit, onRestore: () -> Unit) {
+private fun HistoryRow(item: InboxEntity, onOriginal: () -> Unit, onRestore: () -> Unit, onUnsave: () -> Unit) {
     val c = LocalAppColors.current
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c, 18.dp).clickable(onClick = onOriginal).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -259,8 +286,10 @@ private fun HistoryRow(item: InboxEntity, onOriginal: () -> Unit, onRestore: () 
         }
         val saved = item.status == InboxStatus.SAVED
         Box(Modifier.clip(RoundedCornerShape(10.dp)).background(if (saved) c.incSoft else c.card2).padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Text(if (saved) "저장됨" else "무시함", color = if (saved) c.incInk else c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(if (saved) (if (item.kind == "cancel") "취소 반영" else "저장됨") else "제외함", color = if (saved) c.incInk else c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
+        if (saved && item.kind != "cancel" && item.entryId > 0) Text("저장 취소", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onUnsave).padding(6.dp).semantics { contentDescription = "저장한 내역 지우고 다시 확인 대기로" })
         if (!saved) Text("되돌리기", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onRestore).padding(6.dp).semantics { contentDescription = "다시 확인 대기로" })
     }
@@ -276,13 +305,62 @@ fun OriginalSheet(item: InboxEntity, onDismiss: () -> Unit) {
                 AppPill(item)
                 Text("받은 시각 " + whenLabel(item.postedAt), color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
             }
-            Text("알림 원문", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
+            var reveal by remember(item.id) { mutableStateOf(false) }
+            Row(Modifier.padding(top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("알림 원문", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Text(if (reveal) "번호 가리기" else "가린 번호 보기", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { reveal = !reveal }.padding(10.dp))
+            }
+            // 카드 · 계좌번호처럼 긴 숫자는 기본으로 가림. 눌러서 펼칠 때만 그대로 보임
+            val raw = (item.title + "\n" + item.body).trim()
             SelectionContainer {
-                Text((item.title + "\n" + item.body).trim(), color = c.ink, fontSize = 14.sp, lineHeight = 21.sp,
+                Text(if (reveal) raw else kr.co.chagok.collect.Matching.mask(raw), color = c.ink, fontSize = 14.sp, lineHeight = 21.sp,
                     modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()).clip(RoundedCornerShape(14.dp)).background(c.card2).padding(14.dp))
             }
             Text("읽은 값 · ${NotificationParser.label(item.kind)} · ${if (item.amount > 0) num(item.amount) + "원" else "금액 없음"} · ${item.date}${if (item.time.isNotEmpty()) " " + item.time else ""}" +
                 (if (item.party.isNotEmpty()) " · ${item.party}" else ""), color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         }
+    }
+}
+
+/** 취소 · 환불 알림 → 원래 내역 고르기 → 부분이면 금액을 줄이고, 전액이면 지움 (명세 2.4) */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CancelSheet(vm: LedgerViewModel, item: InboxEntity, entries: List<EntryEntity>, appAsset: String, icons: Map<String, String>, toast: (String) -> Unit, onDismiss: () -> Unit) {
+    val c = LocalAppColors.current
+    val list = remember(item, entries) { kr.co.chagok.collect.Matching.cancelCandidates(item, entries, appAsset) }
+    var again by remember { mutableStateOf<EntryEntity?>(null) }
+    fun apply(e: EntryEntity, force: Boolean) = vm.applyCancel(item, e, force) { msg, ok ->
+        if (!ok && msg.startsWith("같은 날 같은 금액")) again = e else { toast(msg); if (ok) onDismiss() }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.card) {
+        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 24.dp)) {
+            Text("원거래 찾기", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+            Text("취소 ${num(item.amount)}원 · ${item.date}" + (if (item.party.isNotBlank()) " · ${item.party}" else ""), color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            Text("고른 내역에서 취소 금액만큼 빼요. 금액이 같으면 전액 취소라 그 내역을 지워요.", color = c.mut, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
+            if (list.isEmpty()) Text("90일 안에 취소 금액 이상인 지출이 없어요. 원래 내역을 찾지 못하면 알림을 확인 대기로 두거나, 고쳐서 저장(수입 등)으로 넣어 주세요.",
+                color = c.sub, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(vertical = 12.dp))
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                items(list, key = { it.id }) { e ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(c.card2).clickable(role = Role.Button) { apply(e, false) }
+                        .padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val root = e.category.substringBefore(" › ")
+                        CategoryBadge(root, icons["0:$root"] ?: "", e.kind, 36.dp)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(e.note.ifBlank { e.counterparty.ifBlank { e.category.ifBlank { "내역" } } }, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${e.date} · ${assetLabel(e.account)}", color = c.sub, fontSize = 12.sp, maxLines = 1)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(num(e.amount), color = c.pri, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(if (e.amount == item.amount) "전액 취소" else "→ ${num(e.amount - item.amount)}", color = c.sub, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    again?.let { e ->
+        kr.co.chagok.ui.common.ConfirmSheet("이미 반영된 취소일 수 있어요", "이 내역에 같은 날 같은 금액(${num(item.amount)}원) 취소가 이미 반영돼 있어요. 다른 앱에서 온 같은 알림이면 제외하세요.",
+            "그래도 반영", onConfirm = { again = null; apply(e, true) }, onDismiss = { again = null })
     }
 }

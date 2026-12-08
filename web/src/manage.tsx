@@ -262,7 +262,7 @@ export function AssetEditorPage({ original, onClose }: { original: Asset | null;
         <Segmented items={['가족 공통', '나만']} selected={a.owner === own.me ? 1 : 0} onSelect={i => up({ owner: i === 1 ? own.me : '' })} />
         <div class="mut" style={{ fontSize: 12, marginTop: 8 }}>{a.owner === own.me ? '내 입력 창에만 보여요. 가족은 자산 화면에서 보기만 해요' : '가족 모두 입력할 때 고를 수 있어요'}</div>
       </div>}
-      {k === AssetKind.CARD && <div class="mut" style={{ fontSize: 12, padding: '8px 22px 0' }}>카드번호 · 유효기간 · CVC 는 휴대폰 bud. 에서만 넣을 수 있어요 (서버에 올리지 않아요)</div>}
+      {k === AssetKind.CARD && <div class="mut" style={{ fontSize: 12, padding: '8px 22px 0' }}>카드번호 · 유효기간 · CVC 는 저장하지 않아요. 뒤 4자리만 넣어 주세요</div>}
       {original && <>
         <div class="sub" style={{ fontSize: 13, padding: '14px 22px 0' }}>{used ? `이 자산을 쓴 내역 ${numFmt(used)}건` : '아직 이 자산을 쓴 내역이 없어요'}</div>
         <div class="btn2">

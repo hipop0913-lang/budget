@@ -62,7 +62,7 @@ import kr.co.chagok.ui.theme.LocalAppColors
 import kr.co.chagok.ui.lock.AppLock
 import kr.co.chagok.ui.lock.LockScreen
 
-/** FragmentActivity: CVC 본인 확인(BiometricPrompt)에 필요 */
+/** FragmentActivity: 본인 확인(BiometricPrompt, 앱 잠금 등)에 필요 */
 class MainActivity : FragmentActivity() {
     private val vm: LedgerViewModel by viewModels()
 

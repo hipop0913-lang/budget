@@ -33,24 +33,64 @@ private val NEW_TABLES = setOf("schedules", "schedule_runs", "installments_v2", 
 class Backup(private val context: Context, private val db: AppDatabase) {
     private val dao = db.dao()
 
+    companion object {
+        /** 이 앱이 쓰고 읽을 수 있는 새 앱 백업 판. 더 큰 판은 막는다 (암호화하지 않은 JSON 파일) */
+        const val VERSION = 1
+    }
+
     fun legacyFile(): File = File(context.filesDir, "legacy-backup.json")
 
-    /** 백업 파일이 맞는지 미리 확인하고 들어 있는 건수를 센다 */
+    /** 백업 파일이 맞는지 미리 확인하고 들어 있는 건수를 센다 (손상 · 지원하지 않는 판은 여기서 막음, 아무것도 바꾸지 않음) */
     fun inspect(text: String): Map<String, Int> {
-        val root = JSONObject(text)
+        val root = runCatching { JSONObject(text) }.getOrElse { throw IllegalArgumentException("파일이 손상됐거나 백업 파일이 아니에요") }
         val format = root.optString("format")
         require(format == "pocket-ledger" || format == "chagok") { "가계부 백업 파일이 아니에요" }
-        val tables = root.getJSONObject("tables")
+        checkVersion(root)
+        val tables = root.optJSONObject("tables") ?: throw IllegalArgumentException("파일이 손상됐어요 (표가 없음)")
         val out = linkedMapOf<String, Int>()
         for (key in tables.keys()) out[key] = tables.getJSONArray(key).length()
         return out
     }
 
-    /** 기존 내용을 지우고 백업으로 바꾼다 */
-    suspend fun import(text: String, settings: Settings): ImportResult {
-        val root = JSONObject(text)
+    private fun checkVersion(root: JSONObject) {
+        if (root.optString("format") == "chagok" && root.optInt("version", 1) > VERSION)
+            throw IllegalArgumentException("더 새로운 bud. 에서 만든 백업이에요. 앱을 업데이트한 뒤 불러와 주세요")
+    }
+
+    /** 지금 기기의 건수 (복원 전 비교용) */
+    suspend fun currentCounts(): Map<String, Int> = linkedMapOf(
+        "entries" to dao.allEntries().size, "assets" to dao.allAssets().size, "categories" to dao.allCategories().size,
+        "schedules" to dao.allSchedules().size, "receipts" to (Receipts.dir(context).listFiles()?.size ?: 0),
+    )
+
+    private fun safetyDir() = File(context.filesDir, "restore-backups")
+
+    /**
+     * 복원 직전 지금 자료를 앱 안 restore-backups 폴더에 저장하고, 다시 읽어 검증한다. 실패하면 예외(복원 중단).
+     * 최근 5개만 남긴다. 저장 공간이 부족하면 여기서 실패해 기존 자료를 건드리지 않는다.
+     */
+    suspend fun safetyCopy(settings: Settings): File {
+        val dir = safetyDir().also { it.mkdirs() }
+        val f = File(dir, "before-restore-${System.currentTimeMillis()}.json")
+        val text = export(settings)
+        f.writeText(text)
+        val back = runCatching { inspect(f.readText()) }.getOrNull()
+        if (back == null || back["entries"] != dao.allEntries().size) { f.delete(); throw IllegalStateException("지금 자료를 먼저 백업하지 못해 복원을 멈췄어요. 저장 공간을 확인해 주세요") }
+        dir.listFiles()?.sortedByDescending { it.name }?.drop(5)?.forEach { it.delete() }
+        return f
+    }
+
+    fun safetyCopies(): List<File> = safetyDir().listFiles()?.sortedByDescending { it.name }.orEmpty()
+
+    /**
+     * 기존 내용을 지우고 백업으로 바꾼다. 먼저 파일 전체를 읽어 검사하고(실패하면 아무것도 안 바꿈),
+     * 지금 자료를 safetyCopy 로 저장 · 검증한 뒤, 한 트랜잭션으로 바꾼다(중간에 앱이 꺼지면 SQLite 가 되돌림).
+     */
+    suspend fun import(text: String, settings: Settings, keepSafetyCopy: Boolean = true): ImportResult {
+        val root = runCatching { JSONObject(text) }.getOrElse { throw IllegalArgumentException("파일이 손상됐거나 백업 파일이 아니에요") }
         val format = root.optString("format")
         require(format == "pocket-ledger" || format == "chagok") { "가계부 백업 파일이 아니에요" }
+        checkVersion(root)
         val tables = root.getJSONObject("tables")
         val legacy = format == "pocket-ledger"
 
@@ -98,6 +138,8 @@ class Backup(private val context: Context, private val db: AppDatabase) {
         val budgets = rows(tables, "budgets").map { BudgetEntity(it.getString("month"), it.getString("category"), it.getLong("amount")) }
         val notes = rows(tables, "notes").map { NoteEntity(month = it.getString("month"), body = it.getString("body"), uid = it.optString("uid", "")) }
 
+        // 여기까지 오면 파일은 다 읽힘. 바꾸기 전에 지금 자료 백업 (실패하면 중단)
+        if (keepSafetyCopy && dao.allEntries().isNotEmpty()) safetyCopy(settings)
         db.withTransaction {
             dao.clearEntries(); dao.clearCategories(); dao.clearAssets(); dao.clearAssetGroups(); dao.clearBudgets(); dao.clearNotes()
             dao.clearSchedules(); dao.clearScheduleRuns(); dao.clearInstallments(); dao.clearInstallmentParts(); dao.clearFavorites()
@@ -165,7 +207,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
                 .put("memo", it.memo).put("position", it.position).put("hidden", it.hidden).put("archived", it.archived)
                 .put("kind", it.kind).put("bankName", it.bankName).put("color", it.color).put("border", it.border)
                 .put("last4", it.last4).put("payDay", it.payDay).put("payAccount", it.payAccount).put("owner", it.owner)
-            // CVC는 보안상 백업에 넣지 않는다
+            // 카드번호 · 유효기간 · CVC 는 0.30.0부터 저장하지 않고, 백업에도 넣지 않는다
         }))
         tables.put("budgets", JSONArray(dao.allBudgets().map { JSONObject().put("month", it.month).put("category", it.category).put("amount", it.amount) }))
         tables.put("notes", JSONArray(dao.allNotes().map { JSONObject().put("uid", it.uid).put("month", it.month).put("body", it.body) }))
@@ -193,7 +235,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
         }
         val legacyExtra = if (legacyFile().exists()) JSONObject(legacyFile().readText()).optJSONObject("tables") else null
         return JSONObject()
-            .put("format", "chagok").put("version", 1)
+            .put("format", "chagok").put("version", VERSION)
             .put("created", ZonedDateTime.now(ZoneId.of("Asia/Seoul")).toString())
             .put("tables", tables)
             .put("settings", JSONObject().put("month_start", settings.monthStart).put("week_start", settings.weekStart))

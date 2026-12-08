@@ -96,15 +96,20 @@ class FamilyConflictTest {
         assertEquals("B", a.updatedBy)
     }
 
-    @Test fun editAfterDeleteComesBackButDeleteAfterEditStays() = runBlocking {
+    @Test fun deleteWinsOverOfflineEditAndEditIsKept() = runBlocking {
         val t = Two()
-        // 엄마가 지운 뒤 (아직 못 받은) 아빠가 고치면: 고친 게 나중 → 다시 살아남
+        // 0.30.0: 엄마가 지운 뒤 (아직 못 받은) 아빠가 고쳐도 되살아나지 않음 (지운 게 이김, T10)
         t.a.dao().deleteEntry(t.entry(t.a, "택시"))
         t.syncA()
         t.b.dao().saveEntry(t.entry(t.b, "택시").copy(amount = 13_000))
-        t.syncB(); t.syncA()
-        assertEquals(13_000L, t.entry(t.a, "택시").amount)
+        val r = t.syncB(); t.syncA()
+        assertTrue(t.a.dao().allEntries().none { it.note == "택시" })
+        assertTrue(t.b.dao().allEntries().none { it.note == "택시" })
         assertEquals(t.notes(t.a), t.notes(t.b))
+        assertEquals(0, t.sb.pendingCount())
+        // 아빠가 고친 내용은 조용히 사라지지 않고 돌려받음 (화면에서 알리고 되살리기)
+        assertEquals(listOf("택시" to 13_000L), r.dropped.map { it.note to it.amount })
+        assertEquals(true, t.server.docs["${t.hid}/entries"]!!.values.single { it.first["note"] == "택시" }.first["deleted"])
 
         // 아빠가 고친 뒤 엄마가 지우면: 지운 게 나중 → 둘 다 없음
         t.b.dao().saveEntry(t.entry(t.b, "점심").copy(amount = 11_000))

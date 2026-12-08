@@ -1,6 +1,5 @@
 package kr.co.chagok
 
-import kr.co.chagok.data.CardVault
 import kr.co.chagok.data.EntryEntity
 import kr.co.chagok.data.Kind
 import kr.co.chagok.ui.entry.Calc
@@ -36,26 +35,6 @@ class CalcTest {
         assertEquals("", type("1", "+", "2", "C"))
         assertEquals("12+", type("12", "+", "3", "⌫"))
         assertEquals("12,000 + 3,500 × 2", Calc.pretty("12000+3500*2"))
-    }
-
-    @Test fun cardNumber() {
-        assertEquals(true, CardVault.validNumber("4111111111111111")) // 검증식 맞는 시험용 번호
-        assertEquals(true, CardVault.validNumber("378282246310005")) // 15자리(아멕스 시험용)
-        assertEquals(false, CardVault.validNumber("4111111111111112")) // 한 자리 틀림
-        assertEquals(false, CardVault.validNumber("4111")) // 너무 짧음
-        assertEquals("4111111111111111", CardVault.cleanNumber("4111-1111 1111 1111"))
-        assertEquals("4111 1111 1111 1111", CardVault.format("4111111111111111"))
-        assertEquals("3782 822463 10005", CardVault.format("378282246310005"))
-        // 유효기간
-        assertEquals(true, CardVault.validExpiry("0829"))
-        assertEquals(false, CardVault.validExpiry("1329")) // 13월 없음
-        assertEquals(false, CardVault.validExpiry("0029"))
-        assertEquals(false, CardVault.validExpiry("082"))
-        assertEquals("08/29", CardVault.formatExpiry("0829"))
-        val dec26 = java.time.LocalDate.of(2026, 12, 3)
-        assertEquals(false, CardVault.expired("1226", dec26)) // 이번 달 말까지 유효
-        assertEquals(true, CardVault.expired("1126", dec26))
-        assertEquals(false, CardVault.expired("0129", dec26))
     }
 
     @Test fun moneyCommasAndBorders() {

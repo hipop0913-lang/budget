@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 따로 설치하는 시험용 앱 이름 (기존 bud. 와 홈 화면에서 구분) -->
-<resources>
-    <string name="app_name">bud. 0.30</string>
-</resources>

@@ -9,8 +9,6 @@ plugins {
 // 없으면 가족 가계부 없이 지금처럼 기기 안에서만 동작한다.
 if (file('google-services.json').exists()) {
     apply plugin: 'com.google.gms.google-services'
-    // 따로 설치하는 시험용(preview)은 Firebase 에 등록된 패키지가 아니라 설정을 넣지 않음 → 동기화 없이 기기 안에서만
-    tasks.configureEach { t -> if (t.name.toLowerCase().contains('previewgoogleservices')) t.enabled = false }
 }
 
 // 서명 키 정보는 저장소 밖(keystore.properties, .gitignore)에 둔다.
@@ -51,14 +49,6 @@ android {
             if (keystoreFile.exists()) {
                 signingConfig signingConfigs.release
             }
-        }
-        // 기존 bud. 와 따로 설치되는 시험용 앱 (패키지 kr.co.chagok.preview, 이름 "bud. 0.30").
-        // 자료는 기존 앱과 완전히 분리 · 가족 동기화는 꺼짐(Firebase 에 이 패키지가 등록돼 있지 않음). 기존 앱 자료는 백업 파일로 옮겨서 시험
-        preview {
-            initWith release
-            applicationIdSuffix '.preview'
-            versionNameSuffix '-preview'
-            matchingFallbacks = ['release']
         }
     }
 

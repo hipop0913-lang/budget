@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- moa. 앱 아이콘 (0.31.1): 코랄 집게 판에 끼운 영수증 한 장, 합계 자리에 코랄 점. 글자 없음 -->
+<!-- moa. 앱 아이콘 (0.32.0): 코랄 집게 판에 끼운 영수증 한 장, 합계 자리에 코랄 점. 글자 없음 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.88" android:scaleY="0.88" android:translateY="3.5">
+    <group android:pivotX="54.4" android:pivotY="56.55" android:scaleX="0.8" android:scaleY="0.8" android:translateX="-0.4" android:translateY="-2.55">
         <group android:translateY="1.6">
         <path android:fillColor="#D2463C" android:pathData="M37.5 29H70.5A6 6 0 0 1 76.5 35V79A6 6 0 0 1 70.5 85H37.5A6 6 0 0 1 31.5 79V35A6 6 0 0 1 37.5 29Z"/>
         </group>

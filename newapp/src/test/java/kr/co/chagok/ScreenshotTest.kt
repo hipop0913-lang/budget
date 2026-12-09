@@ -799,7 +799,7 @@ class ScreenshotTest {
         app.settings.introSeen = false
         rule.mainClock.autoAdvance = false
         rule.activityRule.scenario.recreate()
-        val times = listOf(0L, 300L, 600L, 900L, 1200L, 1450L, 1750L, 2250L)
+        val times = listOf(0L, 300L, 600L, 900L, 1200L, 1400L, 1600L, 1750L, 2250L)
         for ((i, ms) in times.withIndex()) {
             if (i > 0) rule.mainClock.advanceTimeBy(ms - times[i - 1])
             val root = rule.activity.window.decorView

@@ -13,6 +13,7 @@ import { getPrefs } from './prefs'
 import { Recur, Schedule } from './recur'
 import { InstallmentPage, RecurPage, ScheduleEditorPage } from './recurpage'
 import { endSelect, useSelection } from './selection'
+import { Splash, wantSplash } from './splash'
 import { StatsScreen } from './stats'
 import { confirmRun, copyToToday, deleteEntries, restoreEntries } from './store'
 import { suggest } from './suggest'
@@ -46,7 +47,17 @@ function takeSmsFromUrl(): string | null {
 
 const standalone = () => (navigator as unknown as { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches
 
+/** 맨 바깥: 앱을 열 때 "집게 판" 시작 화면을 한 번 덮어 보여 줌 (로그인 · 초대 화면 위에도) */
 export function App() {
+  // 주소의 #sms= 를 지우기 전에 정해야 함 (단축어로 열면 건너뜀). 부모가 먼저 그려지므로 Main 보다 먼저 정해짐
+  const [splash, setSplash] = useState(wantSplash)
+  return <>
+    <Main />
+    {splash && <Splash onDone={() => setSplash(false)} />}
+  </>
+}
+
+function Main() {
   const s = useStore()
   const [tab, setTab] = useState(0)
   const [stack, setStack] = useState<Route[]>([])

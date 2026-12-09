@@ -17,12 +17,12 @@ export function Intro({ onDone }: { onDone: () => void }) {
   return (
     <div class="screen">
       <div class="hero2">
-        <div class="logo">bud<span class="dt">.</span></div>
+        <img class="logo" src="/icon-180.png" alt="moa." />
         <h2>아이폰에선<br />홈 화면에 추가해서 써요</h2>
         <div class="sub small">앱처럼 아이콘이 생기고, 주소창 없이 열려요.</div>
       </div>
       <div class="card steps">
-        {['아래 공유 버튼 누르기', '\'홈 화면에 추가\' 고르기', '홈 화면의 bud. 아이콘으로 열기', 'Google로 로그인 → 초대 코드 입력'].map((t, i) => (
+        {['아래 공유 버튼 누르기', '\'홈 화면에 추가\' 고르기', '홈 화면의 moa. 아이콘으로 열기', 'Google로 로그인 → 초대 코드 입력'].map((t, i) => (
           <div class="step" key={i}><span class="n">{i + 1}</span>{t}</div>
         ))}
       </div>
@@ -37,9 +37,9 @@ export function Login() {
   return (
     <div class="screen">
       <div class="hero2">
-        <div class="logo">bud<span class="dt">.</span></div>
+        <img class="logo" src="/icon-180.png" alt="moa." />
         <h2>가족 가계부에<br />로그인해요</h2>
-        <div class="sub small">안드로이드 bud.에서 가족을 만든 사람에게 초대 코드를 받아 두세요.</div>
+        <div class="sub small">안드로이드 moa.에서 가족을 만든 사람에게 초대 코드를 받아 두세요.</div>
       </div>
       <div style={{ marginTop: 28 }}><button class="btn" onClick={() => { clearError(); signIn() }}>Google로 로그인</button></div>
       {s.error && <div class="err">{s.error}</div>}
@@ -48,7 +48,7 @@ export function Login() {
 }
 
 export function NotConfigured() {
-  return <div class="center"><div><div class="logo" style={{ margin: '0 auto 16px' }}>bud<span class="dt">.</span></div><div class="b">아직 준비 중이에요</div><div class="sub small">Firebase 웹 설정 없이 만든 화면이에요.</div></div></div>
+  return <div class="center"><div><img class="logo" style={{ margin: '0 auto 16px' }} src="/icon-180.png" alt="moa." /><div class="b">아직 준비 중이에요</div><div class="sub small">Firebase 웹 설정 없이 만든 화면이에요.</div></div></div>
 }
 
 /** 초대 코드 8자리로 들어가기 */
@@ -83,7 +83,7 @@ export function Join() {
     <div class="screen">
       <div class="hero2" style={{ paddingTop: 20 }}>
         <h2 style={{ marginTop: 0 }}>초대 코드를 넣어 주세요</h2>
-        <div class="sub small">{s.removed ? '가족 가계부에서 빠졌어요. 다시 들어가려면 새 코드가 필요해요.' : '휴대폰 bud. › 더보기 › 가족 가계부에서 만든 8자리예요.'}</div>
+        <div class="sub small">{s.removed ? '가족 가계부에서 빠졌어요. 다시 들어가려면 새 코드가 필요해요.' : '휴대폰 moa. › 더보기 › 가족 가계부에서 만든 8자리예요.'}</div>
       </div>
       <div class="code">
         {Array.from({ length: 8 }, (_, i) => <span key={i} class={`box ${i === code.length ? 'cur' : ''}`}>{code[i] ?? ''}</span>)}
@@ -115,16 +115,17 @@ export function Join() {
   )
 }
 
-/** 단축어 만드는 법 (문자 오면 웹 bud.을 열어 채움) */
+/** 단축어 만드는 법 (문자 오면 웹 moa.를 열어 채움) */
 export function Guide({ onBack }: { onBack: () => void }) {
   const url = `${location.origin}/add#sms=`
   const [copied, setCopied] = useState(false)
   const steps = [
-    '단축어 앱 › 아래 \'자동화\' › 오른쪽 위 + › \'메시지\'',
-    '\'메시지에 포함\'에 승인 (또는 \'보낸 사람\'에 카드사·은행 번호) › \'즉시 실행\' 켜기 › 다음',
-    '\'새로운 빈 자동화\' › 동작 추가에서 \'URL 인코딩\' 검색해 넣기 › 입력을 \'단축어 입력\'의 \'내용\'으로',
-    '\'텍스트\' 동작 넣고 아래 주소를 붙여넣은 뒤, 바로 뒤에 \'URL 인코딩된 텍스트\' 변수 넣기',
-    '\'URL 열기\' 동작 넣기 (입력: 위 텍스트) › 완료',
+    '단축어 앱 › 보관함의 \'자동화\' › 아래 + (예전 iOS 는 아래 \'자동화\' 탭 › 오른쪽 위 +)',
+    '검색창 아래 \'자동화\' › \'메시지\' › 조건을 \'메시지 · 다음을 포함 · 승인\' 으로',
+    '\'실행 전에 확인\' 끄기 (예전 iOS 는 \'즉시 실행\')',
+    '검색에서 \'URL 인코딩\' 넣기 › 입력은 \'단축어 입력\' (받기: 텍스트)',
+    '\'텍스트\' 넣고 아래 주소를 붙여넣은 뒤, 맨 끝에 \'URL 인코딩된 텍스트\' 변수 넣기',
+    '\'URL 열기\' 넣기 (입력: 위 텍스트) › 왼쪽 위 ‹ 로 저장',
   ]
   return (
     <div class="screen">

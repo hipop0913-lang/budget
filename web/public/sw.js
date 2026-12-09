@@ -1,5 +1,5 @@
 // 앱 화면 파일만 저장 (가계부 자료는 Firestore 가 기기에 따로 저장). 새 버전이 있으면 다음에 열 때 바뀜
-const CACHE = 'chagok-shell-v1'
+const CACHE = 'chagok-shell-v2'
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/', '/manifest.webmanifest', '/icon-180.png']))) })
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())))
 self.addEventListener('fetch', e => {

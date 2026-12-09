@@ -287,7 +287,7 @@ export function AssetEditorPage({ original, onClose }: { original: Asset | null;
       {sheet === 'payday' && <AmountSheet title="결제일" hint="매달 며칠에 카드값이 나가요? (1~31)" initial={a.payDay} money={false} suffix="일" maxDigits={2}
         check={v => (v < 1 || v > 31 ? '1~31 사이로 넣어 주세요' : null)} extra={a.payDay ? { label: '결제일 없애기', onClick: () => { up({ payDay: 0 }); setSheet('') } } : undefined}
         onSave={v => { up({ payDay: v }); setSheet('') }} onClose={() => setSheet('')} />}
-      {sheet === 'balance' && <AmountSheet title="시작 잔액" hint="bud. 을 쓰기 전 이 자산에 있던 돈" initial={a.openingBalance} check={v => (v < 0 ? '0 이상으로 넣어 주세요' : null)}
+      {sheet === 'balance' && <AmountSheet title="시작 잔액" hint="moa.를 쓰기 전 이 자산에 있던 돈" initial={a.openingBalance} check={v => (v < 0 ? '0 이상으로 넣어 주세요' : null)}
         onSave={v => { up({ openingBalance: v }); setSheet('') }} onClose={() => setSheet('')} />}
       {sheet === 'delete' && original && <AssetDeleteFlow a={original} onClose={() => setSheet('')} onDone={onClose} />}
     </div>

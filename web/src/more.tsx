@@ -8,7 +8,7 @@ import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
 import { leave, rename, signOut } from './store'
 
-export const VERSION = '0.31.1'
+export const VERSION = '0.32.0'
 
 const Back = TopBar
 
@@ -57,7 +57,7 @@ export function MoreScreen({ open }: { open: (p: MorePage) => void }) {
       </div>
       <div style={{ height: 12 }} />
       <div class="card grp"><Line icon="gear" tone={null} title="설정" status="화면 · 계정" onClick={() => open('settings')} /></div>
-      <div class="ver">bud. 웹 {VERSION} · 글꼴 Pretendard (SIL OFL)</div>
+      <div class="ver">moa. 웹 {VERSION} · 글꼴 Pretendard (SIL OFL)</div>
     </div>
   )
 }
@@ -107,7 +107,7 @@ export function FamilyPage({ onBack }: { onBack: () => void }) {
         <div class="row">
           <div class="grow">
             <div class="b" style={{ fontSize: 20 }}>{s.household?.name}</div>
-            <div class="sub small">{members.length}명 · 휴대폰 bud.과 같은 가계부예요</div>
+            <div class="sub small">{members.length}명 · 휴대폰 moa.와 같은 가계부예요</div>
           </div>
           <button class="sub" style={{ fontSize: 14, fontWeight: 700, padding: 10, borderRadius: 10 }} aria-label="이름 바꾸기" onClick={() => setEditing(true)}>편집</button>
         </div>
@@ -127,7 +127,7 @@ export function FamilyPage({ onBack }: { onBack: () => void }) {
         <button class="line" onClick={() => signOut()}><span class="tt" style={{ marginLeft: 0 }}>로그아웃</span></button>
         {!owner && <button class="line" onClick={() => setConfirm(true)}><span class="tt" style={{ marginLeft: 0, color: 'var(--pri-ink)' }}>가족 가계부 나가기</span></button>}
       </div>
-      {owner && <p class="sub small" style={{ margin: '12px 22px' }}>초대 · 구성원 관리는 휴대폰 bud.에서 해요.</p>}
+      {owner && <p class="sub small" style={{ margin: '12px 22px' }}>초대 · 구성원 관리는 휴대폰 moa.에서 해요.</p>}
       {editing && <RenameSheet owner={owner} onClose={() => setEditing(false)} />}
       {confirm && <ConfirmSheet title="가족 가계부에서 나갈까요?" text="다시 들어오려면 새 초대 코드가 필요해요." confirm="나가기"
         onClose={() => setConfirm(false)} onConfirm={() => { setConfirm(false); leave().then(onBack).catch(() => {}) }} />}

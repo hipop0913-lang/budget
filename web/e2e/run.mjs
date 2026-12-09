@@ -69,7 +69,7 @@ const failures = []
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what) }
 try {
   for (const scheme of ['light', 'dark']) {
-    const ctx = await browser.newContext({ ...devices['iPhone 13'], colorScheme: scheme, locale: 'ko-KR', timezoneId: 'Asia/Seoul' })
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], colorScheme: scheme, locale: 'ko-KR', timezoneId: 'Asia/Seoul', reducedMotion: 'reduce' }) // 시작 화면 애니메이션은 건너뜀
     const page = await ctx.newPage()
     page.on('pageerror', e => failures.push('page error: ' + e.message))
     page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') console.log('console:', m.text().slice(0, 200)) })

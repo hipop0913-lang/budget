@@ -252,7 +252,7 @@ export function reason(e: unknown): string {
   const code = String((e as { code?: string })?.code ?? 'unknown').replace(/^firestore\//, '')
   const text = code === 'permission-denied' ? '권한이 없어요'
     : code === 'timeout' || code === 'unavailable' || code === 'deadline-exceeded' ? '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요'
-    : code === 'failed-precondition' ? '브라우저 저장소를 쓰지 못했어요. 다른 탭의 bud.를 닫고 다시 열어 주세요'
+    : code === 'failed-precondition' ? '브라우저 저장소를 쓰지 못했어요. 다른 탭의 moa.를 닫고 다시 열어 주세요'
     : '문제가 생겼어요'
   return `${text} (${code})`
 }
@@ -439,7 +439,7 @@ export function skipRun(s: Schedule, date: string) {
 
 /**
  * 할부 만들기 (안드로이드 createInstallment). replaceId 가 있으면 그 내역(일시불로 저장했던 것)을 지우고 할부로.
- * 날이 온 회차는 바로 넣고(ins_{할부}_{회차}), 메모 · 시각은 1회차에. 앞으로 회차는 그날 안드로이드 bud.가 넣음
+ * 날이 온 회차는 바로 넣고(ins_{할부}_{회차}), 메모 · 시각은 1회차에. 앞으로 회차는 그날 안드로이드 moa.가 넣음
  */
 export function createInstallment(e: Entry, months: number, name: string, replaceId?: string) {
   const today = todaySeoul()

@@ -132,6 +132,12 @@ try {
     check(await page.locator('.arow', { hasText: '엄마 국민카드' }).count() === 0, `${scheme}: 엄마 "나만" 카드는 내 입력 창에 안 나옴`)
     await page.locator('.arow', { hasText: '생활 신용카드' }).click()
     await shot('5-editor')
+    // 즐겨찾기: 오른쪽 위 별 → 지금 입력 넣기 → 목록에 보임
+    await page.getByRole('button', { name: '즐겨찾기', exact: true }).click()
+    await page.getByRole('button', { name: '지금 입력 넣기' }).click()
+    await page.getByRole('button', { name: '즐겨찾기 아이 학원 교재' }).waitFor()
+    if (scheme === 'light') await shot('5c-favorites')
+    await page.getByRole('dialog', { name: '지출 즐겨찾기' }).getByLabel('닫기').click()
     await page.getByRole('button', { name: '저장하기' }).click()
     await page.getByText('아이 학원 교재').first().waitFor()
     const want = scheme === 'light' ? 1 : 2, rows = page.locator('.erow', { hasText: '아이 학원 교재' }).filter({ hasText: '교육 › 교재비' })

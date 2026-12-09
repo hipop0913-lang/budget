@@ -3,11 +3,11 @@ import { ComponentChildren } from 'preact'
 import { useMemo, useState } from 'preact/hooks'
 import { evaluate, hasOp, press, pretty } from './calc'
 import { useAssetNames, useIcons } from './home'
-import { Asset, Category, Entry, Kind, SEP, Suggestion, WEEKDAYS, dateLabel, josa, numFmt, suggestions, todaySeoul, weekday } from './model'
+import { Asset, Category, Entry, Favorite, Kind, SEP, Suggestion, WEEKDAYS, dateLabel, josa, numFmt, suggestions, todaySeoul, weekday } from './model'
 import { AmountSheet, AssetMark, Avatar, Badge, ConfirmSheet, Icon, NumberPad, Segmented, Sheet, authorsOf, toast, useOwnership, useStore } from './parts'
 import { setPrefs, usePrefs } from './prefs'
 import { Recur, installmentName } from './recur'
-import { createInstallment, deleteEntry, saveEntry } from './store'
+import { createInstallment, deleteEntry, deleteFavorite, saveEntry, saveFavorite } from './store'
 import { duplicate } from './suggest'
 
 export interface EditorProps {
@@ -39,6 +39,7 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
   const [picker, setPicker] = useState<'' | 'category' | 'account' | 'to' | 'date'>('')
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [favOpen, setFavOpen] = useState(false)
   const [typing, setTyping] = useState<'' | 'note' | 'party'>('')
   const [offer, setOffer] = useState<Entry | null>(null)
   const [months, setMonths] = useState(1) // 할부 개월 (1 = 일시불)
@@ -119,6 +120,7 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
       <div class="ed-top">
         <button class="icon-btn" aria-label="입력 닫기" onClick={onClose}><Icon name="close" /></button>
         <div class="tt">{original ? '내역 수정' : draft ? draft.title : fromSms ? '문자 내역 저장' : '내역 추가'}</div>
+        <button class="icon-btn" style={{ color: 'var(--sub)' }} aria-label="즐겨찾기" onClick={() => { setActive(''); setFavOpen(true) }}><Icon name="star" /></button>
         {original && <button class="icon-btn" style={{ color: 'var(--sub)' }} aria-label="내역 삭제" onClick={() => setConfirmDelete(true)}><Icon name="trash" /></button>}
       </div>
       <div class="ed-body">
@@ -265,6 +267,21 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
       )}
       {askMonths && <AmountSheet title="할부 개월" hint="2 ~ 60개월" initial={0} money={false} suffix="개월" maxDigits={2}
         check={v => (v >= 2 && v <= 60 ? null : '2 ~ 60개월로 넣어 주세요')} onSave={v => { setMonths(v); setAskMonths(false) }} onClose={() => setAskMonths(false)} />}
+      {favOpen && <FavoriteSheet list={s.favorites.filter(f => f.kind === kind)} kindName={['지출', '수입', '이체'][kind] ?? ''} iconOf={iconOf}
+        onPick={f => {
+          setKind(f.kind); if (f.amount > 0) setAmount(String(f.amount)); setCategory(f.category)
+          if (f.account && s.assets.some(a => a.name === f.account)) setAccount(f.account)
+          setToAccount(f.toAccount); setNote(f.note); setParty(f.counterparty); setFee(f.fee > 0 ? String(f.fee) : ''); setError('')
+          setActive(f.amount > 0 ? '' : 'amount'); setFavOpen(false)
+        }}
+        onAdd={() => {
+          if (kind !== Kind.TRANSFER && !category) { toast('분류를 고르면 넣을 수 있어요'); return }
+          const nm = (note.trim() || party.trim() || category.split(SEP).pop() || '이체').slice(0, 20)
+          const ok = saveFavorite({ name: nm, kind, amount: evaluate(amount) ?? 0, category: kind === Kind.TRANSFER ? '' : category, account, toAccount: kind === Kind.TRANSFER ? toAccount : '',
+            note: note.trim(), counterparty: party.trim(), fee: kind === Kind.TRANSFER ? evaluate(fee) ?? 0 : 0 })
+          toast(ok ? '즐겨찾기에 넣었어요' : '이미 같은 즐겨찾기가 있어요')
+        }}
+        onClose={() => setFavOpen(false)} />}
       {confirmDelete && original && (
         <ConfirmSheet title="이 내역을 삭제할까요?" text="삭제한 내역은 되돌릴 수 없어요. 가족 모두의 가계부에서 지워져요." confirm="삭제"
           onClose={() => setConfirmDelete(false)} onConfirm={() => { deleteEntry(original.id); setConfirmDelete(false); onClose() }} />
@@ -294,6 +311,38 @@ function TextRow({ label, value, hint, onInput, onFocus, onBlur, multi }: { labe
         ? <textarea rows={2} value={value} placeholder={hint} aria-label={label} onInput={e => onInput((e.target as HTMLTextAreaElement).value)} onFocus={onFocus} onBlur={onBlur} />
         : <input value={value} placeholder={hint} aria-label={label} enterkeyhint="next" onInput={e => onInput((e.target as HTMLInputElement).value)} onFocus={onFocus} onBlur={onBlur} />}
     </label>
+  )
+}
+
+/** 즐겨찾기 창: 맨 위 '지금 입력 넣기', 누르면 채움, ✕ 두 번 눌러 지우기 */
+function FavoriteSheet({ list, kindName, iconOf, onPick, onAdd, onClose }: {
+  list: Favorite[]; kindName: string; iconOf: (x: { kind: number; category: string }) => string; onPick: (f: Favorite) => void; onAdd: () => void; onClose: () => void
+}) {
+  const [del, setDel] = useState('')
+  return (
+    <Sheet title={`${kindName} 즐겨찾기`} onClose={onClose}>
+      <button class="favadd" onClick={onAdd}><Icon name="star" size={18} />지금 입력 넣기</button>
+      {list.length === 0 ? <div class="sub" style={{ textAlign: 'center', padding: '28px 0', fontSize: 14 }}>즐겨찾기가 없어요</div> : (
+        <div class="favlist">
+          {list.map(f => {
+            const ic = iconOf(f)
+            const sub = [f.category.split(SEP).pop(), f.account].filter(Boolean).join(' · ')
+            return (
+              <div class="favrow" key={f.id}>
+                <button class="pick" aria-label={`즐겨찾기 ${f.name}`} onClick={() => onPick(f)}>
+                  <span class="fi">{ic || <Icon name="star" size={16} />}</span>
+                  <span class="grow" style={{ minWidth: 0 }}><b class="ell">{f.name}</b>{sub && <span class="ell">{sub}</span>}</span>
+                  {f.amount > 0 && <strong>{numFmt(f.amount)}원</strong>}
+                </button>
+                {del === f.id
+                  ? <button class="favdel on" aria-label={`${f.name} 지우기`} onClick={() => { deleteFavorite(f); setDel('') }}>지우기</button>
+                  : <button class="favdel" aria-label={`${f.name} 지우기`} onClick={() => setDel(f.id)}><Icon name="close" size={16} /></button>}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </Sheet>
   )
 }
 

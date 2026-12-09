@@ -58,6 +58,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -112,6 +113,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
     var picker by remember { mutableStateOf("") } // "category" | "account" | "to" | "date"
     var error by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
+    var favOpen by remember { mutableStateOf(false) }
     // 고르는 창에서 바로 추가 · 수정 (입력 중인 내용은 그대로)
     var manageCategories by remember { mutableStateOf(false) }
     var assetNew by remember { mutableStateOf(false) }
@@ -168,6 +170,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icons.Close, "입력 닫기", onClose)
             Text(if (original != null) "내역 수정" else if (draft != null) "알림 내역 저장" else "내역 추가", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            IconButton(Icons.Star, "즐겨찾기", { focus.clearFocus(); active = Field.NONE; favOpen = true }, tint = c.sub)
             if (original != null) IconButton(Icons.Trash, "내역 삭제", { confirmDelete = true }, tint = c.sub)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -429,9 +432,75 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
         kr.co.chagok.ui.common.AmountSheet("할부 개월", "2 ~ 60개월", 0, onSave = { months = it.toInt(); askMonths = false }, onDismiss = { askMonths = false },
             money = false, suffix = "개월", maxDigits = 2, check = { if (it in 2..60) null else "2 ~ 60개월로 넣어 주세요" })
     }
+    if (favOpen) FavoriteSheet(
+        favorites = recurData.favorites.filter { it.kind == kind },
+        kindName = listOf("지출", "수입", "이체")[kind.coerceIn(0, 2)],
+        iconOf = { f -> val root = f.category.substringBefore(" › "); data.categories.firstOrNull { it.isRoot && it.name == root && it.income == (f.kind == Kind.INCOME) }?.icon ?: "" },
+        onPick = { f ->
+            kind = f.kind; if (f.amount > 0) amount = f.amount.toString(); category = f.category
+            if (f.account.isNotBlank() && data.assets.any { it.name == f.account }) account = f.account
+            toAccount = f.toAccount; note = f.note; party = f.counterparty; fee = f.fee.takeIf { it > 0 }?.toString() ?: ""; months = 1; error = ""
+            active = if (f.amount > 0) Field.NONE else Field.AMOUNT
+            favOpen = false
+        },
+        onAdd = {
+            val a = Calc.eval(amount) ?: 0
+            if (kind != Kind.TRANSFER && category.isBlank()) {
+                android.widget.Toast.makeText(context, "분류를 고르면 넣을 수 있어요", android.widget.Toast.LENGTH_SHORT).show(); return@FavoriteSheet
+            }
+            val nm = note.ifBlank { party.ifBlank { category.substringAfterLast(" › ").ifBlank { "이체" } } }
+            vm.saveFavorite(kr.co.chagok.data.FavoriteEntity(name = nm.trim().take(20), kind = kind, amount = a, category = if (kind == Kind.TRANSFER) "" else category,
+                account = account, toAccount = if (kind == Kind.TRANSFER) toAccount else "", note = note.trim(), counterparty = party.trim(),
+                fee = if (kind == Kind.TRANSFER) Calc.eval(fee) ?: 0 else 0)) { ok ->
+                android.widget.Toast.makeText(context, if (ok) "즐겨찾기에 넣었어요" else "이미 같은 즐겨찾기가 있어요", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        },
+        onDelete = { vm.deleteFavorite(it) },
+        onDismiss = { favOpen = false },
+    )
     if (confirmDelete && original != null) {
         kr.co.chagok.ui.common.ConfirmSheet("이 내역을 삭제할까요?", "삭제한 내역은 되돌릴 수 없어요.", "삭제",
             onConfirm = { vm.delete(original); confirmDelete = false; onClose() }, onDismiss = { confirmDelete = false })
+    }
+}
+
+/** 즐겨찾기 창: 맨 위 '지금 입력 넣기', 누르면 채움, ✕ 두 번 눌러 지우기 */
+@Composable
+private fun FavoriteSheet(
+    favorites: List<kr.co.chagok.data.FavoriteEntity>, kindName: String, iconOf: (kr.co.chagok.data.FavoriteEntity) -> String,
+    onPick: (kr.co.chagok.data.FavoriteEntity) -> Unit, onAdd: () -> Unit, onDelete: (kr.co.chagok.data.FavoriteEntity) -> Unit, onDismiss: () -> Unit,
+) {
+    val c = LocalAppColors.current
+    var deleting by remember { mutableStateOf(0L) }
+    kr.co.chagok.ui.common.BudSheet(onDismiss, "$kindName 즐겨찾기") {
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp).clip(RoundedCornerShape(14.dp)).background(c.card2)
+            .clickable(role = Role.Button, onClick = onAdd).padding(horizontal = 14.dp).semantics(mergeDescendants = true) { contentDescription = "지금 입력을 즐겨찾기에 넣기" },
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Star, c.pri, 18.dp)
+            Text("지금 입력 넣기", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
+        }
+        if (favorites.isEmpty()) Text("즐겨찾기가 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        else Column(Modifier.padding(top = 8.dp).heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+            favorites.forEach { f ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable { onPick(f) }.padding(start = 4.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = "즐겨찾기 ${f.name}" }, verticalAlignment = Alignment.CenterVertically) {
+                    val ic = iconOf(f)
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(c.card2), contentAlignment = Alignment.Center) {
+                        if (ic.isNotEmpty()) Text(ic, fontSize = 17.sp) else Icon(Icons.Star, c.sub, 16.dp)
+                    }
+                    Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
+                        Text(f.name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val sub = listOf(f.category.substringAfterLast(" › "), f.account).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (sub.isNotEmpty()) Text(sub, color = c.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (f.amount > 0) Text(num(f.amount) + "원", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    if (deleting == f.id) Box(Modifier.padding(start = 6.dp).height(32.dp).clip(RoundedCornerShape(10.dp)).background(c.priSoft)
+                        .clickable(role = Role.Button) { onDelete(f); deleting = 0L }.padding(horizontal = 10.dp).semantics { contentDescription = "${f.name} 지우기" },
+                        contentAlignment = Alignment.Center) { Text("지우기", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    else IconButton(Icons.Close, "${f.name} 지우기", { deleting = f.id }, tint = c.mut, size = 40.dp)
+                }
+            }
+        }
     }
 }
 

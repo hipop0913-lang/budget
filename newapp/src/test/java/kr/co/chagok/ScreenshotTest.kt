@@ -775,6 +775,13 @@ class ScreenshotTest {
         listOf("숫자 1", "숫자 2", "숫자 5", "숫자 00").forEach { rule.onNodeWithContentDescription(it).performClick() }
         settle()
         shot("$prefix-v030-entry")
+        // 즐겨찾기: 오른쪽 위 별 → 창
+        rule.onNodeWithContentDescription("즐겨찾기").performClick()
+        settle()
+        rule.onNodeWithText("지금 입력 넣기").assertExists()
+        shotOverlay("$prefix-v030-fav")
+        rule.onNodeWithContentDescription("닫기").performClick()
+        settle()
         rule.onNodeWithContentDescription("입력 닫기").performClick()
         settle()
         // 알림함

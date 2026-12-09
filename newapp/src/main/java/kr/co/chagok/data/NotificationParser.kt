@@ -34,6 +34,17 @@ object NotificationParser {
     private val VERB = Pattern.compile("입금(?!자|계좌|통장)|출금(?!처|계좌|통장)|결제|승인|사용|취소|환불|송금|이체")
     private val DEPOSIT = Pattern.compile("입금(?!자|계좌|통장)")
     private val WITHDRAW = Pattern.compile("출금(?!처|계좌|통장)")
+    // 토스 · 카카오페이식 문장: "홍길동님이 50,000원을 보냈어요"(받음) · "홍길동님에게 50,000원을 보냈어요"(보냄)
+    private val PERSON_IN = Pattern.compile("([^\\s,.:]{1,20}?)님이\\s*(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\s*원을?\\s*(?:보냈|입금)")
+    private val PERSON_OUT = Pattern.compile("([^\\s,.:]{1,20}?)님(?:에게|께)\\s*(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\s*원을?\\s*보냈")
+    // "원" 없이 쓴 금액: "입금 500,000" · "입금\n500,000"
+    private val BARE = Pattern.compile("(?:입금|출금|승인|결제|이체|송금)\\s*[:：]?\\s*(\\d{1,3}(?:,\\d{3})+)(?![\\d,]|\\s*원)")
+    // 은행 이름만 있는 줄 ("신한", "[KB]", "농협은행")
+    private val BANK = Regex("^\\[?(?:KB|국민|신한|농협|NH|하나|우리|IBK|기업|SC|제일|씨티|카카오뱅크|케이뱅크|토스뱅크|토스|새마을|신협|우체국|수협|부산|경남|대구|광주|전북|제주|산업|KDB)(?:은행|뱅크)?\\]?$")
+    private val ACCOUNT_HEAD = Regex("^(?:[0-9*●•-]{5,}\\s+)+")
+    private val NUMBERS_ONLY = Regex("^[\\d\\s:/.*(),-]+$")
+    private val BAD_WORDS = Regex("(?s).*(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|거래일시|거래시간|고객|발신|수신|이용안내|내역|확인해|감사합니다|[*●•]).*")
+    private val BAD_TAIL = Regex("(?s).*(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|[*●•]).*")
 
     /** 알림(제목 + 내용). 거래 알림이 아니면 null */
     fun parse(title: String?, body: String?, postedAt: Long, zone: ZoneId = ZoneId.systemDefault()): Result? = parse(title, body, postedAt, zone, true)
@@ -46,7 +57,9 @@ object NotificationParser {
         val body = bodyIn ?: ""
         val all = "$title\n$body"
         if (IGNORE.matches(all)) return null
-        if (needAction && !ACTION.matcher(all).find()) return null
+        val pin = PERSON_IN.matcher(all).let { if (it.find()) it.group(1) else null }
+        val pout = if (pin != null) null else PERSON_OUT.matcher(all).let { if (it.find()) it.group(1) else null }
+        if (needAction && !ACTION.matcher(all).find() && pin == null && pout == null) return null
         val text = (if (VERB.matcher(body.replace("입출금", "")).find()) body else all).replace("입출금", "")
         val dep = DEPOSIT.matcher(text).find()
         val wd = WITHDRAW.matcher(text).find()
@@ -58,8 +71,9 @@ object NotificationParser {
             (wd && !dep) || (!dep && text.contains(Regex("(?s)(승인|결제|사용)"))) -> "expense"
             else -> "unknown"
         }
+        if (pin != null) kind = "income" else if (pout != null) kind = "transfer"
         if (text.contains(Regex("(?s)(입금|출금|결제|이체|송금)\\s*(예정|예고)"))) kind = "unknown"
-        val amount = amount(text)
+        val amount = amount(if (pin != null || pout != null) all else text)
         if (amount == 0L && kind != "cancel" && kind != "card_bill" && kind != "transfer") kind = "unknown"
 
         var date = Instant.ofEpochMilli(postedAt).atZone(zone).toLocalDate()
@@ -76,7 +90,7 @@ object NotificationParser {
                 } else fromText = false
             }
         } catch (e: NumberFormatException) { fromText = false } catch (e: DateTimeException) { fromText = false }
-        return Result(kind, amount, party(body, title), date.toString(), clock(all), fromText)
+        return Result(kind, amount, pin ?: pout ?: party(body, title), date.toString(), clock(all), fromText)
     }
 
     /** 원 단위 금액 하나. 잔액·누적·한도 같은 금액은 빼고, 입금/출금/승인 옆 금액을 우선. 애매하면 0 */
@@ -95,6 +109,7 @@ object NotificationParser {
             if (score > best) { found.clear(); best = score }
             if (score == best) found += v
         }
+        if (best < 0) { val b = BARE.matcher(s); while (b.find()) found += b.group(1).replace(",", "").toLong() }
         return if (found.size == 1) found.first() else 0
     }
 
@@ -127,22 +142,41 @@ object NotificationParser {
         for (raw in body.split("\n")) {
             val line = raw.trim()
             if (line.isEmpty() || line == title) continue
+            // "홍길동 → 내 입출금통장(1234)": 내 통장이 아닌 쪽
+            val arrow = line.split(Regex("\\s*(?:→|->|▶)\\s*"))
+            if (arrow.size == 2) {
+                val other = arrow.filter { it.isNotEmpty() && !it.contains(Regex("(^내(\\s|$)|통장|계좌|\\(\\d{3,4}\\)|[*●•])")) }
+                if (other.size == 1) { val c = cleanParty(other[0]); if (c.isNotEmpty() && !BANK.matches(c)) found += c }
+                continue
+            }
             val hasMoney = MONEY.matcher(line).find() || TIME.matcher(line).find()
             var r = MONEY.matcher(TIME.matcher(SHORT_DATE.matcher(FULL_DATE.matcher(line).replaceAll(" ")).replaceAll(" ")).replaceAll(" ")).replaceAll(" ")
             if (hasMoney) {
                 r = r.trim().replace(Regex("^(?:승인|결제|사용|출금|입금)\\s*[:：]?\\s*"), "")
                     .replace(Regex("\\s*(?:일시불|할부\\s*\\d+\\s*개월|\\d+\\s*개월\\s*할부)\\s*$"), "").trim()
             }
+            r = r.trim().replace(Regex("\\s+(?:승인|결제|사용)$"), "") // "6,500원 이마트성수 사용" · "올리브영 승인"
+            if (r.contains(Regex("\\(\\d{4}\\)"))) continue // "KB국민체크(5678)" 같은 카드 이름 줄
             r = r.trim().replaceFirst(Regex("^[0-9*●•-]{5,}\\s+"), "")
-            if (r.isNotEmpty() && r.length <= 80 &&
-                !r.matches(Regex("(?s).*(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|거래일시|거래시간|고객|발신|수신|이용안내|내역|확인해|감사합니다|[*●•]).*")) &&
-                !r.matches(Regex(".*(?:카드|은행)(?:알림)?$")) && !r.matches(Regex("\\[.*\\]")) && !r.matches(Regex("[\\d\\s:/.*()-]+"))
+            if (r.isNotEmpty() && r.length <= 80 && !BAD_WORDS.matches(r) &&
+                !r.contains(Regex("(?:카드|은행)(?:알림)?$")) && !r.matches(Regex("^\\[.*\\]$")) && !NUMBERS_ONLY.matches(r) && !BANK.matches(r)
             ) {
                 val c = cleanParty(r)
                 if (c.isNotEmpty()) found += c
             }
         }
-        return if (found.size == 1) found.first() else ""
+        if (found.size == 1) return found.first()
+        // 한 줄 문자: "신한카드(1234)승인 12,000원(일시불)12/09 22:15 스타벅스" → 금액·시각 바로 뒤에 오는 이름
+        val tails = LinkedHashSet<String>()
+        for (raw in body.split("\n")) for (p in listOf(MONEY, TIME)) {
+            val mm = p.matcher(raw)
+            while (mm.find()) {
+                val t = cleanParty(raw.substring(mm.end()).replace(Regex("^\\s*\\((?:일시불|할부[^)]*|\\d+개월)\\)"), "").trim()
+                    .replace(ACCOUNT_HEAD, "").replace(Regex("\\s+(?:승인|결제|사용)$"), "").trim())
+                if (t.isNotEmpty() && t.length <= 40 && !BAD_TAIL.matches(t) && !NUMBERS_ONLY.matches(t) && !BANK.matches(t)) tails += t
+            }
+        }
+        return if (tails.size == 1) tails.first() else ""
     }
 
     /** 종류 이름 */

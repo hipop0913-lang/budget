@@ -34,6 +34,35 @@ class NotificationTest {
         assertEquals("스타벅스 강남점", r.party); assertEquals("2026-12-03", r.date); assertEquals("12:41", r.time); assertTrue(r.dateFromText)
     }
 
+    /** 은행마다 다른 입금 문자 모양 (웹 parser.test.ts DEPOSITS 와 같은 문장) */
+    @Test fun depositSenders() {
+        val cases = listOf(
+            listOf("", "[KB]12/09 14:05\n123456**789\n홍길동\n입금\n500,000\n잔액1,234,567", "income", "홍길동", "500000"),
+            listOf("", "[신한은행] 12/09 14:05 입금 500,000원 홍길동 잔액 1,234,567원", "income", "홍길동", "500000"),
+            listOf("", "[Web발신]\n신한12/09 14:05\n110-***-123456\n입금 500,000\n잔액 1,234,567\n 홍길동", "income", "홍길동", "500000"),
+            listOf("", "농협 입금500,000원 12/09 14:05 352-****-1234-56 홍길동 잔액1,234,567원", "income", "홍길동", "500000"),
+            listOf("", "하나,12/09,14:05 123-******-12345 입금500,000원 홍길동 잔액1,234,567원", "income", "홍길동", "500000"),
+            listOf("", "[우리은행] 입금 500,000원 12/09 14:05 1002-***-123456 홍길동 잔액 1,234,567원", "income", "홍길동", "500000"),
+            listOf("", "[IBK] 12/09 14:05 입금 500,000원 홍길동 잔액1,234,567원 123-******-01-011", "income", "홍길동", "500000"),
+            listOf("입금 500,000원", "홍길동 → 내 입출금통장(1234)", "income", "홍길동", "500000"),
+            listOf("출금 30,000원", "내 입출금통장(1234) → 홍길동", "expense", "홍길동", "30000"),
+            listOf("토스", "홍길동님이 500,000원을 보냈어요", "income", "홍길동", "500000"),
+            listOf("토스", "김철수님에게 30,000원을 보냈어요", "transfer", "김철수", "30000"),
+            listOf("", "[신한은행] 12/25 09:00 입금 3,200,000원 (주)회사급여 잔액 4,000,000원", "income", "(주)회사급여", "3200000"),
+        )
+        for ((title, body, kind, party, amount) in cases) {
+            val r = if (title.isEmpty()) NotificationParser.parsePasted(body, at, zone) else p(title, body)
+            assertEquals(body, listOf(kind, amount, party), listOf(r?.kind, r?.amount?.toString(), r?.party))
+        }
+    }
+
+    /** 끝에 붙은 승인·사용은 뺌, 카드 이름 줄은 거래처가 아님 (웹과 같게) */
+    @Test fun partyTrailingVerb() {
+        fun party(b: String) = NotificationParser.parsePasted(b, at, zone)!!.party
+        assertEquals("이마트성수", party("[Web발신]\nKB국민체크(5678)\n김*곡님\n12/03 19:41\n6,500원 이마트성수 사용"))
+        assertEquals("올리브영", party("[Web발신]\n[KB국민카드]홍*동님\n12/03 14:02\n15,000원 일시불\n올리브영 승인"))
+    }
+
     @Test fun depositIgnoresBalance() {
         val r = p("NH농협", "입금 3,200,000원 12/01 09:02\n입금자 (주)회사급여\n잔액 4,655,837원")!!
         assertEquals("income", r.kind); assertEquals(3_200_000L, r.amount); assertEquals("(주)회사급여", r.party); assertEquals("2026-12-01", r.date)

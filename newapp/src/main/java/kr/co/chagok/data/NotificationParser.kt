@@ -29,7 +29,7 @@ object NotificationParser {
     private val PARTY = Pattern.compile("(?:^|[\\s|])(?:이용\\s*가맹점(?:명)?|가맹점(?:명)?|지출처|사용처|이용처|매장|거래처|입금자(?:명)?|보낸\\s*분|송금인|의뢰인|받는\\s*분|수취인|출금처|적요)\\s*[:：]?\\s*([^\\n|]+)")
     private val FULL_DATE = Pattern.compile("(?<!\\d)(20\\d{2})[./-](\\d{1,2})[./-](\\d{1,2})(?!\\d)")
     private val SHORT_DATE = Pattern.compile("(?<![\\d./-])(\\d{1,2})(?:[./-]|월\\s*)(\\d{1,2})(?:일)?(?![\\d./-])")
-    private val TIME = Pattern.compile("(?<![\\d:])(?:(오전|오후|AM|PM)\\s*)?([01]?\\d|2[0-3]):([0-5]\\d)(?::[0-5]\\d)?(?:\\s*(AM|PM))?(?![\\d:])", Pattern.CASE_INSENSITIVE)
+    private val TIME = Pattern.compile("(?<![\\d:])(?:(오전|오후|AM|PM)\\s*)?([01]?\\d|2[0-3]):([0-5]\\d)(?::[0-5]\\d)?(?:\\s*(AM|PM)(?![A-Za-z]))?(?![\\d:])", Pattern.CASE_INSENSITIVE)
     private val IGNORE = Regex("(?is).*(인증번호|인증\\s*코드|일회용\\s*비밀번호|\\bOTP\\b|로그인|거절|미승인|승인\\s*거절|결제\\s*거절|잔액\\s*부족|결제\\s*실패|이체\\s*실패|승인\\s*불가|결제\\s*불가).*")
     private val VERB = Pattern.compile("입금(?!자|계좌|통장)|출금(?!처|계좌|통장)|결제|승인|사용|취소|환불|송금|이체")
     private val DEPOSIT = Pattern.compile("입금(?!자|계좌|통장)")
@@ -42,6 +42,11 @@ object NotificationParser {
     // 은행 이름만 있는 줄 ("신한", "[KB]", "농협은행")
     private val BANK = Regex("^\\[?(?:KB|국민|신한|농협|NH|하나|우리|IBK|기업|SC|제일|씨티|카카오뱅크|케이뱅크|토스뱅크|토스|새마을|신협|우체국|수협|부산|경남|대구|광주|전북|제주|산업|KDB)(?:은행|뱅크)?\\]?$")
     private val ACCOUNT_HEAD = Regex("^(?:[0-9*●•-]{5,}\\s+)+")
+    // 카드 이름 줄 ("현대카드 ZERO", "신한체크") · 끝에 붙은 가린 이름 ("홍*동") · 상태 말 ("결제 완료")
+    private val CARD_LINE = Regex("(?:카드|체크)(?:\\s|$|\\()")
+    private val MASKED_TAIL = Regex("\\s+\\S*[*●•]\\S*$")
+    private val STATUS = Regex("(완료|정상\\s*처리|되었습니다|됐어요)")
+    private val LINES = Regex("\\n|\\|")
     private val NUMBERS_ONLY = Regex("^[\\d\\s:/.*(),-]+$")
     private val BAD_WORDS = Regex("(?s).*(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|거래일시|거래시간|고객|발신|수신|이용안내|내역|확인해|감사합니다|[*●•]).*")
     private val BAD_TAIL = Regex("(?s).*(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|[*●•]).*")
@@ -139,7 +144,7 @@ object NotificationParser {
         val m = PARTY.matcher(body)
         while (m.find()) { val p = cleanParty(m.group(1)); if (p.isNotEmpty()) return p }
         val found = LinkedHashSet<String>()
-        for (raw in body.split("\n")) {
+        for (raw in body.split(LINES)) {
             val line = raw.trim()
             if (line.isEmpty() || line == title) continue
             // "홍길동 → 내 입출금통장(1234)": 내 통장이 아닌 쪽
@@ -156,9 +161,10 @@ object NotificationParser {
                     .replace(Regex("\\s*(?:일시불|할부\\s*\\d+\\s*개월|\\d+\\s*개월\\s*할부)\\s*$"), "").trim()
             }
             r = r.trim().replace(Regex("\\s+(?:승인|결제|사용)$"), "") // "6,500원 이마트성수 사용" · "올리브영 승인"
-            if (r.contains(Regex("\\(\\d{4}\\)"))) continue // "KB국민체크(5678)" 같은 카드 이름 줄
+            if (r.contains(Regex("\\(\\d{4}\\)")) || CARD_LINE.containsMatchIn(r)) continue // "KB국민체크(5678)" · "현대카드 ZERO" 같은 카드 이름 줄
+            r = r.replace(MASKED_TAIL, "")
             r = r.trim().replaceFirst(Regex("^[0-9*●•-]{5,}\\s+"), "")
-            if (r.isNotEmpty() && r.length <= 80 && !BAD_WORDS.matches(r) &&
+            if (r.isNotEmpty() && r.length <= 80 && !STATUS.containsMatchIn(r) && !BAD_WORDS.matches(r) &&
                 !r.contains(Regex("(?:카드|은행)(?:알림)?$")) && !r.matches(Regex("^\\[.*\\]$")) && !NUMBERS_ONLY.matches(r) && !BANK.matches(r)
             ) {
                 val c = cleanParty(r)
@@ -168,11 +174,11 @@ object NotificationParser {
         if (found.size == 1) return found.first()
         // 한 줄 문자: "신한카드(1234)승인 12,000원(일시불)12/09 22:15 스타벅스" → 금액·시각 바로 뒤에 오는 이름
         val tails = LinkedHashSet<String>()
-        for (raw in body.split("\n")) for (p in listOf(MONEY, TIME)) {
+        for (raw in body.split(LINES)) for (p in listOf(MONEY, TIME)) {
             val mm = p.matcher(raw)
             while (mm.find()) {
                 val t = cleanParty(raw.substring(mm.end()).replace(Regex("^\\s*\\((?:일시불|할부[^)]*|\\d+개월)\\)"), "").trim()
-                    .replace(ACCOUNT_HEAD, "").replace(Regex("\\s+(?:승인|결제|사용)$"), "").trim())
+                    .replace(ACCOUNT_HEAD, "").replace(Regex("\\s+(?:승인|결제|사용)$"), "").replace(MASKED_TAIL, "").trim())
                 if (t.isNotEmpty() && t.length <= 40 && !BAD_TAIL.matches(t) && !NUMBERS_ONLY.matches(t) && !BANK.matches(t)) tails += t
             }
         }

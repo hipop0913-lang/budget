@@ -18,7 +18,7 @@ const ACTION = /입금|출금|결제|승인|사용|취소|환불|송금|이체|�
 const PARTY = () => /(?:^|[\s|])(?:이용\s*가맹점(?:명)?|가맹점(?:명)?|지출처|사용처|이용처|매장|거래처|입금자(?:명)?|보낸\s*분|송금인|의뢰인|받는\s*분|수취인|출금처|적요)\s*[:：]?\s*([^\n|]+)/g
 const FULL_DATE = () => /(?<!\d)(20\d{2})[./-](\d{1,2})[./-](\d{1,2})(?!\d)/g
 const SHORT_DATE = () => /(?<![\d./-])(\d{1,2})(?:[./-]|월\s*)(\d{1,2})(?:일)?(?![\d./-])/g
-const TIME = () => /(?<![\d:])(?:(오전|오후|AM|PM)\s*)?([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?:\s*(AM|PM))?(?![\d:])/gi
+const TIME = () => /(?<![\d:])(?:(오전|오후|AM|PM)\s*)?([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?:\s*(AM|PM)(?![A-Za-z]))?(?![\d:])/gi
 const IGNORE = /(인증번호|인증\s*코드|일회용\s*비밀번호|\bOTP\b|로그인|거절|미승인|승인\s*거절|결제\s*거절|잔액\s*부족|결제\s*실패|이체\s*실패|승인\s*불가|결제\s*불가)/is
 const VERB = /입금(?!자|계좌|통장)|출금(?!처|계좌|통장)|결제|승인|사용|취소|환불|송금|이체/
 const DEPOSIT = /입금(?!자|계좌|통장)/
@@ -31,6 +31,11 @@ const BARE = () => /(?:입금|출금|승인|결제|이체|송금)\s*[:：]?\s*(\
 // 은행 이름만 있는 줄 ("신한", "[KB]", "농협은행")
 const BANK = /^\[?(?:KB|국민|신한|농협|NH|하나|우리|IBK|기업|SC|제일|씨티|카카오뱅크|케이뱅크|토스뱅크|토스|새마을|신협|우체국|수협|부산|경남|대구|광주|전북|제주|산업|KDB)(?:은행|뱅크)?\]?$/
 const ACCOUNT_HEAD = /^(?:[0-9*●•-]{5,}\s+)+/
+// 카드 이름 줄 ("현대카드 ZERO", "신한체크") · 끝에 붙은 가린 이름 ("홍*동") · 상태 말 ("결제 완료")
+const CARD_LINE = /(?:카드|체크)(?:\s|$|\()/
+const MASKED_TAIL = /\s+\S*[*●•]\S*$/
+const STATUS = /(완료|정상\s*처리|되었습니다|됐어요)/
+const LINES = /\n|\|/
 
 /** 알림(제목 + 내용). 거래 알림이 아니면 null */
 export function parse(title: string, body: string, postedAt: number): Parsed | null { return run(title, body, postedAt, true) }
@@ -135,7 +140,7 @@ export function clock(s: string): string {
 function party(body: string, title: string): string {
   for (const m of body.matchAll(PARTY())) { const p = cleanParty(m[1]); if (p) return p }
   const found = new Set<string>()
-  for (const raw of body.split('\n')) {
+  for (const raw of body.split(LINES)) {
     const line = raw.trim()
     if (!line || line === title) continue
     // "홍길동 → 내 입출금통장(1234)": 내 통장이 아닌 쪽
@@ -153,9 +158,10 @@ function party(body: string, title: string): string {
         .trim()
     }
     r = r.trim().replace(/\s+(?:승인|결제|사용)$/, '') // "6,500원 이마트성수 사용" · "올리브영 승인"
-    if (/\(\d{4}\)/.test(r)) continue // "KB국민체크(5678)" 같은 카드 이름 줄
+    if (/\(\d{4}\)/.test(r) || CARD_LINE.test(r)) continue // "KB국민체크(5678)" · "현대카드 ZERO" 같은 카드 이름 줄
+    r = r.replace(MASKED_TAIL, '')
     r = r.trim().replace(/^[0-9*●•-]{5,}\s+/, '')
-    if (r && r.length <= 80 &&
+    if (r && r.length <= 80 && !STATUS.test(r) &&
       !/(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|거래일시|거래시간|고객|발신|수신|이용안내|내역|확인해|감사합니다|[*●•])/s.test(r) &&
       !/(?:카드|은행)(?:알림)?$/.test(r) && !/^\[.*\]$/.test(r) && !/^[\d\s:/.*(),-]+$/.test(r) && !BANK.test(r)) {
       const c = cleanParty(r)
@@ -165,9 +171,9 @@ function party(body: string, title: string): string {
   if (found.size === 1) return [...found][0]
   // 한 줄 문자: "신한카드(1234)승인 12,000원(일시불)12/09 22:15 스타벅스" → 금액·시각 바로 뒤에 오는 이름
   const tails = new Set<string>()
-  for (const raw of body.split('\n')) {
+  for (const raw of body.split(LINES)) {
     for (const p of [MONEY, TIME]) for (const m of raw.matchAll(p())) {
-      const t = cleanParty(raw.slice(m.index! + m[0].length).replace(/^\s*\((?:일시불|할부[^)]*|\d+개월)\)/, '').trim().replace(ACCOUNT_HEAD, '').replace(/\s+(?:승인|결제|사용)$/, '').trim())
+      const t = cleanParty(raw.slice(m.index! + m[0].length).replace(/^\s*\((?:일시불|할부[^)]*|\d+개월)\)/, '').trim().replace(ACCOUNT_HEAD, '').replace(/\s+(?:승인|결제|사용)$/, '').replace(MASKED_TAIL, '').trim())
       if (t && t.length <= 40 && !/(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|[*●•])/.test(t) && !/^[\d\s:/.*(),-]+$/.test(t) && !BANK.test(t)) tails.add(t)
     }
   }

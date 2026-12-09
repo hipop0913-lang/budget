@@ -34,6 +34,29 @@ class NotificationTest {
         assertEquals("스타벅스 강남점", r.party); assertEquals("2026-12-03", r.date); assertEquals("12:41", r.time); assertTrue(r.dateFromText)
     }
 
+    /** 카드사마다 다른 승인 문자 모양 (웹 parser.test.ts EXPENSES 와 같은 문장) */
+    @Test fun expenseMerchants() {
+        val cases = listOf(
+            listOf("", "[Web발신]\n신한카드(1234)승인 홍*동 12,000원(일시불)12/09 12:31 스타벅스강남점 누적1,234,560원", "expense", "스타벅스강남점", "12000"),
+            listOf("", "[Web발신]\n신한체크승인 홍*동 8,500원 12/09 12:31 (주)이마트성수점 잔액123,000원", "expense", "(주)이마트성수점", "8500"),
+            listOf("", "[Web발신]\n삼성1234승인 홍*동\n12,000원 일시불\n12/09 12:31 스타벅스\n누적1,234,560원", "expense", "스타벅스", "12000"),
+            listOf("", "[Web발신]\n현대카드 ZERO 승인\n홍*동\n12,000원 일시불\n12/09 12:31\n스타벅스강남\n누적1,234,560원", "expense", "스타벅스강남", "12000"),
+            listOf("", "[Web발신]\n롯데카드 승인 12,000원 일시불 12/09 12:31 스타벅스강남점 홍*동", "expense", "스타벅스강남점", "12000"),
+            listOf("", "[Web발신]\n하나(1234)홍*동님 12,000원 일시불 승인 12/09 12:31 스타벅스", "expense", "스타벅스", "12000"),
+            listOf("", "[Web발신]\nNH카드1*2*승인\n홍*동\n12,000원 일시불\n12/09 12:31\n스타벅스", "expense", "스타벅스", "12000"),
+            listOf("", "[Web발신]\n신한카드(1234)승인 홍*동 360,000원(03개월)12/09 12:31 하이마트 누적1,234,560원", "expense", "하이마트", "360000"),
+            listOf("", "[Web발신]\n신한카드(1234)승인 홍*동 USD 12.50 12/09 12:31 AMAZON", "unknown", "AMAZON", "0"),
+            listOf("카카오페이", "12,000원 결제 완료\n스타벅스", "expense", "스타벅스", "12000"),
+            listOf("네이버페이", "결제 12,000원 | 스타벅스 강남점", "expense", "스타벅스 강남점", "12000"),
+            listOf("", "[KB]12/09 12:31\n123456**789\n스타벅스\n체크카드출금\n12,000\n잔액1,234,567", "expense", "스타벅스", "12000"),
+            listOf("", "[신한은행] 12/09 출금 55,000원 KT통신요금 잔액 1,000,000원", "expense", "KT통신요금", "55000"),
+        )
+        for ((title, body, kind, party, amount) in cases) {
+            val r = if (title.isEmpty()) NotificationParser.parsePasted(body, at, zone) else p(title, body)
+            assertEquals(body, listOf(kind, amount, party), listOf(r?.kind, r?.amount?.toString(), r?.party))
+        }
+    }
+
     /** 은행마다 다른 입금 문자 모양 (웹 parser.test.ts DEPOSITS 와 같은 문장) */
     @Test fun depositSenders() {
         val cases = listOf(

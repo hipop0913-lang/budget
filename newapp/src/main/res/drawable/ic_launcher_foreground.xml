@@ -1,10 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- moa. 로고 (0.31.0): 굵기가 같은 둥근 선으로 그린 m · o · a, 마침표만 코랄. MoaLogo.kt 와 같은 모양 -->
+<!-- moa. 앱 아이콘 (0.31.1): 코랄 집게 판에 끼운 영수증 한 장, 합계 자리에 코랄 점. 글자 없음 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:scaleX="0.137" android:scaleY="0.137" android:translateX="27.8330" android:translateY="47.1500">
-        <path android:strokeColor="#1C1C1E" android:strokeWidth="26" android:strokeLineCap="round" android:strokeLineJoin="round"
-            android:pathData="M0 87V35A22 22 0 0 1 44 35V87M44 35A22 22 0 0 1 88 35V87M136 50A37 37 0 1 1 210 50A37 37 0 1 1 136 50ZM258 50A37 37 0 1 1 332 50A37 37 0 1 1 258 50ZM332 13V87"/>
-        <path android:fillColor="#F25B50" android:pathData="M365 85A15 15 0 1 1 395 85A15 15 0 1 1 365 85Z"/>
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.88" android:scaleY="0.88" android:translateY="3.5">
+        <group android:translateY="1.6">
+        <path android:fillColor="#D2463C" android:pathData="M37.5 29H70.5A6 6 0 0 1 76.5 35V79A6 6 0 0 1 70.5 85H37.5A6 6 0 0 1 31.5 79V35A6 6 0 0 1 37.5 29Z"/>
+        </group>
+        <path android:fillColor="#F25B50" android:pathData="M37.5 29H70.5A6 6 0 0 1 76.5 35V79A6 6 0 0 1 70.5 85H37.5A6 6 0 0 1 31.5 79V35A6 6 0 0 1 37.5 29Z"/>
+        <group android:translateX="0.8" android:translateY="1.4">
+        <path android:fillColor="#59B8352C" android:pathData="M39.5 36H68.5Q71 36 71 38.5V78L68.17 75L65.33 78L62.5 75L59.67 78L56.83 75L54 78L51.17 75L48.33 78L45.5 75L42.67 78L39.83 75L37 78V38.5Q37 36 39.5 36Z"/>
+        </group>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M39.5 36H68.5Q71 36 71 38.5V78L68.17 75L65.33 78L62.5 75L59.67 78L56.83 75L54 78L51.17 75L48.33 78L45.5 75L42.67 78L39.83 75L37 78V38.5Q37 36 39.5 36Z"/>
+        <path android:fillColor="#DADAE0" android:pathData="M42.3 51H52.7A1.3 1.3 0 0 1 54 52.3V52.3A1.3 1.3 0 0 1 52.7 53.6H42.3A1.3 1.3 0 0 1 41 52.3V52.3A1.3 1.3 0 0 1 42.3 51ZM62.3 51H65.7A1.3 1.3 0 0 1 67 52.3V52.3A1.3 1.3 0 0 1 65.7 53.6H62.3A1.3 1.3 0 0 1 61 52.3V52.3A1.3 1.3 0 0 1 62.3 51ZM42.3 56.6H48.7A1.3 1.3 0 0 1 50 57.9V57.9A1.3 1.3 0 0 1 48.7 59.2H42.3A1.3 1.3 0 0 1 41 57.9V57.9A1.3 1.3 0 0 1 42.3 56.6ZM60.3 56.6H65.7A1.3 1.3 0 0 1 67 57.9V57.9A1.3 1.3 0 0 1 65.7 59.2H60.3A1.3 1.3 0 0 1 59 57.9V57.9A1.3 1.3 0 0 1 60.3 56.6ZM42.3 62.2H51.7A1.3 1.3 0 0 1 53 63.5V63.5A1.3 1.3 0 0 1 51.7 64.8H42.3A1.3 1.3 0 0 1 41 63.5V63.5A1.3 1.3 0 0 1 42.3 62.2ZM63.3 62.2H65.7A1.3 1.3 0 0 1 67 63.5V63.5A1.3 1.3 0 0 1 65.7 64.8H63.3A1.3 1.3 0 0 1 62 63.5V63.5A1.3 1.3 0 0 1 63.3 62.2Z"/>
+        <path android:fillColor="#E2E2E7" android:pathData="M41.45 66.6H66.55A0.45 0.45 0 0 1 67 67.05V67.05A0.45 0.45 0 0 1 66.55 67.5H41.45A0.45 0.45 0 0 1 41 67.05V67.05A0.45 0.45 0 0 1 41.45 66.6Z"/>
+        <path android:fillColor="#BEBEC6" android:pathData="M42.4 70H47.6A1.4 1.4 0 0 1 49 71.4V71.4A1.4 1.4 0 0 1 47.6 72.8H42.4A1.4 1.4 0 0 1 41 71.4V71.4A1.4 1.4 0 0 1 42.4 70Z"/>
+        <path android:fillColor="#F25B50" android:pathData="M60.3 71.4A3.2 3.2 0 1 1 66.7 71.4A3.2 3.2 0 1 1 60.3 71.4Z"/>
+        <path android:fillColor="#2A2A2E" android:pathData="M44 33.5Q44 30 47.5 30H50.5A3.5 3.5 0 0 1 57.5 30H60.5Q64 30 64 33.5V38.5Q64 40 62.5 40H45.5Q44 40 44 38.5Z"/>
+        <path android:fillColor="#F25B50" android:pathData="M52.5 30A1.5 1.5 0 1 1 55.5 30A1.5 1.5 0 1 1 52.5 30Z"/>
+        <path android:fillColor="#40FFFFFF" android:pathData="M46.6 36.6H61.4A0.6 0.6 0 0 1 62 37.2V37.2A0.6 0.6 0 0 1 61.4 37.8H46.6A0.6 0.6 0 0 1 46 37.2V37.2A0.6 0.6 0 0 1 46.6 36.6Z"/>
     </group>
 </vector>

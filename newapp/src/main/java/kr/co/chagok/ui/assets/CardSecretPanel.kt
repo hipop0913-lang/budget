@@ -42,6 +42,8 @@ import androidx.fragment.app.FragmentActivity
 import kr.co.chagok.data.AssetEntity
 import kr.co.chagok.data.CardVault
 import kr.co.chagok.data.CardInfo
+import kr.co.chagok.data.CvcStore
+import androidx.compose.ui.focus.focusRequester
 import kr.co.chagok.ui.common.num
 import androidx.compose.foundation.layout.Spacer
 import kr.co.chagok.ui.theme.LocalAppColors
@@ -80,8 +82,7 @@ fun SecureWindow(on: Boolean) {
 }
 
 /**
- * 카드 뒷면 (0.30.0~): 카드번호 · 유효기간 · CVC 대신 관리용 정보.
- * 이번 달 사용액 · 결제일 · 결제 계좌. 다음 결제 예정액은 카드별 사용 기간(산정 기준)을 앱이 모르므로 보여 주지 않는다.
+ * 카드 뒷면: 서명란의 CVC (이 폰 안에만 · 볼 때 본인 확인) + 이번 달 사용액 · 결제일 · 결제 계좌.
  * 예전 버전에서 넣은 카드번호가 남아 있고 뒤 4자리가 비어 있으면, 본인 확인 후 뒤 4자리만 남기고 지우는 버튼을 보여 준다.
  */
 @Composable
@@ -90,45 +91,84 @@ fun CardSecretPanel(a: AssetEntity, info: CardInfo, onLast4: (String) -> Unit = 
     val ink = sw.ink
     val context = LocalContext.current
     val vault = remember { CardVault(context) }
+    val cvcStore = remember { CvcStore(context) }
     var legacy by remember(a.id) { mutableStateOf(vault.hasNumber(a.id) && a.last4.isBlank()) }
+    var hasCvc by remember(a.id) { mutableStateOf(cvcStore.has(a.id)) }
+    var shown by remember(a.id) { mutableStateOf<String?>(null) }
+    var entering by remember { mutableStateOf(false) }
     val activity = context.findActivity()
     fun toast(m: String) = Toast.makeText(context, m, Toast.LENGTH_LONG).show()
+    SecureWindow(shown != null || entering)
 
     Column(Modifier.fillMaxWidth()) {
+        // 서명란 + CVC
+        if (a.id != 0L) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFF3F1EA)))
+            Row(Modifier.padding(start = 8.dp).height(30.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFF3F1EA))
+                .clickable(role = Role.Button) {
+                    when {
+                        shown != null -> shown = null
+                        !hasCvc -> entering = true
+                        activity != null -> authenticate(activity, "CVC 보기", onOk = { shown = cvcStore.read(a.id) ?: run { toast("CVC를 읽지 못했어요"); null } }, onFail = ::toast)
+                    }
+                }.padding(horizontal = 10.dp).semantics { contentDescription = if (!hasCvc) "CVC 넣기" else if (shown != null) "CVC 가리기" else "CVC 보기" },
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("CVC", color = Color(0xFF6B6F78), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(if (!hasCvc) " 넣기" else " " + (shown ?: "•••"), color = Color(0xFF1B1C20), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = if (shown != null) 1.sp else 0.sp)
+            }
+            if (shown != null) Chip("지우기", ink, Modifier.padding(start = 6.dp)) { cvcStore.remove(a.id); hasCvc = false; shown = null }
+        }
+        Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                 Text("이번 달 사용", color = ink.copy(alpha = 0.75f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text(num(info.monthUse) + "원", color = ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                Text("${info.monthCount}건 · ${info.monthLabel}", color = ink.copy(alpha = 0.75f), fontSize = 11.sp)
+                Text(num(info.monthUse) + "원", color = ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
             }
             Column(horizontalAlignment = Alignment.End, modifier = Modifier.semantics(mergeDescendants = true) {}) {
-                Text("결제", color = ink.copy(alpha = 0.75f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text(if (a.payDay > 0) "매달 ${a.payDay}일" else "결제일 없음", color = ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                Text(info.payAccount.ifBlank { "결제 계좌 없음" }, color = ink.copy(alpha = 0.75f), fontSize = 11.sp, maxLines = 1)
+                Text(if (a.payDay > 0) "매달 ${a.payDay}일 결제" else "결제일 없음", color = ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                if (info.payAccount.isNotBlank()) Text(info.payAccount, color = ink.copy(alpha = 0.75f), fontSize = 11.sp, maxLines = 1)
             }
         }
-        Spacer(Modifier.height(8.dp))
-        if (legacy) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("예전에 넣은 카드번호가 남아 있어요", color = ink, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        if (legacy) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("예전 카드번호", color = ink, fontSize = 11.sp, modifier = Modifier.weight(1f))
             Chip("뒤 4자리만 남기기", ink) {
                 if (activity == null) return@Chip
-                authenticate(activity, "뒤 4자리만 남기기", subtitle = "확인 후 카드번호는 지우고 뒤 4자리만 남겨요", onOk = {
-                    vault.takeLast4(a.id).onSuccess { onLast4(it); toast("뒤 4자리만 남기고 카드번호는 지웠어요") }.onFailure { e -> toast(e.message ?: "") }
+                authenticate(activity, "뒤 4자리만 남기기", onOk = {
+                    vault.takeLast4(a.id).onSuccess { onLast4(it) }.onFailure { e -> toast(e.message ?: "") }
                     legacy = vault.hasNumber(a.id)
                 }, onFail = ::toast)
             }
-            Chip("지우기", ink) { vault.remove(a.id); legacy = false; toast("카드번호를 지웠어요") }
-        } else Text(
-            (if (a.last4.isNotBlank()) "뒤 4자리 ${a.last4} · " else "") + "카드번호 · 유효기간 · CVC는 저장하지 않아요",
-            color = ink.copy(alpha = 0.7f), fontSize = 11.sp,
-        )
+            Chip("지우기", ink) { vault.remove(a.id); legacy = false }
+        }
+    }
+    if (entering) CvcSheet(onDismiss = { entering = false }) { v ->
+        if (cvcStore.save(a.id, v)) { hasCvc = true; entering = false } else toast("CVC를 저장하지 못했어요")
     }
 }
 
+/** CVC 넣기: 숫자 3~4자리 (화면 캡처 막음) */
 @Composable
-private fun Chip(label: String, ink: Color, onClick: () -> Unit) {
+private fun CvcSheet(onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    val c = LocalAppColors.current
+    var v by remember { mutableStateOf("") }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    kr.co.chagok.ui.common.BudSheet(onDismiss, "CVC", secure = true) {
+        androidx.compose.foundation.text.BasicTextField(v, { t -> v = t.filter { it.isDigit() }.take(4) }, singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
+            textStyle = androidx.compose.ui.text.TextStyle(color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 4.sp),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(c.pri),
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(14.dp)).background(c.card2).padding(horizontal = 16.dp, vertical = 14.dp)
+                .focusRequester(focus).semantics { contentDescription = "CVC 3~4자리" })
+        kr.co.chagok.ui.common.SheetButtons("저장", { onSave(v) }, onDismiss, enabled = CvcStore.valid(v))
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+}
+
+@Composable
+private fun Chip(label: String, ink: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(ink.copy(alpha = 0.18f)).clickable(role = Role.Button, onClick = onClick)
+        modifier.height(30.dp).clip(RoundedCornerShape(16.dp)).background(ink.copy(alpha = 0.18f)).clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Text(label, color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) }

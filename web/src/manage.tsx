@@ -37,7 +37,6 @@ export function CategoryManagerPage({ onClose }: { onClose: () => void }) {
       <div style={{ padding: '4px 16px 0' }}>
         <Segmented items={['지출', '수입']} selected={income ? 1 : 0} colors={['var(--pri)', 'var(--inc)']} onSelect={i => setIncome(i === 1)} />
       </div>
-      <div class="mut" style={{ fontSize: 12, padding: '10px 22px 6px' }}>↑ ↓ 로 순서가 바뀌어요 · 누르면 수정</div>
       {roots.map((r, i) => {
         const subs = subsOf(r)
         const on = open.has(r.name)
@@ -151,7 +150,6 @@ export function AssetManagerPage({ onClose, onEdit }: { onClose: () => void; onE
   return (
     <div class="page">
       <TopBar title="자산 관리" onBack={onClose} right={<AddPill aria="자산 추가" onClick={() => onEdit(null)} />} />
-      <div class="mut" style={{ fontSize: 12, padding: '4px 22px 0' }}>↑ ↓ 로 순서가 바뀌어요 · 누르면 수정</div>
       {[...groups].map(([g, items]) => (
         <div key={g}>
           <div class="gh">{g}</div>
@@ -192,7 +190,7 @@ const blankAsset = (): Asset => ({ id: '', name: '', groupName: '', kind: AssetK
 export function AssetEditorPage({ original, onClose }: { original: Asset | null; onClose: () => void }) {
   const s = useStore()
   const [a, setA] = useState<Asset>(() => original ? { ...original, kind: assetKind(original) } : blankAsset())
-  const [sheet, setSheet] = useState<'' | 'bank' | 'pay' | 'payday' | 'balance' | 'delete'>('')
+  const [sheet, setSheet] = useState<'' | 'bank' | 'pay' | 'payday' | 'delete'>('')
   const [error, setError] = useState('')
   const own = useOwnership()
   const up = (p: Partial<Asset>) => { setA({ ...a, ...p }); setError('') }
@@ -252,17 +250,13 @@ export function AssetEditorPage({ original, onClose }: { original: Asset | null;
           </label>
           <button class="frow" aria-label="결제일" onClick={() => setSheet('payday')}><span class="l">결제일</span><span class={`v ${a.payDay ? '' : 'mut'}`}>{a.payDay ? `매달 ${a.payDay}일` : '정하지 않음'}</span><span class="mut"><Icon name="right" size={16} /></span></button>
           <button class="frow" aria-label="출금 계좌" onClick={() => setSheet('pay')}><span class="l">출금 계좌</span><span class={`v ell ${a.payAccount ? '' : 'mut'}`}>{a.payAccount ? (pay?.bankName ? `(${pay.bankName}) ${a.payAccount}` : a.payAccount) : '정하지 않음'}</span><span class="mut"><Icon name="right" size={16} /></span></button>
-        </> : (
-          <button class="frow" aria-label="시작 잔액" onClick={() => setSheet('balance')}><span class="l">시작 잔액</span><span class="v">{numFmt(a.openingBalance)}원</span><span class="mut"><Icon name="right" size={16} /></span></button>
-        )}
+        </> : null}
         <label class="frow"><span class="l">메모</span><input aria-label="메모" placeholder="없음" maxLength={60} value={a.memo} onInput={e => up({ memo: (e.target as HTMLInputElement).value })} /></label>
       </div>
       {own.inFamily && <div class="card box">
         <div class="k" style={{ marginBottom: 8, fontWeight: 700 }}>누구 것</div>
         <Segmented items={['가족 공통', '나만']} selected={a.owner === own.me ? 1 : 0} onSelect={i => up({ owner: i === 1 ? own.me : '' })} />
-        <div class="mut" style={{ fontSize: 12, marginTop: 8 }}>{a.owner === own.me ? '내 입력 창에만 보여요. 가족은 자산 화면에서 보기만 해요' : '가족 모두 입력할 때 고를 수 있어요'}</div>
       </div>}
-      {k === AssetKind.CARD && <div class="mut" style={{ fontSize: 12, padding: '8px 22px 0' }}>카드번호 · 유효기간 · CVC 는 저장하지 않아요. 뒤 4자리만 넣어 주세요</div>}
       {original && <>
         <div class="sub" style={{ fontSize: 13, padding: '14px 22px 0' }}>{used ? `이 자산을 쓴 내역 ${numFmt(used)}건` : '아직 이 자산을 쓴 내역이 없어요'}</div>
         <div class="btn2">
@@ -287,8 +281,6 @@ export function AssetEditorPage({ original, onClose }: { original: Asset | null;
       {sheet === 'payday' && <AmountSheet title="결제일" hint="매달 며칠에 카드값이 나가요? (1~31)" initial={a.payDay} money={false} suffix="일" maxDigits={2}
         check={v => (v < 1 || v > 31 ? '1~31 사이로 넣어 주세요' : null)} extra={a.payDay ? { label: '결제일 없애기', onClick: () => { up({ payDay: 0 }); setSheet('') } } : undefined}
         onSave={v => { up({ payDay: v }); setSheet('') }} onClose={() => setSheet('')} />}
-      {sheet === 'balance' && <AmountSheet title="시작 잔액" hint="moa.를 쓰기 전 이 자산에 있던 돈" initial={a.openingBalance} check={v => (v < 0 ? '0 이상으로 넣어 주세요' : null)}
-        onSave={v => { up({ openingBalance: v }); setSheet('') }} onClose={() => setSheet('')} />}
       {sheet === 'delete' && original && <AssetDeleteFlow a={original} onClose={() => setSheet('')} onDone={onClose} />}
     </div>
   )

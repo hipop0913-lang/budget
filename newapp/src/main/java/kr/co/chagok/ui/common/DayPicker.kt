@@ -88,6 +88,5 @@ fun DayPickerDialog(initial: LocalDate, weekStart: Int, onDismiss: () -> Unit, o
                 }
             }
         }
-        Text("날짜를 누르면 바로 정해져요", color = c.mut, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
     }
 }

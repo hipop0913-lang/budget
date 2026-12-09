@@ -73,7 +73,6 @@ export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e
         <span class="tt">{sel.size}건 선택</span>
         <button class="all" onClick={() => selectAll(visible.map(e => e.id))}>전체 선택</button>
       </div>
-      <div class="note">눌러서 더 고르기 · 날짜를 누르면 그날 전부</div>
     </div>
   )
   const pending = s.pending > 0 && <div class="notice">아직 안 올라간 게 {s.pending}건 있어요 · 인터넷이 연결되면 올라가요</div>

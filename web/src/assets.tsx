@@ -83,7 +83,6 @@ function Carousel({ cards, onOpen }: { cards: Asset[]; onOpen: (a: Asset) => voi
   return <>
     <div class="row" style={{ padding: '16px 22px 8px' }}>
       <b class="grow" style={{ fontSize: 14, fontWeight: 800 }}>카드</b>
-      <span class="mut" style={{ fontSize: 12 }}>밀어서 넘기기 · 눌러서 자세히</span>
     </div>
     <div class="carousel" onScroll={e => { const el = e.currentTarget as HTMLElement; const w = el.firstElementChild?.clientWidth ?? 1; setPage(Math.round(el.scrollLeft / (w + 12))) }}>
       {cards.map(a => <button key={a.id} aria-label={`${a.name} 카드, 자세히`} onClick={() => onOpen(a)}><CardFront a={a} /></button>)}
@@ -131,7 +130,6 @@ function AssetDetail({ a, onClose, onEdit }: { a: Asset; onClose: () => void; on
     <Sheet onClose={onClose}>
       {assetKind(a) === AssetKind.CARD ? <>
         <div style={{ padding: '0 28px' }}><CardFront a={a} /></div>
-        <div class="mut" style={{ fontSize: 12, textAlign: 'center', marginTop: 8 }}>카드번호 · 유효기간 · CVC 는 저장하지 않아요</div>
       </> : (
         <div class="row" style={{ gap: 12 }}><BankPill a={a} height={36} /><b class="ell" style={{ fontSize: 18, fontWeight: 800 }}>{a.name}</b></div>
       )}

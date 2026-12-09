@@ -118,7 +118,7 @@ fun Dashboard(
                 Spacer(Modifier.weight(1f))
                 IconButton(Icons.Search, "내역 찾기", onSearch, size = 48.dp)
                 Box {
-                    IconButton(Icons.Bell, if (pending.isEmpty()) "거래 알림함" else "거래 알림함, 확인 대기 ${pending.size}건", onInbox, size = 48.dp)
+                    IconButton(Icons.Bell, if (pending.isEmpty()) "확인할 거래 알림" else "확인할 거래 알림 ${pending.size}건", onInbox, size = 48.dp)
                     if (pending.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(9.dp).clip(CircleShape).background(c.pri))
                 }
                 IconButton(Icons.Gear, "더보기 (가족 · 설정 · 백업)", onMore, size = 48.dp)
@@ -142,22 +142,11 @@ fun Dashboard(
         // 3) 이번 달 지출 요약
         item { SpendCard(b, cmp, current, future, month, onBudget) }
         // 4) 확인할 거래 알림 (0건이면 숨김)
-        if (pending.isNotEmpty()) item {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c, 18.dp).clickable(role = Role.Button, onClick = onInbox)
-                .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) { contentDescription = "확인할 거래 알림 ${pending.size}건, 눌러서 확인" },
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Bell, c.pri, 22.dp)
-                Text("확인할 거래 알림", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 12.dp))
-                Box(Modifier.clip(RoundedCornerShape(12.dp)).background(c.pri).padding(horizontal = 10.dp, vertical = 3.dp)) {
-                    Text("${pending.size}건", color = c.onPri, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                }
-                Icon(Icons.Right, c.sub, 18.dp)
-            }
-        }
+        if (pending.isNotEmpty()) item { InboxBanner(pending.size, onInbox) }
         // 5) 다가오는 정기지출
         item {
             Section("다가오는 정기지출", Icons.Calendar, "전체 보기", onRecur) {
-                if (upcoming.isEmpty()) Text("40일 안에 예정된 정기지출 · 할부가 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
+                if (upcoming.isEmpty()) Text("예정된 정기지출이 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
                 upcoming.forEachIndexed { i, p -> if (i > 0) Line(); UpcomingRow(p, today, onRecur) }
             }
         }
@@ -172,7 +161,7 @@ fun Dashboard(
     if (picking) MonthPicker(month, onPick = { m -> vm.showMonth(m); picking = false }) { picking = false }
 }
 
-/** 지출 요약 카드: 큰 금액 · 6개월 평균 대비 · 예산 막대 · 남은 예산 · 예정 지출 · 실질 사용 가능 · 하루 예산 */
+/** 지출 요약 카드: 큰 금액 · 6개월 평균 대비 · 예산 막대 · 남은 예산 · 예정 지출 · 사용 가능 · 하루 예산 */
 @Composable
 private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolean, future: Boolean, month: YearMonth, onBudget: () -> Unit) {
     val c = LocalAppColors.current
@@ -180,7 +169,7 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                 Text(if (current) "이번 달 지출" else "${month.monthValue}월 지출", color = c.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text(num(b.spent) + "원", color = c.ink, fontSize = if (num(b.spent).length <= 9) 30.sp else 26.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                Text(num(b.spent) + "원", color = c.pri, fontSize = if (num(b.spent).length <= 9) 30.sp else 26.sp, fontWeight = FontWeight.Black, maxLines = 1,
                     modifier = Modifier.padding(top = 2.dp))
             }
             if (cmp.months > 0 && !future) {
@@ -197,7 +186,7 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
             // 예산 없으면 0% 대신 정하기
             Row(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(14.dp)).background(c.card2).padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("예산을 정하면 남은 돈과 하루 예산을 알려 드려요", color = c.sub, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text("예산 없음", color = c.sub, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 Text("예산 정하기", color = c.priInk, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
             }
             return@Column
@@ -214,14 +203,12 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
         val left = b.left ?: 0
         Stat(if (left >= 0) "남은 예산" else "예산 초과", (if (left < 0) "-" else "") + num(kotlin.math.abs(left)) + "원", if (left >= 0) c.save else c.pri, big = true)
         if (current || future) {
-            Stat("예정 지출" + if (b.upcomingApprox) " (추정 포함)" else "", (if (b.upcoming > 0) "-" else "") + num(b.upcoming) + "원", c.sub)
+            Stat("예정 지출", (if (b.upcoming > 0) "-" else "") + num(b.upcoming) + "원", c.sub)
             val usable = b.usable ?: 0
-            Stat("실질 사용 가능", (if (usable < 0) "-" else "") + num(kotlin.math.abs(usable)) + "원", if (usable >= 0) c.ink else c.pri)
+            Stat("사용 가능", (if (usable < 0) "-" else "") + num(kotlin.math.abs(usable)) + "원", if (usable >= 0) c.ink else c.pri)
         }
         if (b.perDay != null && b.daysLeft != null)
             Text("오늘 포함 ${b.daysLeft}일 · 하루 약 ${num(b.perDay)}원", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-        else if (current && (b.usable ?: 0) < 0)
-            Text("예정 지출까지 더하면 예산을 넘어요", color = c.pri, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

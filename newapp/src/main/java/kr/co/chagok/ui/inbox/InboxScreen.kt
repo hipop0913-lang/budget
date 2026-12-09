@@ -88,7 +88,7 @@ fun whenLabel(at: Long): String {
     return when (d) { today -> hm; today.minusDays(1) -> "어제 $hm"; else -> t.format(DateTimeFormatter.ofPattern("M월 d일 a h:mm", Locale.KOREAN)) }
 }
 
-/** 확인할 알림 (시안 N-1 카드 목록) */
+/** 확인할 거래 알림 (시안 N-1 카드 목록) */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InboxScreen(vm: LedgerViewModel, onBack: () -> Unit, onSettings: () -> Unit, onEdit: (InboxEntity, EntryEntity) -> Unit) {
@@ -114,7 +114,7 @@ fun InboxScreen(vm: LedgerViewModel, onBack: () -> Unit, onSettings: () -> Unit,
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icons.Left, "뒤로", onBack)
-            Text(if (pending.isEmpty()) "거래 알림함" else "확인 대기 ${pending.size}건", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 2.dp))
+            Text("확인할 거래 알림", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 2.dp))
             IconButton(Icons.Gear, "알림 모으기 설정", onSettings, tint = c.sub)
         }
         Row(Modifier.padding(start = 16.dp, top = 2.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -149,7 +149,6 @@ fun InboxScreen(vm: LedgerViewModel, onBack: () -> Unit, onSettings: () -> Unit,
                         }, contentAlignment = Alignment.Center) {
                         Text("확실한 내역만 일괄 저장 (${quickCount}건)", color = c.onPri, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                     }
-                    Text("저장 ${quickCount}건 · 확인이 필요한 ${pending.size - quickCount}건은 남겨요 (취소·이체·중복 후보·분류 없음)", color = c.mut, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 16.dp, end = 16.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         } else {
@@ -210,7 +209,7 @@ fun InboxScreen(vm: LedgerViewModel, onBack: () -> Unit, onSettings: () -> Unit,
 private fun EmptyInbox(enabled: Boolean, onSettings: () -> Unit) {
     val c = LocalAppColors.current
     Column(Modifier.fillMaxWidth().padding(16.dp).card(c).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (enabled) "확인할 알림이 없어요" else "알림 모으기가 꺼져 있어요", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(if (enabled) "확인할 거래 알림이 없어요" else "알림 모으기가 꺼져 있어요", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Text(if (enabled) "고른 은행·카드 앱에서 거래 알림이 오면 여기에 모여요." else "알림 접근을 허용하고 은행·카드 앱을 고르면\n새로 오는 거래 알림이 여기에 모여요.",
             color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         if (!enabled) Box(Modifier.padding(top = 14.dp).height(44.dp).clip(RoundedCornerShape(14.dp)).background(c.pri).clickable(role = Role.Button, onClick = onSettings).padding(horizontal = 18.dp),
@@ -338,7 +337,7 @@ private fun CancelSheet(vm: LedgerViewModel, item: InboxEntity, entries: List<En
             Text("원거래 찾기", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
             Text("취소 ${num(item.amount)}원 · ${item.date}" + (if (item.party.isNotBlank()) " · ${item.party}" else ""), color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
             Text("고른 내역에서 취소 금액만큼 빼요. 금액이 같으면 전액 취소라 그 내역을 지워요.", color = c.mut, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
-            if (list.isEmpty()) Text("90일 안에 취소 금액 이상인 지출이 없어요. 원래 내역을 찾지 못하면 알림을 확인 대기로 두거나, 고쳐서 저장(수입 등)으로 넣어 주세요.",
+            if (list.isEmpty()) Text("90일 안에 맞는 지출이 없어요",
                 color = c.sub, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(vertical = 12.dp))
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 items(list, key = { it.id }) { e ->

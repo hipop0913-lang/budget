@@ -173,26 +173,6 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Segmented(listOf("지출", "수입", "이체"), kind, { k -> if (k != kind) { kind = k; category = ""; fee = "" } }, Modifier.padding(top = 4.dp),
                 colors = listOf(c.pri, c.inc, c.transfer))
-            // 즐겨찾기: 누르면 한 번에 채움
-            if (fresh && recurData.favorites.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Star, c.sub, 16.dp)
-                    recurData.favorites.forEach { f ->
-                        val root = f.category.substringBefore(" › ")
-                        val ic = data.categories.firstOrNull { it.isRoot && it.name == root && it.income == (f.kind == Kind.INCOME) }?.icon ?: ""
-                        Row(Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(c.card).clickable {
-                            kind = f.kind; if (f.amount > 0) amount = f.amount.toString(); category = f.category
-                            if (f.account.isNotBlank() && data.assets.any { it.name == f.account }) account = f.account
-                            toAccount = f.toAccount; note = f.note; party = f.counterparty; fee = f.fee.takeIf { it > 0 }?.toString() ?: ""; months = 1; error = ""
-                            active = if (f.amount > 0) Field.NONE else Field.AMOUNT
-                        }.padding(horizontal = 12.dp).semantics { contentDescription = "즐겨찾기 ${f.name}" }, verticalAlignment = Alignment.CenterVertically) {
-                            if (ic.isNotEmpty()) Text(ic, fontSize = 14.sp, modifier = Modifier.padding(end = 4.dp))
-                            Text(f.name, color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            if (f.amount > 0) Text(" " + num(f.amount), color = c.mut, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
             Spacer(Modifier.height(10.dp))
             Column(Modifier.fillMaxWidth().card(c)) {
                 Row1("일시", onClick = { focus.clearFocus(); active = Field.NONE; picker = "date" }) {
@@ -201,7 +181,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                 Divider()
                 // 지출: 포인트 · 할인 칸은 처음엔 접혀 있고 금액 줄 오른쪽 "+ 포인트"로 펼침
                 val showPoints = kind == Kind.EXPENSE && (fee.isNotEmpty() || active == Field.FEE)
-                Row1("금액", height = if (Calc.hasOp(amount)) 84.dp else 70.dp, onClick = { focus.clearFocus(); active = Field.AMOUNT },
+                Row1("금액", height = if (Calc.hasOp(amount)) 70.dp else 54.dp, onClick = { focus.clearFocus(); active = Field.AMOUNT },
                     trailing = if (kind == Kind.EXPENSE && !showPoints) {
                         {
                             Box(Modifier.padding(end = 4.dp).height(32.dp).clip(RoundedCornerShape(12.dp)).background(c.card2)
@@ -211,7 +191,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                             }
                         }
                     } else null) {
-                    MoneyText(amount, active == Field.AMOUNT, accent, 30.sp)
+                    MoneyText(amount, active == Field.AMOUNT, accent, 20.sp)
                 }
                 Divider(if (active == Field.AMOUNT) accent else null)
                 if (showPoints) {
@@ -402,19 +382,6 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                         }.semantics { contentDescription = "저장하고 이어서 입력" }, contentAlignment = Alignment.Center) {
                         Text("계속", color = if (valid) c.ink else c.mut, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
-                    // 지금 내용을 즐겨찾기로
-                    Box(Modifier.width(52.dp).height(52.dp).clip(RoundedCornerShape(16.dp)).background(c.card)
-                        .clickable(role = Role.Button) {
-                            val a = Calc.eval(amount) ?: 0
-                            if (kind != Kind.TRANSFER && category.isBlank()) { error = "분류를 고른 뒤 즐겨찾기에 넣을 수 있어요"; return@clickable }
-                            val nm = note.ifBlank { party.ifBlank { category.substringAfterLast(" › ").ifBlank { "이체" } } }
-                            vm.saveFavorite(kr.co.chagok.data.FavoriteEntity(name = nm.take(20), kind = kind, amount = a, category = if (kind == Kind.TRANSFER) "" else category,
-                                account = account, toAccount = if (kind == Kind.TRANSFER) toAccount else "", note = note.trim(), counterparty = party.trim(), fee = if (kind == Kind.TRANSFER) Calc.eval(fee) ?: 0 else 0)) { ok ->
-                                android.widget.Toast.makeText(context, if (ok) "즐겨찾기에 \"$nm\"을 넣었어요" else "이미 같은 즐겨찾기가 있어요", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        }.semantics { contentDescription = "지금 내용을 즐겨찾기에 추가" }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Star, c.ink, 22.dp)
-                    }
                 }
             }
     }
@@ -537,7 +504,6 @@ private fun LastRecordCard(last: EntryEntity, title: String, data: kr.co.chagok.
             Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(c.card).clickable(role = Role.Button, onClick = onDismiss),
                 contentAlignment = Alignment.Center) { Text("괜찮아요", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
         }
-        Text("금액은 비어 있을 때만 채워요", color = c.mut, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp, start = 2.dp))
     }
 }
 

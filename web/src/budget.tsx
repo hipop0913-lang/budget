@@ -137,7 +137,6 @@ export function BudgetPage({ onBack, onRecur }: { onBack: () => void; onRecur: (
             <button class="minibtn" aria-label={`${root} 예산 정하기`} onClick={() => setEditing(root)}>예산 정하기</button>
           </div>
         ))}
-        {fixed.items.length > 0 && (rows.length > 0 || free.length > 0) && <div class="mut" style={{ fontSize: 12, padding: '4px 16px 6px' }}>정기지출은 위에 따로 있어 여기서는 빼고 셌어요</div>}
       </div>
 
       {picking && <CategoryPicker list={s.categories.filter(c => !c.income && !c.archived)} kind={Kind.EXPENSE} onClose={() => setPicking(false)} onPick={c => { setPicking(false); setEditing(c) }} />}

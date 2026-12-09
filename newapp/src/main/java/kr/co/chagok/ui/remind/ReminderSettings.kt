@@ -145,8 +145,6 @@ fun ReminderSettings(vm: LedgerViewModel, onBack: () -> Unit) {
             }, contentAlignment = Alignment.Center) {
             Text("지금 한 번 보내 보기", color = c.priInk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
         }
-        Text("휴대폰 절전 상태에 따라 몇 분 늦게 올 수 있어요. 알림의 \"입력하기\"를 누르면 바로 입력 화면이 열려요.",
-            color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp))
         Spacer(Modifier.height(24.dp))
     }
     if (picking) {

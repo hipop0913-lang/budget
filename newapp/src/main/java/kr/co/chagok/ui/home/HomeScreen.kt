@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -110,7 +111,7 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
             item { TabPills(listOf("목록", "달력", "월별", "결산"), view.tab, vm::setTab) }
             item { SummaryHero(sum, label = if (yearly) "${month.year}년 지출" else if (current) "이번 달 지출" else "${month.monthValue}월 지출", budget, daysLeft, onBudget) }
             // 확인할 알림이 있을 때만 배너
-            if (pending.isNotEmpty() && !selecting) item { InboxBanner(pending, onInbox) }
+            if (pending.isNotEmpty() && !selecting) item { InboxBanner(pending.size, onInbox) }
             when (view.tab) {
                 0 -> {
                     val groups = vm.groups(periodEntries)
@@ -130,26 +131,19 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
     }
 }
 
-/** 확인할 알림 배너 (대기 알림 있을 때만) */
+/** 확인할 거래 알림 카드 (홈 · 달력 탭 같은 모양, 대기 알림 있을 때만) */
 @Composable
-internal fun InboxBanner(pending: List<kr.co.chagok.data.InboxEntity>, onClick: () -> Unit) {
+internal fun InboxBanner(count: Int, onClick: () -> Unit) {
     val c = LocalAppColors.current
-    val first = pending.first()
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).clip(RoundedCornerShape(20.dp)).background(c.ink)
-        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp)
-        .semantics { contentDescription = "확인할 알림 ${pending.size}건, 눌러서 확인" }, verticalAlignment = Alignment.CenterVertically) {
-        Box {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.pri), contentAlignment = Alignment.Center) { Icon(Icons.Bell, c.onPri, 20.dp) }
-            Box(Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp).size(20.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-                Text("${pending.size}", color = c.pri, fontSize = 11.sp, fontWeight = FontWeight.Black)
-            }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c, 18.dp).clickable(role = Role.Button, onClick = onClick)
+        .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) { contentDescription = "확인할 거래 알림 ${count}건, 눌러서 확인" },
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Bell, c.pri, 22.dp)
+        Text("확인할 거래 알림", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 12.dp))
+        Box(Modifier.clip(RoundedCornerShape(12.dp)).background(c.pri).padding(horizontal = 10.dp, vertical = 3.dp)) {
+            Text("${count}건", color = c.onPri, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
         }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text("확인할 알림 ${pending.size}건", color = c.bg, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-            Text(first.party.ifBlank { first.appName } + (if (first.amount > 0) " ${num(first.amount)}원" else "") + (if (pending.size > 1) " 외 ${pending.size - 1}건" else ""),
-                color = c.bg.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
-        }
-        Icon(Icons.Chevron, c.bg, 18.dp)
+        Icon(Icons.Right, c.sub, 18.dp)
     }
 }
 
@@ -168,7 +162,6 @@ private fun SelectHeader(count: Int, onClose: () -> Unit, onAll: () -> Unit) {
                 Text("전체 선택", color = c.priInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Text("눌러서 더 고르기 · 날짜를 누르면 그날 전부", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, bottom = 2.dp))
     }
 }
 

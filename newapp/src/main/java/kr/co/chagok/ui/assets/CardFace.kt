@@ -132,7 +132,7 @@ fun CardFront(a: AssetEntity, modifier: Modifier = Modifier, compact: Boolean = 
             Spacer(Modifier.height(16.dp))
             Box(Modifier.size(42.dp, 32.dp).clip(RoundedCornerShape(7.dp)).background(Brush.linearGradient(listOf(Color(0xFFE9C46A), Color(0xFFF6E2A8)))))
             Spacer(Modifier.weight(1f))
-            Text("••••  " + a.last4.ifBlank { "····" }, color = sw.ink.copy(alpha = 0.9f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
+            Text(kr.co.chagok.data.CardMask.front(a.last4), color = sw.ink.copy(alpha = 0.9f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
         }
     }
 }

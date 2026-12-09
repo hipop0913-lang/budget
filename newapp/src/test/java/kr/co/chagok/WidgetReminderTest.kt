@@ -48,7 +48,7 @@ class WidgetReminderTest {
         assertEquals("매일", Reminder.daysLabel(0b1111111))
         assertEquals("일 · 수", Reminder.daysLabel(0b0001001))
         assertEquals("오늘 기록 아직 없어요", Reminder.text(0, 0).title)
-        assertEquals("확인할 알림 2건 · 눌러서 입력", Reminder.text(0, 2).body)
+        assertEquals("확인할 거래 알림 2건 · 눌러서 입력", Reminder.text(0, 2).body)
         assertEquals("오늘 3건 남겼어요 · 더 있나요?", Reminder.text(3, 0).title)
     }
 }

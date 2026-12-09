@@ -122,9 +122,7 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
             }
             Spacer(Modifier.height(14.dp))
             if (kind == AssetKind.CARD) {
-                FlipCard(preview, flipped, { flipped = !flipped }, Modifier.fillMaxWidth().padding(horizontal = 18.dp)) { CardSecretPanel(preview, kr.co.chagok.data.CardInfo.of(preview, data.entries, data.assets)) { l4 -> last4 = l4; if (original != null) vm.saveAsset(original, original.copy(last4 = l4)) {} } }
-                Text(if (flipped) "카드를 누르면 앞면으로 돌아가요" else "카드를 누르면 뒷면(이번 달 사용 · 결제)이 보여요", color = c.mut, fontSize = 12.sp,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                FlipCard(preview, flipped, { flipped = !flipped }, Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 12.dp)) { CardSecretPanel(preview, kr.co.chagok.data.CardInfo.of(preview, data.entries, data.assets)) { l4 -> last4 = l4; if (original != null) vm.saveAsset(original, original.copy(last4 = l4)) {} } }
             }
             // 이름 줄: [은행·카드사 (누르면 고르기)] [이름 바로 입력]
             Row(Modifier.fillMaxWidth().card(c).padding(start = 14.dp, end = 16.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -143,8 +141,6 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "이름" })
                 }
             }
-            if (kind != AssetKind.CASH) Text(if (kind == AssetKind.CARD) "카드사 표시를 누르면 카드사 · 카드 색 · 테두리를 바꿔요" else "은행 표시를 누르면 은행 · 표시 색을 바꿔요",
-                color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
             if (kind == AssetKind.CARD) {
                 Spacer(Modifier.height(12.dp))
                 Column(Modifier.fillMaxWidth().card(c)) {
@@ -164,8 +160,6 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
                 // 누구 것: 가족 공통이면 모두의 입력 창에, 나만이면 내 입력 창에만
                 Text("누구 것", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
                 Segmented(listOf("가족 공통", "나만"), if (owner == own.me) 1 else 0, { owner = if (it == 1) own.me else "" })
-                Text(if (owner == own.me) "내 입력 창에만 보여요. 가족은 자산 화면에서 보기만 해요" else "가족 모두 입력할 때 고를 수 있어요",
-                    color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
             }
             if (original != null) {
                 UsageRow("내역", vm.entriesOf(data, original.name).size) { history = true }

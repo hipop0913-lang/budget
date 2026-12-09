@@ -93,7 +93,6 @@ fun AssetsScreen(vm: LedgerViewModel, bottom: PaddingValues, cardsView: Boolean,
         }
         if (editMode) {
             item {
-                Text("≡ 를 끌어서 순서 바꾸기 · − 로 삭제 · 줄을 누르면 수정", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 22.dp, top = 12.dp))
             }
             all.map { it.asset }.groupBy { it.groupName }.toList()
                 .sortedBy { (g, _) -> groupOrder.indexOf(g).let { if (it < 0) 999 else it } }
@@ -133,7 +132,7 @@ fun AssetsScreen(vm: LedgerViewModel, bottom: PaddingValues, cardsView: Boolean,
             }
         }
         if (visible.isEmpty() && !editMode) item {
-            Text("자산이 없어요. 오른쪽 위 \"추가\"로 통장·카드를 넣어보세요.", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
+            Text("자산이 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
         }
         if (hidden.isNotEmpty() && !editMode) item {
             Text(if (showHidden) "숨긴 자산 접기" else "숨긴 자산 ${hidden.size}개 보기", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
@@ -158,11 +157,11 @@ private fun Header(title: String, right: String?) {
 private fun ListCard(items: List<AssetBalance>, onOpen: (AssetEntity) -> Unit) {
     val c = LocalAppColors.current
     val own = kr.co.chagok.ui.common.LocalOwnership.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(c).padding(vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(c).padding(vertical = 2.dp)) {
         items.forEach { b ->
             val a = b.asset
             Row(
-                Modifier.fillMaxWidth().clickable { onOpen(a) }.padding(horizontal = 16.dp, vertical = 11.dp).semantics { contentDescription = "${a.display}, 자세히" },
+                Modifier.fillMaxWidth().clickable { onOpen(a) }.padding(horizontal = 16.dp, vertical = 7.dp).semantics { contentDescription = "${a.display}, 자세히" },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (a.kind == AssetKind.CARD) MiniCard(a) else BankPill(a)
@@ -194,7 +193,6 @@ private fun CardCarousel(cards: List<AssetBalance>, info: (AssetEntity) -> kr.co
     val flipped = remember { mutableStateMapOf<Long, Boolean>() }
     Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("카드", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-        Text("눌러서 뒤집기 · 꾹 눌러 자세히", color = c.mut, fontSize = 12.sp)
     }
     HorizontalPager(pager, contentPadding = PaddingValues(start = 16.dp, end = 48.dp), pageSpacing = 12.dp) { i ->
         val a = cards[i].asset

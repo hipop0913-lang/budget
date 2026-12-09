@@ -152,8 +152,6 @@ fun CollectSettings(vm: LedgerViewModel, onBack: () -> Unit, onHistory: () -> Un
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(c.line))
                     MenuRow("처리 내역", "", onHistory)
                 }
-                Text("고른 앱에서 새로 온 거래 알림만 이 폰에 모아요. 켜기 전 알림이나 지난 거래는 가져오지 않고, 문자함을 읽지 않아요. 앱마다 자산을 연결해 두면 저장할 때 그 자산으로 골라요. 알림 보관함은 백업 파일에 들어가지 않아요.",
-                    color = c.mut, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 24.dp))
             }
         }
     }
@@ -176,10 +174,10 @@ fun CollectSettings(vm: LedgerViewModel, onBack: () -> Unit, onHistory: () -> Un
             }
         }
     }
-    if (pasting) kr.co.chagok.ui.common.BudSheet({ pasting = false }, "문자 내용 붙여넣기", "은행·카드 문자를 복사해 붙여넣으면 확인할 알림에 넣어요. 문자함을 직접 읽지 않아요.") {
+    if (pasting) kr.co.chagok.ui.common.BudSheet({ pasting = false }, "문자 내용 붙여넣기") {
         kr.co.chagok.ui.common.SheetField("문자 내용", pasteText, { pasteText = it }, Modifier.padding(top = 14.dp), maxLen = 32_000, placeholder = "[Web발신] ...", multiline = true, minHeight = 130.dp)
         kr.co.chagok.ui.common.SheetButtons("넣기", {
-            vm.pasteToInbox(pasteText) { err -> if (err != null) toast(err) else { pasting = false; toast("확인할 알림에 넣었어요"); onHistory() } }
+            vm.pasteToInbox(pasteText) { err -> if (err != null) toast(err) else { pasting = false; toast("확인할 거래 알림에 넣었어요"); onHistory() } }
         }, { pasting = false }, enabled = pasteText.isNotBlank())
     }
 }

@@ -261,7 +261,7 @@ export function CardFront({ a }: { a: Asset }) {
         {a.bankName && <span style={{ fontSize: 13, fontWeight: 700, opacity: 0.85 }}>{a.bankName}</span>}
       </div>
       <span class="cchip" />
-      <div class="no" style={{ opacity: 0.9 }}>••••  {a.last4 || '····'}</div>
+      <div class="no" style={{ opacity: 0.9 }}>**** **** **** {/^\d{4}$/.test(a.last4) ? a.last4 : '****'}</div>
     </div>
   )
 }

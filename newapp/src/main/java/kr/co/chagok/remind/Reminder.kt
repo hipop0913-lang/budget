@@ -52,7 +52,7 @@ object Reminder {
 
     fun text(recordedToday: Int, pendingInbox: Int): ReminderText {
         val title = if (recordedToday == 0) "오늘 기록 아직 없어요" else "오늘 ${recordedToday}건 남겼어요 · 더 있나요?"
-        val body = if (pendingInbox > 0) "확인할 알림 ${pendingInbox}건 · 눌러서 입력" else "눌러서 오늘 쓴 돈을 남겨요"
+        val body = if (pendingInbox > 0) "확인할 거래 알림 ${pendingInbox}건 · 눌러서 입력" else "눌러서 오늘 쓴 돈을 남겨요"
         return ReminderText(title, body)
     }
 

@@ -114,7 +114,6 @@ fun CategoryManager(vm: LedgerViewModel, onClose: () -> Unit) {
             }
         }
         Segmented(listOf("지출", "수입"), if (income) 1 else 0, { income = it == 1; expanded = "" }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), colors = listOf(c.pri, c.inc))
-        Text("≡ 를 꾹 누른 채 끌면 순서가 바뀌어요 · 누르면 수정", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 22.dp, top = 6.dp, bottom = 4.dp))
         LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
             itemsIndexed(roots, key = { _, r -> r.id }) { index, r ->
                 val children = all.filter { !it.isRoot && it.parent == r.name }.sortedBy { it.position }

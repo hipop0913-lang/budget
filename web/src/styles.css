@@ -7,9 +7,9 @@
 :root, [data-theme="light"] {
   --bg: #F6F6F9; --card: #FFFFFF; --card2: #F1F2F6; --ink: #222428; --sub: #666C76; --mut: #9AA0AA; --line: #ECEDF1;
   --pri: #F25B50; --on-pri: #fff; --pri-soft: #FFECEA; --pri-ink: #D94136; --exp-ink: #C2382D;
-  --inc: #2176FF; --inc-soft: #E5EEFF; --inc-ink: #1A5FEB; --transfer: #7A808A;
+  --inc: #4C8DF6; --inc-soft: #E8F0FE; --inc-ink: #2F6FD6; --transfer: #7A808A;
   --nav-bg: #FFFFFF; --nav-inactive: #9AA0AA; --nav-active-bg: #FFECEA; --nav-active-ink: #D94136;
-  --sunday: #F25B50; --saturday: #2176FF; --track: #ECEDF1; --track-on: #FFFFFF; --nav-shadow: 0 6px 22px rgba(20,22,30,.12);
+  --sunday: #F25B50; --saturday: #4C8DF6; --track: #ECEDF1; --track-on: #FFFFFF; --nav-shadow: 0 6px 22px rgba(20,22,30,.12);
   --warn-bg: #FFF6DD; --warn-ink: #7A5600; --purple: #7A5AF0;
   --t0b: #FFEBD6; --t0f: #9A4A0C; --t1b: #FFF3CC; --t1f: #7A5600; --t2b: #E3ECFF; --t2f: #2541A3;
   --t3b: #EEE6FD; --t3f: #5B2E9E; --t4b: #DDF4E8; --t4f: #16613B; --t5b: #E0F3F5; --t5f: #1F6370;
@@ -19,9 +19,9 @@
 [data-theme="dark"] {
   --bg: #1C1E23; --card: #272A31; --card2: #30343C; --ink: #F1F2F5; --sub: #ADB3BE; --mut: #80868F; --line: #353941;
   --pri: #FF6B5F; --on-pri: #fff; --pri-soft: rgba(255,107,95,.16); --pri-ink: #FFB3AC; --exp-ink: #FFB3AC;
-  --inc: #5C9DFF; --inc-soft: rgba(77,148,255,.2); --inc-ink: #B5D0FF; --transfer: #ADB3BE;
+  --inc: #6FA3F7; --inc-soft: rgba(111,163,247,.2); --inc-ink: #B5D0FF; --transfer: #ADB3BE;
   --nav-bg: #30343C; --nav-inactive: #ADB3BE; --nav-active-bg: #FF6B5F; --nav-active-ink: #FFFFFF;
-  --sunday: #FF6B5F; --saturday: #5C9DFF; --track: #272A31; --track-on: #3A3E47; --nav-shadow: 0 8px 26px rgba(0,0,0,.45);
+  --sunday: #FF6B5F; --saturday: #6FA3F7; --track: #272A31; --track-on: #3A3E47; --nav-shadow: 0 8px 26px rgba(0,0,0,.45);
   --warn-bg: #3A3320; --warn-ink: #FFDB85; --purple: #9B7BFF;
   --t0b: #4A3325; --t0f: #FFC79A; --t1b: #463C22; --t1f: #FFDB85; --t2b: #2C3A57; --t2f: #C8D8FF;
   --t3b: #3D3254; --t3f: #DCCBFF; --t4b: #2A4536; --t4f: #B0EBC9; --t5b: #28414A; --t5f: #ABE5EC;
@@ -190,10 +190,6 @@ svg { display: block; flex: none; }
 .seg { display: flex; border-radius: 18px; background: var(--card); padding: 4px; margin-top: 4px; }
 .seg button { flex: 1; height: 38px; border-radius: 14px; font-size: 14px; font-weight: 600; color: var(--sub); text-align: center; }
 .seg button.on { color: var(--on-pri); font-weight: 800; }
-.favs { display: flex; gap: 6px; align-items: center; overflow-x: auto; margin-top: 10px; scrollbar-width: none; color: var(--sub); }
-.favs::-webkit-scrollbar { display: none; }
-.favs button { flex: none; height: 36px; border-radius: 18px; background: var(--card); padding: 0 12px; display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; }
-.favs button span { color: var(--mut); font-size: 12px; font-weight: 400; }
 .form { margin-top: 10px; overflow: hidden; }
 .r1 { display: flex; align-items: center; width: 100%; min-height: 50px; padding: 0 10px 0 16px; }
 .r1 .l { width: 58px; flex: none; font-size: 13px; color: var(--sub); }
@@ -228,7 +224,6 @@ svg { display: block; flex: none; }
 .savebar button { height: 52px; border-radius: 16px; font-weight: 800; display: grid; place-items: center; }
 .savebar .main { flex: 3; color: #fff; font-size: 16px; }
 .savebar .more { flex: 1; background: var(--card); font-size: 15px; font-weight: 700; }
-.savebar .star { width: 52px; flex: none; background: var(--card); }
 .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 96px); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 14px; font-size: 13px; font-weight: 700; z-index: 30; max-width: calc(100% - 40px); animation: fade .2s; }
 
 /* 숫자판 (NumberPad) */
@@ -272,7 +267,7 @@ svg { display: block; flex: none; }
 .cardface { aspect-ratio: 1.586; border-radius: 18px; position: relative; overflow: hidden; padding: 18px; display: flex; flex-direction: column; box-shadow: 0 8px 22px rgba(0,0,0,.16); }
 .cardface .ring { position: absolute; right: -60px; top: -50px; width: 190px; height: 190px; border-radius: 50%; }
 .cardface .cchip { width: 42px; height: 32px; border-radius: 7px; background: linear-gradient(135deg, #E9C46A, #F6E2A8); margin-top: 16px; padding: 0; }
-.cardface .no { margin-top: auto; font-size: 15px; font-weight: 600; letter-spacing: 2px; }
+.cardface .no { margin-top: auto; font-size: 15px; font-weight: 600; letter-spacing: 1.5px; font-family: ui-monospace, Menlo, monospace; }
 
 /* 통계 */
 .sc { margin: 10px 16px 0; padding: 16px; }
@@ -295,8 +290,8 @@ svg { display: block; flex: none; }
 .ahead { display: flex; align-items: center; padding: 12px 12px 6px 20px; }
 .ahead h1 { margin: 0; flex: 1; font-size: 22px; font-weight: 800; }
 .gh { padding: 16px 22px 6px; font-size: 13px; color: var(--sub); font-weight: 700; }
-.alist { margin: 0 16px; padding: 4px 0; }
-.alist button { display: flex; align-items: center; width: 100%; padding: 11px 16px; gap: 12px; }
+.alist { margin: 0 16px; padding: 2px 0; }
+.alist button { display: flex; align-items: center; width: 100%; padding: 7px 16px; gap: 12px; }
 .alist button:active { background: var(--card2); }
 .carousel { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 6px 48px 6px 16px; scrollbar-width: none; }
 .carousel::-webkit-scrollbar { display: none; }

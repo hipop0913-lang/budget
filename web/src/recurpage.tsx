@@ -3,10 +3,10 @@ import { useMemo, useState } from 'preact/hooks'
 import { recurOf } from './budget'
 import { AssetPicker, CategoryPicker, DayPicker } from './editor'
 import { useAssetNames, useIcons } from './home'
-import { Entry, Favorite, Kind, WEEKDAYS, YM, addMonths, numFmt, periodEnd, periodOf, periodStart, rootOf, todaySeoul, weekday } from './model'
+import { Entry, Kind, WEEKDAYS, YM, addMonths, numFmt, periodEnd, periodOf, periodStart, rootOf, todaySeoul, weekday } from './model'
 import { Badge, ConfirmSheet, Icon, Segmented, Sheet, Tag, Toggle, TopBar, Tone, useStore } from './parts'
 import { Freq, Installment, Mode, PlanCalc, PlanItem, PlanStatus, Recur, Schedule } from './recur'
-import { deleteFavorite, deleteInstallment, deleteSchedule, payOffInstallment, saveSchedule, skipRun, stopInstallment } from './store'
+import { deleteInstallment, deleteSchedule, payOffInstallment, saveSchedule, skipRun, stopInstallment } from './store'
 
 const won = (v: number) => `${numFmt(v)}원`
 const md = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`
@@ -20,7 +20,6 @@ export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onNewE
   const [month, setMonth] = useState<YM>(() => periodOf(today, s.monthStart))
   const [tab, setTab] = useState(0) // 0 전체 · 1 정기 · 2 할부
   const [adding, setAdding] = useState(false)
-  const [fav, setFav] = useState<Favorite | null>(null)
   const [showEnded, setShowEnded] = useState(false)
   const icons = useIcons()
   const r = useMemo(() => recurOf(s), [s.schedules, s.runs, s.installments, s.parts])
@@ -87,18 +86,12 @@ export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onNewE
         <div class="sec">할부 {r.installments.length}건</div>
         {r.installments.map(i => <InstallmentRow key={i.id} i={i} month={month} icon={iconOf(Kind.EXPENSE, i.category)} onClick={() => onInstallment(i)} />)}
       </>}
-      {tab === 0 && s.favorites.length > 0 && <>
-        <div class="sec">즐겨찾기 {s.favorites.length}개 · 입력 화면 위에 보여요</div>
-        {s.favorites.map(f => <ListRow key={f.id} icon={iconOf(f.kind, f.category)} root={rootOf(f.category)} kind={f.kind} title={f.name}
-          sub={[f.category, f.account].filter(Boolean).join(' · ')} amount={f.amount > 0 ? numFmt(f.amount) : ''} onClick={() => setFav(f)} />)}
-      </>}
 
       {adding && (
         <Sheet title="무엇을 추가할까요?" onClose={() => setAdding(false)}>
           <div style={{ height: 8 }} />
           {([['정기지출 · 반복 내역', '통신비 · 구독료 · 적금 · 용돈처럼 돌아오는 것', () => onSchedule(null)],
-            ['할부', '내역 추가에서 카드 지출을 넣고 "할부"에서 개월 수를 골라요', onNewEntry],
-            ['즐겨찾기', '내역 추가 화면 아래 ☆로 지금 내용을 저장해요', onNewEntry]] as const).map(([t, d, go]) => (
+            ['할부', '내역 추가에서 카드 지출을 넣고 "할부"에서 개월 수를 골라요', onNewEntry]] as const).map(([t, d, go]) => (
             <button key={t} class="addrow" onClick={() => { setAdding(false); go() }}>
               <div class="grow"><div class="h">{t}</div><div class="d">{d}</div></div>
               <span class="mut"><Icon name="right" size={16} /></span>
@@ -106,8 +99,6 @@ export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onNewE
           ))}
         </Sheet>
       )}
-      {fav && <ConfirmSheet title={fav.name} text="입력 화면 위 즐겨찾기에서 빼요. 이미 입력한 내역은 그대로예요." confirm="즐겨찾기 삭제" cancel="닫기"
-        onConfirm={() => { deleteFavorite(fav); setFav(null) }} onClose={() => setFav(null)} />}
     </div>
   )
 }
@@ -288,7 +279,6 @@ export function ScheduleEditorPage({ original, onClose }: { original: Schedule |
               <button key={d} class={d === anchor ? 'on' : ''} aria-label={d === 31 ? '말일' : `${d}일`} aria-pressed={d === anchor} onClick={() => setAnchor(d)} style={{ fontSize: d === 31 ? 12 : 14 }}>{d === 31 ? '말일' : d}</button>
             ))}
           </div>
-          <div class="mut" style={{ fontSize: 11, marginTop: 4 }}>29~31일은 그 날이 없는 달엔 말일에 들어가요</div>
         </>}
         {freq === Freq.WEEKLY && (
           <div class="wdays">
@@ -381,7 +371,6 @@ export function InstallmentPage({ id, onClose, onEdit }: { id: string; onClose: 
           </button>
         )
       })}
-      <div class="mut" style={{ fontSize: 12, padding: '12px 22px 0' }}>입력된 회차를 누르면 그 내역을 고칠 수 있어요 (그 회차에만 반영)</div>
       {!i.closed && remaining > 0 && <button class="bigbtn ink" onClick={() => setAsk('payoff')}>남은 {numFmt(remaining)}원 한 번에 정리</button>}
 
       {ask === 'payoff' && <ConfirmSheet title="남은 금액을 한 번에 정리할까요?" text={`오늘 날짜로 ${won(remaining)} 내역을 하나 넣고, 앞으로 회차는 더 들어가지 않아요.`} confirm="정리하기"

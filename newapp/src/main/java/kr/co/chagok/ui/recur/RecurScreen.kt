@@ -46,7 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kr.co.chagok.data.FavoriteEntity
 import kr.co.chagok.data.InstallmentEntity
 import kr.co.chagok.data.Kind
 import kr.co.chagok.data.Recur
@@ -78,7 +77,6 @@ fun RecurScreen(
     val plan = remember(r, from, to) { PlanCalc.plan(r, from, to) }
     val icons = remember(data.categories) { data.categories.filter { it.isRoot }.associate { (if (it.income) "1:" else "0:") + it.name to it.icon } }
     var adding by remember { mutableStateOf(false) }
-    var fav by remember { mutableStateOf<FavoriteEntity?>(null) }
     var tab by rememberSaveable { mutableIntStateOf(0) } // 0 전체 · 1 정기 · 2 할부
     var showEnded by remember { mutableStateOf(false) }
     val active = remember(r) { r.installments.filter { !PlanCalc.finished(it, r) } }
@@ -130,8 +128,7 @@ fun RecurScreen(
             if (tab != 2) {
                 item { Section("이번 달 일정") }
                 if (shown.isEmpty()) item {
-                    Text(if (tab == 1) "이 달에는 정기 일정이 없어요. 오른쪽 위 \"추가\"로 통신비 · 구독료 · 적금 같은 일정을 넣어보세요."
-                        else "이 달에는 일정이 없어요. 오른쪽 위 \"추가\"로 통신비 · 구독료 · 적금 같은 정기 일정을 넣어보세요.", color = c.sub, fontSize = 13.sp,
+                    Text("이 달에는 일정이 없어요", color = c.sub, fontSize = 13.sp,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
                 }
                 items(shown, key = { "${it.schedule?.id}-${it.installment?.id}-${it.part}-${it.date}" }) { it ->
@@ -150,7 +147,7 @@ fun RecurScreen(
             if (tab == 2) {
                 item { Section("진행 중") }
                 if (active.isEmpty()) item {
-                    Text("진행 중인 할부가 없어요. 내역 추가에서 카드 지출을 넣고 \"할부\"에서 개월 수를 고르면 여기 모여요.", color = c.sub, fontSize = 13.sp,
+                    Text("진행 중인 할부가 없어요", color = c.sub, fontSize = 13.sp,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
                 }
                 items(active, key = { "a${it.id}" }) { i -> InstallmentRow(i, r, month, icons, purple) { onInstallment(i) } }
@@ -169,27 +166,15 @@ fun RecurScreen(
                 item { Section("할부 ${r.installments.size}건") }
                 items(r.installments, key = { "i${it.id}" }) { i -> InstallmentRow(i, r, month, icons, purple) { onInstallment(i) } }
             }
-            if (tab == 0 && r.favorites.isNotEmpty()) {
-                item { Section("즐겨찾기 ${r.favorites.size}개 · 입력 화면 위에 보여요") }
-                items(r.favorites, key = { "f${it.id}" }) { f ->
-                    ListRow(icons[(if (f.kind == Kind.INCOME) "1:" else "0:") + f.category.substringBefore(" › ")] ?: "", f.category.substringBefore(" › "), f.kind,
-                        f.name, listOf(f.category, f.account).filter { it.isNotBlank() }.joinToString(" · "), if (f.amount > 0) num(f.amount) else "") { fav = f }
-                }
-            }
         }
     }
 
     if (adding) ModalBottomSheet(onDismissRequest = { adding = false }, containerColor = c.card) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
             Text("무엇을 추가할까요?", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-            AddRow("정기지출 · 반복 내역", "통신비 · 구독료 · 적금 · 용돈처럼 돌아오는 것") { adding = false; onSchedule(null) }
-            AddRow("할부", "내역 추가에서 카드 지출을 넣고 \"할부\"에서 개월 수를 골라요") { adding = false; onNewEntry() }
-            AddRow("즐겨찾기", "내역 추가 화면 아래 \"즐겨찾기\"로 지금 내용을 저장해요") { adding = false; onNewEntry() }
+            AddRow("정기지출 · 반복 내역") { adding = false; onSchedule(null) }
+            AddRow("할부") { adding = false; onNewEntry() }
         }
-    }
-    fav?.let { f ->
-        kr.co.chagok.ui.common.ConfirmSheet(f.name, "입력 화면 위 즐겨찾기에서 빼요. 이미 입력한 내역은 그대로예요.", "즐겨찾기 삭제",
-            onConfirm = { vm.deleteFavorite(f); fav = null }, onDismiss = { fav = null }, cancel = "닫기")
     }
 }
 
@@ -273,12 +258,11 @@ private fun Section(t: String) {
 }
 
 @Composable
-private fun AddRow(t: String, sub: String, onClick: () -> Unit) {
+private fun AddRow(t: String, onClick: () -> Unit) {
     val c = LocalAppColors.current
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(t, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(sub, color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
         }
         Icon(Icons.Chevron, c.mut, 16.dp)
     }

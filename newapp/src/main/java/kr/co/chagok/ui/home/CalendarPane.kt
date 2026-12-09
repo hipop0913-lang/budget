@@ -213,7 +213,7 @@ fun CalendarPane(
                 }
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f), state = state, contentPadding = PaddingValues(top = 10.dp, bottom = bottom.calculateBottomPadding() + 96.dp)) {
-                if (pending.isNotEmpty() && !selecting) item { InboxBanner(pending, onInbox) }
+                if (pending.isNotEmpty() && !selecting) item { InboxBanner(pending.size, onInbox) }
                 if (onlyHigh) item {
                     Text("많이 쓴 날 ${high.size}일 · 기준 ${won(limit)}", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 22.dp, bottom = 6.dp))

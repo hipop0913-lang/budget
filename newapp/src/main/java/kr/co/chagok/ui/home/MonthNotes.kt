@@ -59,7 +59,6 @@ fun MonthNotes(vm: LedgerViewModel, month: YearMonth) {
                 Text("＋ 쓰기", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
-        if (list.isEmpty()) Text("이번 달 다짐 · 할 일 · 카드 혜택을 적어 두세요", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp, end = 8.dp))
         list.forEachIndexed { i, n ->
             if (i > 0) Box(Modifier.fillMaxWidth().padding(end = 8.dp).height(1.dp).background(c.line))
             Text(n.body, color = c.ink, fontSize = 14.sp, lineHeight = 21.sp, maxLines = 4, overflow = TextOverflow.Ellipsis,

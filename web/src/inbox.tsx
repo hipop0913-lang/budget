@@ -72,7 +72,7 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
       </>}
       {rows.length === 0 ? (
         <div class="card empty" style={{ margin: '10px 0 0' }}>
-          <div class="h">확인할 알림이 없어요</div>
+          <div class="h">확인할 거래 알림이 없어요</div>
           <div class="t">카드·은행 문자가 오면 단축어가 여기에 모아 둬요.</div>
           <button class="btn ghost" style={{ marginTop: 16, background: 'var(--card2)' }} onClick={onGuide}>단축어 만들기</button>
         </div>

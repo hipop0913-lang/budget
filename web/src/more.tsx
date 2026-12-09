@@ -8,7 +8,7 @@ import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
 import { leave, rename, signOut } from './store'
 
-export const VERSION = '0.33.0'
+export const VERSION = '0.34.0'
 
 const Back = TopBar
 
@@ -189,10 +189,10 @@ export function SettingsPage({ onBack, onIntro }: { onBack: () => void; onIntro:
 
 function SmsLine({ onClick }: { onClick: () => void }) {
   const n = useStore().inbox.length
-  return <Line icon="inbox" tone={4} title="문자로 넣기" status={n ? `확인할 알림 ${n}건` : '단축어 · 붙여넣기'} onClick={onClick} />
+  return <Line icon="inbox" tone={4} title="문자로 넣기" status={n ? `확인할 거래 알림 ${n}건` : '단축어 · 붙여넣기'} onClick={onClick} />
 }
 
-/** 문자로 넣기: 확인할 알림 · 단축어 안내 · 붙여넣기 */
+/** 문자로 넣기: 확인할 거래 알림 · 단축어 안내 · 붙여넣기 */
 export function SmsPage({ onBack, onGuide, onPaste, onInbox }: { onBack: () => void; onGuide: () => void; onPaste: () => void; onInbox: () => void }) {
   const s = useStore()
   return (

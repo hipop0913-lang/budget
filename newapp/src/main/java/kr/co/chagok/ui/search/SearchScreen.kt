@@ -307,7 +307,6 @@ private fun Start(recent: List<String>, onPick: (String) -> Unit, onRemove: (Str
                     Text(what, color = c.sub, fontSize = 13.sp)
                 }
             }
-            Text("여러 말을 띄어 쓰면 모두 맞는 내역만 찾아요", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

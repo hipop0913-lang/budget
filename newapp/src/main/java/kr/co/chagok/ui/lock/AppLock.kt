@@ -115,11 +115,8 @@ fun LockScreen(onUnlock: () -> Unit, onLeave: () -> Unit, auto: Boolean = true) 
                 Icon(Icons.Finger, coral, 34.dp)
             }
             Text("지문으로 열기", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 12.dp))
-            Text("안 되면 휴대폰 잠금 비밀번호로", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
             if (message.isNotEmpty()) Text(message, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
         }
-        Text("휴대폰에 등록한 지문 · 얼굴 · 화면 잠금을 그대로 써요. 따로 비밀번호를 외울 필요 없어요.", color = Color.White, fontSize = 13.sp,
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.16f)).padding(14.dp))
     }
 }
 
@@ -167,7 +164,6 @@ fun LockSettings(vm: LedgerViewModel, onBack: () -> Unit, onHideRecent: (Boolean
                     }
                 }
             }
-            if (delay == -1) Text("앱을 완전히 껐다 켤 때만 잠가요", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         ToggleCard("최근 앱 화면 가리기", "최근 앱 목록 · 화면 캡처에서 금액이 안 보이게", hide) {
             hide = !hide; s.hideRecent = hide; onHideRecent(hide)
@@ -175,7 +171,6 @@ fun LockSettings(vm: LedgerViewModel, onBack: () -> Unit, onHideRecent: (Boolean
         if (on) ToggleCard("위젯에 금액 보이기", "잠금 중에도 홈 화면 위젯에 쓴 돈 표시 (끄면 가려요)", widget) {
             widget = !widget; s.widgetShowLocked = widget; kr.co.chagok.widget.Widgets.refresh(context)
         }
-        Text("알림 모으기 · 정기 입력은 잠겨 있어도 그대로 동작해요", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp))
         Spacer(Modifier.height(24.dp))
     }
     if (needLock) kr.co.chagok.ui.common.ConfirmSheet("휴대폰 잠금이 필요해요",

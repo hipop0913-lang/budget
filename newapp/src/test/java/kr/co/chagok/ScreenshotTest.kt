@@ -90,6 +90,15 @@ class ScreenshotTest {
         rule.waitForIdle()
     }
 
+    /** 홈 · 달력 두 탭에 같은 알림 카드가 있어서, 화면에 보이는 쪽을 누름 */
+    private fun openInboxBanner() {
+        val w = rule.activity.resources.displayMetrics.widthPixels
+        val nodes = rule.onAllNodesWithContentDescription("눌러서 확인", substring = true)
+        val all = nodes.fetchSemanticsNodes()
+        val i = all.indexOfFirst { it.boundsInRoot.left >= 0f && it.boundsInRoot.right <= w && it.boundsInRoot.width > 0f }
+        nodes[i].performClick()
+    }
+
     private fun shot(name: String) {
         rule.waitForIdle()
         org.robolectric.shadows.ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -313,7 +322,7 @@ class ScreenshotTest {
         FileOutputStream(File(dir, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    /** 알림 보관함: 배너 → 확인할 알림 → 중복 경고, 모으기 설정 */
+    /** 알림 보관함: 배너 → 확인할 거래 알림 → 중복 경고, 모으기 설정 */
     private fun inboxFlow(prefix: String) {
         seed()
         runBlocking {
@@ -335,7 +344,7 @@ class ScreenshotTest {
         rule.runOnIdle { vm.openMonth(java.time.YearMonth.now()) }
         settle()
         shot("$prefix-banner")
-        rule.onNodeWithContentDescription("확인할 알림", substring = true).performClick()
+        openInboxBanner()
         settle()
         shot("$prefix-inbox")
         rule.onNodeWithContentDescription("알림 모으기 설정").performClick()
@@ -364,7 +373,7 @@ class ScreenshotTest {
         shotOverlay("$prefix-stats-cat")
     }
 
-    /** 정기 · 할부 (R-1) + 할부 자세히 + 정기지출 추가 + 입력 화면 즐겨찾기 · 할부 */
+    /** 정기 · 할부 (R-1) + 할부 자세히 + 정기지출 추가 + 입력 화면 할부 */
     private fun recurFlow(prefix: String) {
         seed()
         runBlocking {
@@ -441,14 +450,14 @@ class ScreenshotTest {
         settle()
         rule.onNodeWithText("할부").performClick()
         settle()
-        rule.onNodeWithContentDescription("즐겨찾기 점심").performClick()
+        listOf("숫자 1", "숫자 2", "숫자 0", "숫자 00").forEach { rule.onNodeWithContentDescription(it).performClick() }
         rule.onNodeWithContentDescription("자산").performClick()
         settle()
         rule.onNodeWithContentDescription("생활 신용카드", substring = true).performClick()
         settle()
         rule.onNodeWithContentDescription("12개월").performClick()
         settle()
-        shot("$prefix-entry-fav")
+        shot("$prefix-entry-inst")
     }
 
     /** 예산 (B-1) · 검색 (S-1) · 앱 잠금 설정 */
@@ -747,7 +756,7 @@ class ScreenshotTest {
             // 명세 3.2 예시 숫자
             listOf("51.4%", "1,215,500원", "-283,500원", "932,000원", "오늘 포함 24일 · 하루 약 38,833원").forEach { rule.onNodeWithText(it, substring = true).assertExists() }
         }
-        rule.onNodeWithText("확인할 거래 알림").assertExists()
+        rule.onAllNodesWithText("확인할 거래 알림").onFirst().assertExists()
         rule.onAllNodesWithText("인터넷 요금").onFirst().assertExists()
         // 통계
         tabTo("통계")
@@ -770,7 +779,7 @@ class ScreenshotTest {
         settle()
         // 알림함
         tabTo("홈")
-        rule.onNodeWithText("확인할 거래 알림").performClick()
+        openInboxBanner()
         settle()
         shot("$prefix-v030-inbox")
     }

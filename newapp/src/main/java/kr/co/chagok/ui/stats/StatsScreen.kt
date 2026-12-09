@@ -136,7 +136,7 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
                         fontWeight = FontWeight.ExtraBold, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
                     Text(cmp.used.let { u -> "${u.first().monthValue}월~${u.last().monthValue}월 " } + (cmp.sameDays?.let { "각 달 ${it}일째까지" } ?: "달 전체") + " 기준 · 기록 시작 전 달은 빼고 평균",
                         color = c.mut, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
-                } else Text("비교할 지난 기록이 아직 없어요. 한 달이 지나면 평균과 비교해 드려요", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+                } else Text("비교할 지난 기록이 없어요", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
                 val saved = StatsCalc.points(now)
                 if (saved > 0) Text("포인트 · 할인으로 ${num(saved)}원 아꼈어요", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 if (total > 0L) ShareBar(top, colorOf)
@@ -151,7 +151,6 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
                 }
                 val scale = cmp.rows.maxOf { maxOf(it.now, it.avg) }.coerceAtLeast(1)
                 cmp.rows.forEach { r -> CompareRow(r, icons[r.name] ?: "", scale, cmp.months > 0) { open = r.name } }
-                Text("분류를 누르면 그 분류 내역만 볼 수 있어요", color = c.mut, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
             }
         }
         // 정기지출 (정기 일정에 등록한 지출만, 눌러서 펴고 접기)
@@ -165,7 +164,6 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
                 val months = (5 downTo 0).map { month.minusMonths(it.toLong()) }
                 val sums = months.map { m -> vm.inPeriod(data.entries, m).sumOf { it.expenseAmount } }
                 MonthBars(months, sums, month) { vm.showMonth(it) }
-                Text("막대를 누르면 그 달 통계로 바뀌어요", color = c.mut, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }
@@ -192,7 +190,7 @@ private fun FixedCard(fixed: Fixed, before: Long, icons: Map<String, String>, op
                 Box(Modifier.rotate(if (open) 270f else 90f)) { Icon(Icons.Chevron, c.mut, 16.dp) }
             }
             if (fixed.items.isEmpty()) {
-                Text("보험료 · 관리비 · 통신비처럼 매달 같은 날 나가는 돈을 정기 일정에 등록하면 여기에 모여요.", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                Text("정기지출이 없어요", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             } else {
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
                     Text(won(fixed.total), color = c.ink, fontSize = 24.sp, fontWeight = FontWeight.Black)

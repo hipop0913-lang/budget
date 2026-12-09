@@ -113,7 +113,6 @@ fun InstallmentDetail(vm: LedgerViewModel, installmentId: Long, onClose: () -> U
                 }
             }
             item {
-                Text("입력된 회차를 누르면 그 내역을 고칠 수 있어요 (그 회차에만 반영)", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp))
                 if (!i.closed && remaining > 0) Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp).height(50.dp).clip(RoundedCornerShape(16.dp)).background(c.ink)
                     .clickable(role = Role.Button) { ask = "payoff" }, contentAlignment = Alignment.Center) {
                     Text("남은 ${num(remaining)}원 한 번에 정리", color = c.bg, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)

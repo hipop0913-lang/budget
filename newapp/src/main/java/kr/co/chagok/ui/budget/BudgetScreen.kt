@@ -163,12 +163,10 @@ fun BudgetScreen(vm: LedgerViewModel, onRecur: () -> Unit = {}, onBack: () -> Un
                         Text("분류별 예산", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                         Chip("+ 추가") { picking = true }
                     }
-                    if (rows.isEmpty() && free.isEmpty()) Text("식비 · 생활비처럼 분류마다 쓸 돈을 정해 두면 넘을 때 바로 보여요.", color = c.sub, fontSize = 13.sp,
+                    if (rows.isEmpty() && free.isEmpty()) Text("분류별 예산이 없어요", color = c.sub, fontSize = 13.sp,
                         lineHeight = 19.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp))
                     rows.forEach { (b, spent) -> CategoryRow(b, spent, iconOf(b.category)) { editing = b.category } }
                     free.forEach { (root, spent) -> FreeRow(root, spent, iconOf(root)) { editing = root } }
-                    if (fixed.items.isNotEmpty() && (rows.isNotEmpty() || free.isNotEmpty()))
-                        Text("정기지출은 위에 따로 있어 여기서는 빼고 셌어요", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp))
                 }
             }
         }
@@ -254,7 +252,7 @@ private fun FixedCard(month: YearMonth, fixed: Fixed, iconOf: (String) -> String
             Spacer(Modifier.width(2.dp)); Icon(Icons.Chevron, c.mut, 14.dp)
         }
         if (fixed.items.isEmpty()) {
-            Text("관리비 · 보험료처럼 매달 나가는 돈을 정기 일정으로 넣어 두면 여기 모여요.", color = c.sub, fontSize = 13.sp, lineHeight = 19.sp,
+            Text("정기지출이 없어요", color = c.sub, fontSize = 13.sp, lineHeight = 19.sp,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp))
             return@Column
         }

@@ -72,7 +72,7 @@ class WidgetShotTest {
         val nm = app.getSystemService(NotificationManager::class.java)
         val n = shadowOf(nm).allNotifications.single()
         assertEquals("오늘 기록 아직 없어요", n.extras.getString("android.title"))
-        assertEquals("확인할 알림 2건 · 눌러서 입력", n.extras.getString("android.text"))
+        assertEquals("확인할 거래 알림 2건 · 눌러서 입력", n.extras.getString("android.text"))
         assertEquals(listOf("입력하기", "오늘은 안 씀"), n.actions.map { it.title.toString() })
         assertEquals(Reminder.CHANNEL, n.channelId)
     }

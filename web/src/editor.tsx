@@ -7,7 +7,7 @@ import { Asset, Category, Entry, Kind, SEP, Suggestion, WEEKDAYS, dateLabel, jos
 import { AmountSheet, AssetMark, Avatar, Badge, ConfirmSheet, Icon, NumberPad, Segmented, Sheet, authorsOf, toast, useOwnership, useStore } from './parts'
 import { setPrefs, usePrefs } from './prefs'
 import { Recur, installmentName } from './recur'
-import { createInstallment, deleteEntry, saveEntry, saveFavorite } from './store'
+import { createInstallment, deleteEntry, saveEntry } from './store'
 import { duplicate } from './suggest'
 
 export interface EditorProps {
@@ -82,14 +82,6 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
     toast('저장했어요. 이어서 적어 주세요')
   }
 
-  function favorite() {
-    const a = evaluate(amount) ?? 0
-    if (kind !== Kind.TRANSFER && !category) { setError('분류를 고른 뒤 즐겨찾기에 넣을 수 있어요'); return }
-    const nm = (note.trim() || party.trim() || category.split(SEP).pop() || '이체').slice(0, 20)
-    const ok = saveFavorite({ name: nm, kind, amount: a, category: kind === Kind.TRANSFER ? '' : category, account, toAccount: kind === Kind.TRANSFER ? toAccount : '',
-      note: note.trim(), counterparty: party.trim(), fee: kind === Kind.TRANSFER ? evaluate(fee) ?? 0 : 0 })
-    toast(ok ? `즐겨찾기에 "${nm}"을 넣었어요` : '이미 같은 즐겨찾기가 있어요')
-  }
 
   function key(k: string) {
     setError('')
@@ -139,30 +131,14 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
             {fromSms.note && <div class="warn">{fromSms.note}</div>}
           </div>
         )}
-        {fresh && s.favorites.length > 0 && (
-          <div class="favs">
-            <Icon name="star" size={16} />
-            {s.favorites.map(f => {
-              const ic = iconOf(f)
-              return (
-                <button key={f.id} aria-label={`즐겨찾기 ${f.name}`} onClick={() => {
-                  setKind(f.kind); if (f.amount > 0) setAmount(String(f.amount)); setCategory(f.category)
-                  if (f.account && s.assets.some(a => a.name === f.account)) setAccount(f.account)
-                  setToAccount(f.toAccount); setNote(f.note); setParty(f.counterparty); setFee(f.fee > 0 ? String(f.fee) : ''); setError('')
-                  setActive(f.amount > 0 ? '' : 'amount')
-                }}>{ic && <em style={{ fontStyle: 'normal' }}>{ic}</em>}{f.name}{f.amount > 0 && <span>&nbsp;{numFmt(f.amount)}</span>}</button>
-              )
-            })}
-          </div>
-        )}
         {dupe && <div class="warn">{+dupe.date.slice(5, 7)}월 {+dupe.date.slice(8)}일에 같은 금액 내역이 있어요 ({dupe.note || dupe.counterparty || dupe.category})</div>}
 
         <div class="card form">
           <Row1 label="일시" onClick={() => { setActive(''); setPicker('date') }}>{dateLabel(date, today)}</Row1>
           <Dv />
-          <Row1 label="금액" onClick={() => setActive('amount')} minH={hasOp(amount) ? 72 : 60}
+          <Row1 label="금액" onClick={() => setActive('amount')} minH={hasOp(amount) ? 70 : 54}
             trailing={kind === Kind.EXPENSE && !showPoints ? <button class="ptag" aria-label="포인트 · 할인 넣기" onClick={e => { e.stopPropagation(); setActive('fee') }}>+ 포인트</button> : undefined}>
-            <Money expr={amount} focused={active === 'amount'} accent={accent} size={22} />
+            <Money expr={amount} focused={active === 'amount'} accent={accent} size={20} />
           </Row1>
           <Dv on={active === 'amount'} accent={accent} />
           {showPoints && <>
@@ -250,7 +226,6 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
               }}>그대로 채우기</button>
               <button class="sbtn" style={{ flex: 1, height: 46, borderRadius: 14, background: 'var(--card)', color: 'var(--ink)', fontSize: 14 }} onClick={() => setOffer(null)}>괜찮아요</button>
             </div>
-            <div class="mut" style={{ fontSize: 11, marginTop: 8, paddingLeft: 2 }}>금액은 비어 있을 때만 채워요</div>
           </div>
         )}
 
@@ -274,7 +249,6 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
           <button class="main" style={{ background: accent }} onClick={() => save()}>저장하기</button>
           {fresh && <>
             <button class="more" aria-label="저장하고 이어서 입력" onClick={() => save(true)}>계속</button>
-            <button class="star" aria-label="지금 내용을 즐겨찾기에 추가" onClick={favorite}><Icon name="star" /></button>
           </>}
         </div>
       </div>
@@ -397,7 +371,6 @@ export function DayPicker({ initial, onClose, onPick }: { initial: string; onClo
           )
         })}
       </div>
-      <div class="mut" style={{ fontSize: 12, textAlign: 'center', marginTop: 8 }}>날짜를 누르면 바로 정해져요</div>
     </Sheet>
   )
 }

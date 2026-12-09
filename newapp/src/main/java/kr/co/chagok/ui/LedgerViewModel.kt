@@ -409,7 +409,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     /** 삭제. moveTo 가 있으면 내역을 그 자산으로 옮긴 뒤 지운다 */
     fun deleteAsset(asset: AssetEntity, moveTo: String?) = viewModelScope.launch {
         dao.deleteAssetMoving(asset, moveTo)
-        CardVault(getApplication()).remove(asset.id)
+        CardVault(getApplication()).remove(asset.id); kr.co.chagok.data.CvcStore(getApplication()).remove(asset.id)
     }
 
     // ---------- 분류 관리 ----------
@@ -447,7 +447,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         dao.deleteEntriesOfAsset(asset.name)
         dao.movePayAccount(asset.name, "")
         dao.deleteAsset(asset)
-        CardVault(getApplication()).remove(asset.id)
+        CardVault(getApplication()).remove(asset.id); kr.co.chagok.data.CvcStore(getApplication()).remove(asset.id)
     }
 
     fun setAssetHidden(asset: AssetEntity, hidden: Boolean) = viewModelScope.launch { dao.saveAsset(asset.copy(hidden = hidden)) }
@@ -478,7 +478,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         }
         // 0.30.0: 예전 카드번호 · CVC · 유효기간 정리 (뒤 4자리가 이미 있는 카드는 바로, 없는 카드는 뒷면에서 고를 때까지 둠)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { CardVault(getApplication()).cleanup(dao.allAssets()) }
+            runCatching { val all = dao.allAssets(); CardVault(getApplication()).cleanup(all); kr.co.chagok.data.CvcStore(getApplication()).cleanup(all) }
         }
         // 어느 내역에도 안 쓰는 영수증 사진 정리 (앱을 열 때 한 번)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -497,7 +497,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun importBackup(text: String, done: (Result<ImportResult>) -> Unit) = viewModelScope.launch {
         val r = runCatching { chagok.backup.import(text, settings) }
-        if (r.isSuccess) { started.value = true; refreshPeriods(); CardVault(getApplication()).clearAll(); processDue(afterImport = true) }
+        if (r.isSuccess) { started.value = true; refreshPeriods(); CardVault(getApplication()).clearAll(); kr.co.chagok.data.CvcStore(getApplication()).clearAll(); processDue(afterImport = true) }
         done(r)
     }
 

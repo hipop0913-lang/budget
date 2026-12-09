@@ -160,8 +160,6 @@ fun ReceiptSection(photos: List<String>, onChange: (List<String>) -> Unit) {
                 try { album.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 catch (e: ActivityNotFoundException) { Toast.makeText(context, "사진 앱을 찾지 못했어요", Toast.LENGTH_SHORT).show() }
             }
-            Text("사진은 이 앱 안에만 저장돼요. 백업 파일에 함께 넣을지는 더보기 › 백업에서 정해요.", color = c.mut, fontSize = 12.sp,
-                modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp))
         }
     }
 
@@ -218,9 +216,6 @@ fun ReceiptViewer(photos: List<String>, start: Int, onClose: () -> Unit, onRemov
                     modifier = Modifier.weight(1f).padding(start = 4.dp))
                 if (onRemove != null) IconButton(Icons.Trash, "이 사진 빼기", { zoom = 1f; pan = Offset.Zero; onRemove(pager.currentPage) }, tint = Color.White)
             }
-            Text("두 번 누르면 확대 · 저장해야 바뀐 사진이 남아요", color = Color(0xCCFFFFFF), fontSize = 12.sp,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 18.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x66000000))
-                    .padding(horizontal = 12.dp, vertical = 6.dp))
         }
     }
     androidx.compose.runtime.LaunchedEffect(pager.currentPage) { zoom = 1f; pan = Offset.Zero }

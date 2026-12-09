@@ -142,10 +142,9 @@ private fun SignedOut(family: Family, ui: FamilyUi) {
                 Box(Modifier.offset(x = (-16).dp).size(52.dp).clip(CircleShape).background(c.card2), contentAlignment = Alignment.Center) { Icon(Icons.Plus, c.mut, 22.dp) }
             }
             Text("각자 적어도\n한 가계부로 모여요", color = c.ink, fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 22.dp))
-            Text("누가 적든 바로 같이 보여요.\n인터넷이 끊겨도 적어 두면 나중에 올라가요.", color = c.sub, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
             Column(Modifier.fillMaxWidth().padding(top = 22.dp).card(c).padding(18.dp)) {
                 Text("같이 보는 것", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Check(true, "내역 · 분류 · 자산 · 예산 · 정기지출 · 할부 · 즐겨찾기 · 메모")
+                Check(true, "내역 · 분류 · 자산 · 예산 · 정기지출 · 할부 · 메모")
                 Text("내 폰에만 남는 것", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
                 Check(false, "은행·카드 알림 문자")
                 Check(false, "영수증 사진")
@@ -165,8 +164,6 @@ private fun SignedOut(family: Family, ui: FamilyUi) {
                 Text("G", color = Color(0xFF4285F4), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Google로 로그인", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 10.dp))
             }
-            Text("cal.과 같은 계정으로 로그인하면\ncal. 브리핑에 정기지출도 같이 떠요", color = c.mut, fontSize = 12.sp, lineHeight = 17.sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
         }
     }
 }
@@ -205,7 +202,6 @@ private fun NoFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean)
         BigChoice("가족 만들기", "만든 사람이 관리자가 돼요", c.priSoft, c.priInk, "+") { creating = true }
         Spacer(Modifier.height(10.dp))
         BigChoice("초대받았어요", "받은 코드 8자리를 입력해요", c.incSoft, c.incInk, "#") { onJoin() }
-        Text("가족 없이 혼자 쓰면 지금이랑 똑같아요.", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, top = 16.dp))
         Backups(family, ui, onRestore, Modifier.padding(top = 22.dp, bottom = 24.dp))
     }
     if (creating) {
@@ -354,7 +350,6 @@ private fun JoinScreen(family: Family, ui: FamilyUi, onBack: () -> Unit) {
         Header("초대 코드 입력", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             Text("받은 초대 코드를\n입력해 주세요", color = c.ink, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
-            Text("코드는 만든 뒤 24시간 동안만 쓸 수 있어요", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             BasicTextField(code, { code = Remote.normalizeCode(it) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
                 textStyle = TextStyle(color = Color.Transparent), cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.Transparent),
@@ -457,7 +452,6 @@ private fun InFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean)
                 if (big) Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.line)) {
                     Box(Modifier.fillMaxWidth(ui.sent.toFloat() / ui.total).height(4.dp).clip(RoundedCornerShape(2.dp)).background(GREEN))
                 }
-                if (big) Text("중간에 앱을 닫아도 다음에 이어서 올라가요", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             }
         } else if (ui.pending > 0 || ui.problem.isNotEmpty()) {
             // 오프라인 · 실패 · 못 올린 건수 · 마지막 성공 시각 + 다시 시도 (거짓으로 "최신"이라 하지 않음)
@@ -525,7 +519,6 @@ private fun InFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean)
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(18.dp)) {
                 if (inv == null) {
                     Text("가족 초대하기", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("코드를 만들어 보내면 24시간 안에 들어올 수 있어요", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                     Pill("초대 코드 만들기", c.ink, c.card, Modifier.fillMaxWidth().padding(top = 14.dp), enabled = !ui.busy) { run("코드를 만들지", { family.makeInvite() }) }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {

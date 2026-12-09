@@ -178,7 +178,6 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
                                 }
                             }
                         }
-                        Text("29~31일은 그 날이 없는 달엔 말일에 들어가요", color = c.mut, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                     }
                     Freq.WEEKLY -> Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("월", "화", "수", "목", "금", "토", "일").forEachIndexed { i, d ->
@@ -219,7 +218,6 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
             if (original != null) Row(Modifier.fillMaxWidth().padding(top = 10.dp).card(c).clickable { enabled = !enabled }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("잠시 멈추기", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text("멈추면 더 들어가지 않아요. 이미 들어간 내역은 그대로예요", color = c.sub, fontSize = 12.sp)
                 }
                 Box(Modifier.width(46.dp).height(28.dp).clip(RoundedCornerShape(14.dp)).background(if (!enabled) c.pri else c.line), contentAlignment = if (!enabled) Alignment.CenterEnd else Alignment.CenterStart) {
                     Box(Modifier.padding(3.dp).size(22.dp).clip(CircleShape).background(Color.White))

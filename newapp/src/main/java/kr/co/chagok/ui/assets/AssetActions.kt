@@ -95,8 +95,6 @@ fun AssetDetailSheet(vm: LedgerViewModel, asset: AssetEntity, onEdit: (AssetEnti
                 FlipCard(a, flipped, { flipped = !flipped }, Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
                     CardSecretPanel(a, kr.co.chagok.data.CardInfo.of(a, data.entries, data.assets)) { l4 -> vm.saveAsset(a, a.copy(last4 = l4)) {} }
                 }
-                Text(if (flipped) "카드를 누르면 앞면" else "카드를 누르면 뒷면(이번 달 사용 · 결제)", color = c.mut, fontSize = 12.sp,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BankPill(a, 36.dp)

@@ -92,7 +92,6 @@ export function StatsScreen({ onEdit, onRecur }: { onEdit: (e: Entry) => void; o
           })}
         </div>
         <div class="blbl">{months.map(m => <span key={ymKey(m)} class={ymKey(m) === ymKey(month) ? 'on' : ''}>{m.m}월</span>)}</div>
-        <div class="mut" style={{ fontSize: 11, marginTop: 8 }}>막대를 누르면 그 달 통계로 바뀌어요</div>
       </div>
       {open && <CategorySheet root={open} icon={icons.get(open) ?? ''} now={now} before={before} onClose={() => setOpen(null)} onEdit={e => { setOpen(null); onEdit(e) }} />}
     </div>

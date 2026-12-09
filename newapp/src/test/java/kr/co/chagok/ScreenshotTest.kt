@@ -810,7 +810,12 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun inboxDark() = inboxFlow("dark")
 
     /** 시작 모션 장면 (처음 실행) */
-    @Test fun intro() {
+    @Test fun intro() = introShots("intro")
+
+    /** 다크 모드 시작 화면: 어두운 바탕 · 밝은 글자 */
+    @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun introDark() = introShots("intro-dark")
+
+    private fun introShots(prefix: String) {
         val app = RuntimeEnvironment.getApplication() as ChagokApp
         app.settings.introSeen = false
         rule.mainClock.autoAdvance = false
@@ -824,7 +829,7 @@ class ScreenshotTest {
             root.layout(0, 0, w, h)
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             root.draw(android.graphics.Canvas(bmp))
-            FileOutputStream(File(dir, "intro-$ms.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            FileOutputStream(File(dir, "$prefix-$ms.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         rule.mainClock.autoAdvance = true
     }

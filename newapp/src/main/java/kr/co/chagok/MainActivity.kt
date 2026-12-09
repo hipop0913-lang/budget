@@ -117,10 +117,23 @@ class MainActivity : FragmentActivity() {
         (application as ChagokApp).family.start()
     }
 
+    /** 앱에서 고른 화면 모드를 시스템에도 알려, 다음 실행 때 시스템 시작 화면(바탕색)도 같은 모드로 (안드로이드 12+) */
+    private fun applyNightMode(theme: String) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        runCatching {
+            val ui = getSystemService(android.app.UiModeManager::class.java) ?: return
+            val want = when (theme) { "dark" -> android.app.UiModeManager.MODE_NIGHT_YES; "light" -> android.app.UiModeManager.MODE_NIGHT_NO; else -> android.app.UiModeManager.MODE_NIGHT_AUTO }
+            // 같은 값을 다시 넣지 않게 마지막으로 넣은 값을 기억 (바뀔 때만 화면이 다시 그려짐)
+            val prefs = getSharedPreferences("moa_ui", MODE_PRIVATE)
+            if (prefs.getInt("night_mode", -1) != want) { ui.setApplicationNightMode(want); prefs.edit().putInt("night_mode", want).apply() }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         applyHideRecent(vm.settings.hideRecent)
+        applyNightMode(vm.settings.theme)
         handle(intent)
         setContent {
             var theme by remember { mutableStateOf(vm.settings.theme) }
@@ -138,7 +151,7 @@ class MainActivity : FragmentActivity() {
                 }
                 androidx.compose.runtime.CompositionLocalProvider(kr.co.chagok.ui.common.LocalAuthors provides authors, kr.co.chagok.ui.common.LocalOwnership provides ownership) {
                 Box(Modifier.fillMaxSize()) {
-                    AppRoot(vm, onHideRecent = ::applyHideRecent) { theme = it }
+                    AppRoot(vm, onHideRecent = ::applyHideRecent) { theme = it; applyNightMode(it) }
                     // 잠긴 동안 내용이 비치지 않게 코랄로 덮고, 그 위에 잠금 창 (열려 있던 창들보다 위)
                     if (locked) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFF25B50)))
                     if (intro) Intro(full = !vm.settings.introSeen) { vm.settings.introSeen = true; intro = false }

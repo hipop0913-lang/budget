@@ -9,7 +9,12 @@ import { useEffect, useRef, useState } from 'preact/hooks'
  */
 
 const END = 2300, TOTAL = 2600
-const CREAM = '#F4F1EA', INK = '#1C1C1E', CORAL = '#F25B50', CORAL_DARK = '#D2463C', CORAL_SHADE = '#B8352C', CLIP = '#2A2A2E'
+const CORAL = '#F25B50', CORAL_DARK = '#D2463C', CORAL_SHADE = '#B8352C'
+// 밝은 화면 / 다크 모드 (다크 모드는 앱 바탕과 같은 색에서 시작해 그대로 이어짐)
+const night = () => document.documentElement.dataset.theme === 'dark'
+const pal = () => night()
+  ? { bg: '#1C1E23', ink: '#F2F3F5', clip: '#3A3C44', tag: '#9AA1AC' }
+  : { bg: '#F4F1EA', ink: '#1C1C1E', clip: '#2A2A2E', tag: '#9A9184' }
 const S = 0.5, CXU = 191, CYU = 50
 const DX = (380 - CXU) * S, DY = (85 - CYU) * S, DR = 15 * S
 
@@ -84,14 +89,14 @@ function boardGroup(c: CanvasRenderingContext2D, t: number) {
     lift += 8 * eOC(k(t, arr - 120, arr - 20)) * (1 - eIQ(k(t, arr - 10, arr + 50)))
     c.save(); c.translate(x, y); c.rotate((lerp(r0, r1, eOB(q, 1.2)) * Math.PI) / 180); receipt(c, rows); c.restore()
   }
-  c.save(); c.translate(0, -lift); c.fillStyle = CLIP; c.fill(P().clip); disc(c, 0, -96.7, 5, CORAL); rr(c, -26, -71, 52, 4, 2, '#fff', 0.25); c.restore()
+  c.save(); c.translate(0, -lift); c.fillStyle = pal().clip; c.fill(P().clip); disc(c, 0, -96.7, 5, CORAL); rr(c, -26, -71, 52, 4, 2, '#fff', 0.25); c.restore()
 }
 
 /** 한 장면 그리기. w, h 는 CSS px, dpr 은 화면 배율, off 는 판 묶음을 한 겹으로 흐리게 할 때 쓰는 캔버스 */
 export function drawSplash(c: CanvasRenderingContext2D, t: number, w: number, h: number, dpr: number, off: HTMLCanvasElement) {
   const cy = h * 0.475
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.globalAlpha = 1
-  c.fillStyle = CREAM; c.fillRect(0, 0, w, h)
+  c.fillStyle = pal().bg; c.fillRect(0, 0, w, h)
   c.translate(w / 2, cy)
   // 1) 집게 판 묶음: 톡 내려앉음 → 영수증 끼우기 → 작아지며 사라짐 (사라질 땐 한 겹으로)
   const ap = k(t, 0, 220), ex = k(t, 1280, 1500), fade = ap * (1 - ex)
@@ -123,7 +128,7 @@ export function drawSplash(c: CanvasRenderingContext2D, t: number, w: number, h:
   const t0 = 1400
   if (t > t0) {
     c.save(); c.scale(S, S); c.translate(-CXU, -CYU)
-    c.strokeStyle = INK; c.lineWidth = 26; c.lineCap = 'round'; c.lineJoin = 'round'
+    c.strokeStyle = pal().ink; c.lineWidth = 26; c.lineCap = 'round'; c.lineJoin = 'round'
     STROKES.forEach(([, len, a, b], i) => {
       const f = eOC(k(t, t0 + a, t0 + b))
       if (f <= 0) return
@@ -134,7 +139,7 @@ export function drawSplash(c: CanvasRenderingContext2D, t: number, w: number, h:
   // 4) 우리 집 가계부
   const a = eOC(k(t, 1880, 2200))
   if (a > 0) {
-    c.globalAlpha = a; c.fillStyle = '#9A9184'; c.font = '600 13px Pretendard, -apple-system, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'
+    c.globalAlpha = a; c.fillStyle = pal().tag; c.font = '600 13px Pretendard, -apple-system, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'
     try { (c as unknown as { letterSpacing: string }).letterSpacing = '1px' } catch { /* 옛 사파리 */ }
     c.fillText('우리 집 가계부', 0, 53 + (1 - a) * 6); c.globalAlpha = 1
   }

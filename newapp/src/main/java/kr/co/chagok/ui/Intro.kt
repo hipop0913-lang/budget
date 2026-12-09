@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -73,6 +74,11 @@ private val BAR_HEAD = Color(0xFFCFCFD6)
 private val BAR_SUB = Color(0xFFE6E6EA)
 private val BAR_TOT = Color(0xFFBEBEC6)
 private val TAG = Color(0xFF9A9184)
+// 다크 모드: 앱 바탕(#141416)과 같은 바탕에서 시작 → 그대로 앱으로 이어짐
+private val NIGHT_BG = Color(0xFF141416)
+private val NIGHT_INK = Color(0xFFF2F3F5)
+private val NIGHT_TAG = Color(0xFF9AA1AC)
+private val NIGHT_CLIP = Color(0xFF3A3C44)
 private const val PIf = PI.toFloat()
 
 private const val S = 0.5f                                    // 글자 단위 → dp
@@ -130,8 +136,9 @@ fun Intro(@Suppress("UNUSED_PARAMETER") full: Boolean, onDone: () -> Unit) {
     val time = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val measurer = rememberTextMeasurer()
-    val tag = remember(measurer) {
-        measurer.measure("우리 집 가계부", TextStyle(color = TAG, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Pretendard, letterSpacing = 1.sp))
+    val dark = kr.co.chagok.ui.theme.LocalAppColors.current.bg.luminance() < 0.5f
+    val tag = remember(measurer, dark) {
+        measurer.measure("우리 집 가계부", TextStyle(color = if (dark) NIGHT_TAG else TAG, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Pretendard, letterSpacing = 1.sp))
     }
 
     LaunchedEffect(Unit) {
@@ -146,7 +153,7 @@ fun Intro(@Suppress("UNUSED_PARAMETER") full: Boolean, onDone: () -> Unit) {
     Canvas(
         Modifier.fillMaxSize()
             .graphicsLayer { alpha = 1f - ((time.value - END) / (TOTAL - END)).coerceIn(0f, 1f) }
-            .background(CREAM)
+            .background(if (dark) NIGHT_BG else CREAM)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -157,10 +164,10 @@ fun Intro(@Suppress("UNUSED_PARAMETER") full: Boolean, onDone: () -> Unit) {
                 }
             }
             .semantics { contentDescription = "moa. 시작 화면" },
-    ) { drawIntro(min(time.value, END), tag) }
+    ) { drawIntro(min(time.value, END), tag, if (dark) NIGHT_INK else INK, if (dark) NIGHT_CLIP else CLIP) }
 }
 
-private fun DrawScope.drawIntro(t: Float, tag: TextLayoutResult) {
+private fun DrawScope.drawIntro(t: Float, tag: TextLayoutResult, word: Color, clip: Color) {
     val cy = size.height * .475f
     val dp = density
     withTransform({ translate(size.width / 2f, cy); scale(dp, dp, Offset.Zero) }) {
@@ -190,7 +197,7 @@ private fun DrawScope.drawIntro(t: Float, tag: TextLayoutResult) {
             }
             // 집게: 영수증이 들어올 때마다 살짝 들렸다 탁 닫힘
             withTransform({ translate(0f, -lift) }) {
-                drawPath(CLIP_PATH, CLIP, alpha = alpha)
+                drawPath(CLIP_PATH, clip, alpha = alpha)
                 drawCircle(CORAL, 5f, Offset(0f, -96.7f), alpha = alpha)
                 drawRoundRect(Color.White, Offset(-26f, -71f), Size(52f, 4f), CornerRadius(2f), alpha = alpha * .25f)
             }
@@ -219,10 +226,10 @@ private fun DrawScope.drawIntro(t: Float, tag: TextLayoutResult) {
             STROKES.forEachIndexed { i, p ->
                 val f = eOC(k(t, t0 + STROKE_T[i][0], t0 + STROKE_T[i][1]))
                 if (f <= 0f) return@forEachIndexed
-                if (f >= 1f) { drawPath(p, INK, style = WORD_STROKE); return@forEachIndexed }
+                if (f >= 1f) { drawPath(p, word, style = WORD_STROKE); return@forEachIndexed }
                 MEASURE.setPath(p, false); SEG.reset()
                 MEASURE.getSegment(0f, MEASURE.length * f, SEG, true)
-                drawPath(SEG, INK, style = WORD_STROKE)
+                drawPath(SEG, word, style = WORD_STROKE)
             }
         }
     }

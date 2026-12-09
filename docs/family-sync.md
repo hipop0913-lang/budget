@@ -40,6 +40,8 @@ households/{hid}/notes/{uid}
 households/{hid}/config/ledger           ★ { monthStart, weekStart } 달 시작일·주 시작 요일 (가족이 같은 기준으로 봐야 함)
 invites/{code}                           { hid, createdBy, expiresAt, householdName, inviterName, memberCount }  (뒤 셋은 참여 전 미리 보기용)
 users/{uid}/meta/chagok                  { householdId, updatedAt }   ← cal. 이 hid 를 찾는 곳
+users/{uid}/inbox/{id}                   { kind, amount, party, date, time, dateFromText, account, salary, receivedAt, hid }
+                                         ← 웹 단축어가 담은 '확인할 거래 알림' (문자 원문 없음, 본인만)
 ```
 
 모든 가계부 문서 공통 칸: `updatedAt`(서버 시각), `updatedBy`(uid), `deleted`(bool). 내역은 `createdBy`(uid) 도.

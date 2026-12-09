@@ -58,3 +58,23 @@ export function duplicate(e: Entry, entries: Entry[]): Entry | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return undefined
   return entries.find(x => x.id !== e.id && x.kind === e.kind && x.amount === e.amount && Math.abs(daysBetween(x.date, e.date)) <= 1)
 }
+
+/** 확인할 거래 알림 하나 → 추천 (원문 대신 담을 때 읽어 둔 값으로) */
+export function suggestInbox(
+  it: { kind: string; amount: number; party: string; date: string; time: string; dateFromText: boolean; account: string; salary: boolean },
+  entries: Entry[], categories: Category[], assets: Asset[],
+): Suggestion {
+  const p: Parsed = { kind: it.kind, amount: it.amount, party: it.party, date: it.date, time: it.time, dateFromText: it.dateFromText }
+  const g = suggest(p, it.salary ? '급여' : '', entries, categories, assets)
+  const card = it.account ? assets.find(a => !a.archived && a.name === it.account) : undefined
+  if (!card) return g
+  return { ...g, entry: { ...g.entry, account: card.name }, reason: g.reason || `문자의 카드 끝자리 ${card.last4}` }
+}
+
+/** 담을 값: 문자에서 읽은 것 + 카드 끝자리로 찾은 자산 이름. 원문은 넣지 않음 */
+export function inboxValues(p: Parsed, body: string, assets: Asset[]) {
+  return {
+    kind: p.kind, amount: p.amount, party: p.party.trim(), date: p.date, time: p.time, dateFromText: p.dateFromText,
+    account: assetByLast4(body, assets)?.name ?? '', salary: /급여/.test(body),
+  }
+}

@@ -129,8 +129,8 @@ export function Guide({ onBack }: { onBack: () => void }) {
   ]
   return (
     <div class="screen">
-      <Back title="문자 오면 바로 넣기" onBack={onBack} />
-      <p class="sub small" style={{ margin: '4px 6px 12px' }}>카드·은행 문자가 오면 단축어가 이 화면을 열어 금액·가게·카드를 채워요. 저장만 누르면 돼요. 문자 원문은 서버로 보내지 않고 폰 안에서만 읽어요.</p>
+      <Back title="문자 오면 모아 두기" onBack={onBack} />
+      <p class="sub small" style={{ margin: '4px 6px 12px' }}>카드·은행 문자가 오면 단축어가 금액·가게·카드를 읽어 '확인할 거래 알림'에 모아 둬요. 나중에 홈에서 한 번에 확인하고 저장하면 돼요. 문자 원문은 서버로 보내지 않고 폰 안에서만 읽어요.</p>
       <div class="card steps">
         {steps.map((t, i) => <div class="step" key={i} style={{ alignItems: 'flex-start', fontWeight: 600 }}><span class="n">{i + 1}</span><span>{t}</span></div>)}
       </div>
@@ -140,7 +140,7 @@ export function Guide({ onBack }: { onBack: () => void }) {
         <button class="btn ghost" onClick={() => navigator.clipboard?.writeText(url).then(() => setCopied(true)).catch(() => {})}>{copied ? '복사했어요' : '주소 복사'}</button>
       </div>
       <p class="sub small" style={{ margin: '14px 6px' }}>
-        단축어로 열면 사파리에서 열려요. 사파리에서도 한 번 로그인해 두세요.<br />
+        단축어로 열면 사파리에서 열려요. 사파리에서도 한 번 로그인해 두세요. 담은 알림은 홈 화면의 moa.에서도 똑같이 보여요.<br />
         아이폰 설정에 따라 실행 전에 알림을 한 번 눌러야 할 수 있어요.<br />
         문자(SMS)만 받을 수 있어요. 카드사 앱 알림만 오면 카드사에 문자 알림을 신청해 주세요.
       </p>

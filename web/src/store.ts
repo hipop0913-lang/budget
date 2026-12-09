@@ -19,6 +19,25 @@ import {
 
 export interface User { uid: string; name: string; email: string }
 export interface Household { id: string; name: string; ownerUid: string; members: Member[] }
+/** 단축어로 받은 문자에서 읽은 값만 (원문은 서버에 안 올림). users/{uid}/inbox/{id} · 본인만 읽고 씀 */
+export interface InboxItem {
+  id: string
+  /** expense · income · transfer · cancel · card_bill · unknown */
+  kind: string
+  amount: number
+  party: string
+  date: string
+  time: string
+  dateFromText: boolean
+  /** 문자의 카드 끝자리와 맞은 자산 이름 (없으면 '') */
+  account: string
+  /** 문자에 '급여'라는 말이 있었는지 */
+  salary: boolean
+  receivedAt: number
+  /** 받을 때 쓰던 가족 가계부 */
+  hid: string
+}
+
 export interface Invite { code: string; hid: string; householdName: string; inviterName: string; memberCount: number; expiresAt: number }
 
 export interface State {
@@ -41,6 +60,8 @@ export interface State {
   runs: Run[]
   installments: Installment[]
   parts: Part[]
+  /** 확인할 거래 알림 (지금 가족 가계부 것만, 최근 순) */
+  inbox: InboxItem[]
   monthStart: number
   /** 아직 서버에 안 올라간 내역 수 (인터넷 끊김) */
   pending: number
@@ -53,19 +74,25 @@ export interface State {
 
 const initial: State = {
   configured: false, loading: true, user: null, hid: undefined, household: null, entries: [], categories: [], assets: [], budgets: [],
-  groups: [], favorites: [], notes: [], schedules: [], runs: [], installments: [], parts: [], monthStart: 1, pending: 0, loaded: false, removed: false, error: '',
+  groups: [], favorites: [], notes: [], schedules: [], runs: [], installments: [], parts: [], inbox: [], monthStart: 1, pending: 0, loaded: false, removed: false, error: '',
 }
 
 let state: State = initial
 const listeners = new Set<() => void>()
 export const getState = () => state
 export function subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn) } }
-function set(p: Partial<State>) { state = { ...state, ...p }; listeners.forEach(f => f()) }
+function set(p: Partial<State>) {
+  if ('hid' in p && p.hid !== state.hid) p = { ...p, inbox: inboxOf(p.hid) }
+  state = { ...state, ...p }
+  listeners.forEach(f => f())
+}
 
 let app: FirebaseApp | null = null
 let auth: Auth | null = null
 let db: Firestore | null = null
 let unsubs: Unsubscribe[] = []
+let inboxUnsub: Unsubscribe | null = null
+let inboxAll: InboxItem[] = []
 
 const env = import.meta.env
 const emulator = env.VITE_USE_EMULATOR === '1'
@@ -93,9 +120,11 @@ export function start() {
   getRedirectResult(auth).catch(e => set({ error: loginError(e) }))
   onAuthStateChanged(auth, u => {
     stopListening()
+    inboxUnsub?.(); inboxUnsub = null; inboxAll = []
     if (!u) { set({ ...initial, configured: true, loading: false }); return }
     set({ loading: false, user: { uid: u.uid, name: u.displayName ?? '', email: u.email ?? '' }, hid: undefined, error: '' })
     findFamily(u.uid)
+    listenInbox(u.uid)
   })
 }
 
@@ -113,6 +142,7 @@ export function signIn() {
 
 export async function signOut() {
   stopListening()
+  inboxUnsub?.(); inboxUnsub = null
   if (auth) await fbSignOut(auth)
 }
 
@@ -229,6 +259,50 @@ function listen(hid: string) {
     const ms = d.get('monthStart')
     if (typeof ms === 'number' && ms >= 1 && ms <= 31) set({ monthStart: ms })
   }, fail))
+}
+
+// ───── 확인할 거래 알림: 단축어(사파리)에서 담고, 홈 화면 앱에서 확인. 둘은 기기 저장소를 나눠 쓰지 않아 서버를 거침 ─────
+
+const inboxCol = (uid: string) => collection(db!, 'users', uid, 'inbox')
+const inboxOf = (hid: string | null | undefined) => inboxAll.filter(x => !x.hid || x.hid === hid)
+
+function listenInbox(uid: string) {
+  inboxUnsub = onSnapshot(inboxCol(uid), q => {
+    const list: InboxItem[] = []
+    q.forEach(d => {
+      const v = d.data()
+      list.push({
+        id: d.id, kind: String(v.kind ?? 'unknown'), amount: Number(v.amount ?? 0), party: String(v.party ?? ''), date: String(v.date ?? ''),
+        time: String(v.time ?? ''), dateFromText: v.dateFromText === true, account: String(v.account ?? ''), salary: v.salary === true,
+        receivedAt: Number(v.receivedAt ?? 0), hid: String(v.hid ?? ''),
+      })
+    })
+    list.sort((a, b) => b.receivedAt - a.receivedAt)
+    inboxAll = list
+    set({ inbox: inboxOf(state.hid) })
+  }, () => { /* 못 받아도 가계부는 그대로 */ })
+}
+
+/** 같은 문자를 두 번 받았는지 (단축어가 두 번 돈 경우) */
+const sameItem = (a: Omit<InboxItem, 'id' | 'receivedAt' | 'hid'>, b: InboxItem) =>
+  a.kind === b.kind && a.amount === b.amount && a.party === b.party && a.date === b.date && a.time === b.time
+
+/** 담기. 서버에 올라가면 'saved', 이미 있으면 'same', 인터넷이 없어 기기에만 있으면 'later' */
+export async function addInbox(v: Omit<InboxItem, 'id' | 'receivedAt' | 'hid'>): Promise<'saved' | 'same' | 'later'> {
+  if (inboxOf(state.hid).some(x => sameItem(v, x))) return 'same'
+  const ref = doc(inboxCol(state.user!.uid))
+  const p = setDoc(ref, { ...v, receivedAt: Date.now(), hid: state.hid ?? '' })
+  try { await withTimeout(p, 8000); return 'saved' } catch { return 'later' }
+}
+
+/** 제외를 되돌릴 때: 같은 id 로 다시 */
+export function restoreInbox(it: InboxItem) {
+  const { id, ...v } = it
+  setDoc(doc(inboxCol(state.user!.uid), id), v).catch(() => set({ error: '되돌리지 못했어요' }))
+}
+
+export function removeInbox(id: string) {
+  deleteDoc(doc(inboxCol(state.user!.uid), id)).catch(() => set({ error: '알림을 지우지 못했어요' }))
 }
 
 // ───── 초대 코드로 들어가기 (안드로이드 FirebaseRemote.join 과 같은 쓰기) ─────

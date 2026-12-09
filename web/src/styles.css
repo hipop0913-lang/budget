@@ -510,3 +510,42 @@ svg { display: block; flex: none; }
 .ahead.row { align-items: center; }
 .bigbtn, .prow .acts button, .tabs3 button, .freqs button, .mdays button, .wdays button, .presets button, .sbtn, .minibtn, .addpill { text-align: center; }
 .prow .acts button { display: flex; align-items: center; justify-content: center; }
+
+/* 확인할 거래 알림 */
+.ibx-banner { display: flex; align-items: center; gap: 12px; width: calc(100% - 32px); margin: 12px 16px 0; min-height: 56px; padding: 12px 16px; border-radius: 18px; text-align: left; }
+.ibx-banner:active { background: var(--card2); }
+.ibx-banner .ic { width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; background: var(--pri-soft); color: var(--pri); flex: none; }
+.ibx-banner .t { flex: 1; font-size: 16px; font-weight: 800; color: var(--ink); }
+.ibx-banner .n { background: var(--pri); color: var(--on-pri); border-radius: 12px; padding: 3px 10px; font-size: 13px; font-weight: 800; }
+.ibx-page .btn { margin-top: 4px; }
+.ibx { margin-top: 10px; padding: 14px 16px; }
+.ibx .hd { display: flex; align-items: center; gap: 8px; }
+.ibx .pill { background: var(--card2); color: var(--sub); border-radius: 8px; padding: 2px 8px; font-size: 11px; font-weight: 800; }
+.ibx .when { color: var(--mut); font-size: 12px; }
+.ibx .row { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.ibx .t { font-size: 16px; font-weight: 800; }
+.ibx .m { font-size: 12px; color: var(--sub); margin-top: 2px; }
+.ibx .m.mut { color: var(--mut); }
+.ibx .amt { text-align: right; white-space: nowrap; }
+.ibx .amt b { display: block; font-size: 17px; font-weight: 900; }
+.ibx .amt small { font-size: 11px; font-weight: 700; }
+.ibx .amt.exp { color: var(--pri); } .ibx .amt.inc { color: var(--inc); } .ibx .amt.trn { color: var(--transfer); }
+.ibx .hint { font-size: 12px; color: var(--mut); margin-top: 8px; line-height: 1.45; }
+.ibx .hint.warn { color: var(--warn-ink); }
+.ibx .acts { display: flex; gap: 8px; margin-top: 12px; }
+.ibx .acts button { display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 14px; background: var(--card2); color: var(--ink); font-size: 14px; font-weight: 800; min-width: 0; }
+.ibx .acts button.solid { background: var(--pri); color: var(--on-pri); }
+.ibx .acts button.solid.inc { background: var(--inc); color: #fff; }
+.ibx .acts button.solid.trn { background: var(--transfer); color: #fff; }
+.ibx .acts button.off { color: var(--sub); }
+.collected > div { width: 100%; max-width: 360px; }
+.collected .mark { width: 72px; height: 72px; border-radius: 24px; background: var(--pri); display: grid; place-items: center; margin: 0 auto 18px; animation: pop .35s cubic-bezier(.3,1.5,.6,1); }
+.collected .mark.gray { background: var(--card2); color: var(--sub); }
+.collected .h { font-size: 21px; font-weight: 800; }
+.collected .what { margin: 16px auto 0; background: var(--card); border-radius: 18px; padding: 14px 18px; display: flex; align-items: baseline; justify-content: center; gap: 10px; }
+.collected .what b { font-size: 20px; font-weight: 900; }
+.collected .what span { color: var(--sub); font-size: 15px; font-weight: 700; }
+.collected p { font-size: 14px; line-height: 1.6; margin: 16px 0 22px; }
+.collected .col { display: grid; gap: 10px; }
+@keyframes pop { from { transform: scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .collected .mark { animation: none; } }

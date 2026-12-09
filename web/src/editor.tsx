@@ -13,7 +13,7 @@ import { duplicate } from './suggest'
 export interface EditorProps {
   start: Entry
   /** 문자에서 읽었을 때 위에 보일 줄 */
-  fromSms?: { reason: string; note: string }
+  fromSms?: { reason: string; note: string; onSaved?: (e: Entry) => void }
   /** 미리 채운 새 내역 (정기 일정 '확인하고 입력'): 저장은 onSaved 가 함 */
   draft?: { title: string; onSaved: (e: Entry) => void }
   onClose: () => void
@@ -75,6 +75,7 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
     if (split > 1) createInstallment(e, split, installmentName(e), original?.id)
     else if (draft) draft.onSaved(e)
     else saveEntry(e)
+    fromSms?.onSaved?.(e)
     if (fresh) setPrefs({ lastEntryDate: e.date, lastEntrySavedOn: today })
     if (!keepGoing) { onClose(); return }
     setAmount(''); setFee(''); setNote(''); setParty(''); setMemo(''); setError(''); setOffer(null); setMonths(1); setActive('amount')

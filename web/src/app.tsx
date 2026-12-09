@@ -3,6 +3,7 @@ import { AssetsScreen } from './assets'
 import { BudgetPage } from './budget'
 import { Editor, EditorProps } from './editor'
 import { HomeScreen } from './home'
+import { Collected, CollectedScreen, InboxPage } from './inbox'
 import { Asset, Entry, Kind, blankEntry, defaultEntryDate, numFmt, todaySeoul } from './model'
 import { AssetEditorPage, AssetManagerPage, CategoryManagerPage } from './manage'
 import { FamilyPage, MoreScreen, SearchPage, SettingsPage, SmsPage } from './more'
@@ -15,15 +16,15 @@ import { InstallmentPage, RecurPage, ScheduleEditorPage } from './recurpage'
 import { endSelect, useSelection } from './selection'
 import { Splash, wantSplash } from './splash'
 import { StatsScreen } from './stats'
-import { confirmRun, copyToToday, deleteEntries, restoreEntries } from './store'
-import { suggest } from './suggest'
+import { addInbox, confirmRun, copyToToday, deleteEntries, restoreEntries } from './store'
+import { inboxValues } from './suggest'
 import { getView, goToday } from './view'
 
 /** 탭 위에 겹쳐 여는 화면 (뒤로 가기 · 밀기로 닫힘) */
 type Route =
   | { name: 'edit'; props: Omit<EditorProps, 'onClose'> }
   | { name: 'paste' } | { name: 'guide' } | { name: 'intro' } | { name: 'search' }
-  | { name: 'family' } | { name: 'settings' } | { name: 'sms' }
+  | { name: 'family' } | { name: 'settings' } | { name: 'sms' } | { name: 'inbox' }
   | { name: 'budget' } | { name: 'recur' } | { name: 'categories' } | { name: 'assets' }
   | { name: 'schedule'; schedule: Schedule | null } | { name: 'installment'; id: string } | { name: 'asset'; asset: Asset | null }
 
@@ -63,6 +64,7 @@ function Main() {
   const [stack, setStack] = useState<Route[]>([])
   const sel = useSelection()
   const [undo, setUndo] = useState<Entry[] | null>(null)
+  const [collected, setCollected] = useState<Collected | null>(null)
   const [introSeen, setIntroSeen] = useState(() => standalone() || kv.get('chagok.intro') === '1')
   // 로그인하러 다녀와도 문자를 잃지 않게 세션에 잠깐 둠 (원문은 서버에 안 보냄)
   const [sms, setSms] = useState<string | null>(() => { const t = takeSmsFromUrl(); if (t) kv.sset(SMS_KEY, t); return t ?? kv.sget(SMS_KEY) })
@@ -77,14 +79,15 @@ function Main() {
   useEffect(() => { goToday() }, [s.monthStart])
   useEffect(() => { const f = () => { const t = takeSmsFromUrl(); if (t) { kv.sset(SMS_KEY, t); setSms(t) } }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
 
-  // 가족 가계부를 받은 뒤 문자 → 채운 입력 화면
+  // 가족 가계부를 받은 뒤 문자 → 읽은 값만 '확인할 거래 알림'에 담음 (바로 입력하지 않고 모아 뒀다가 홈 화면 앱에서 확인)
   useEffect(() => {
     if (!sms || !s.hid || !s.loaded) return
     kv.sset(SMS_KEY, null); setSms(null)
     const p = parsePasted(sms, Date.now())
-    if (!p) { push({ name: 'edit', props: { start: newEntry(), fromSms: { reason: '', note: '거래 문자를 찾지 못했어요. 직접 적어 주세요' } } }); return }
-    const g = suggest(p, sms, s.entries, s.categories, s.assets)
-    push({ name: 'edit', props: { start: g.entry, fromSms: { reason: g.reason, note: g.note } } })
+    if (!p || (p.amount <= 0 && p.kind === 'unknown')) { setCollected({ status: 'none' }); return }
+    const v = inboxValues(p, sms, s.assets)
+    setCollected({ status: 'later', item: v })
+    addInbox(v).then(status => setCollected(c => (c && c.status !== 'none' ? { status, item: v } : c)))
   }, [sms, s.hid, s.loaded])
 
   /** 새 내역: 날짜는 달력에서 고른 날 > 오늘 적은 마지막 날짜 > 오늘, 자산은 최근 지출 자산 */
@@ -108,6 +111,14 @@ function Main() {
   if (s.hid === undefined) return <div class="center sub">{s.error || '가족 가계부를 찾는 중…'}</div>
   if (s.hid === null) return <Join />
 
+  if (collected) return (
+    <div class="app">
+      <CollectedScreen c={collected} onHome={() => setCollected(null)} onInbox={() => { setCollected(null); push({ name: 'inbox' }) }}
+        onWrite={() => { setCollected(null); push({ name: 'edit', props: { start: newEntry() } }) }} />
+      <ToastHost />
+    </div>
+  )
+
   let body
   switch (top?.name) {
     case 'edit': body = <Editor key={top.props.start.id || 'new' + stack.length} {...top.props} onClose={back} />; break
@@ -124,9 +135,10 @@ function Main() {
     case 'categories': body = <CategoryManagerPage onClose={back} />; break
     case 'assets': body = <AssetManagerPage onClose={back} onEdit={a => push({ name: 'asset', asset: a })} />; break
     case 'asset': body = <AssetEditorPage key={top.asset?.id ?? 'new'} original={top.asset} onClose={back} />; break
-    case 'sms': body = <SmsPage onBack={back} onGuide={() => push({ name: 'guide' })} onPaste={() => push({ name: 'paste' })} />; break
+    case 'inbox': body = <InboxPage onBack={back} onEdit={p => push({ name: 'edit', props: p })} onGuide={() => push({ name: 'guide' })} />; break
+    case 'sms': body = <SmsPage onBack={back} onGuide={() => push({ name: 'guide' })} onPaste={() => push({ name: 'paste' })} onInbox={() => push({ name: 'inbox' })} />; break
     default: body = <>
-      {tab === 0 && <HomeScreen onEdit={edit} onSearch={() => push({ name: 'search' })} onBudget={() => push({ name: 'budget' })} />}
+      {tab === 0 && <HomeScreen onEdit={edit} onSearch={() => push({ name: 'search' })} onBudget={() => push({ name: 'budget' })} onInbox={() => push({ name: 'inbox' })} />}
       {tab === 1 && <StatsScreen onEdit={edit} onRecur={() => push({ name: 'recur' })} />}
       {tab === 2 && <AssetsScreen onEditAsset={a => push({ name: 'asset', asset: a })} />}
       {tab === 3 && <MoreScreen open={p => push({ name: p })} />}

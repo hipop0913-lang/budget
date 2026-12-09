@@ -128,8 +128,11 @@ function party(body: string, title: string): string {
     let r = line.replace(FULL_DATE(), ' ').replace(SHORT_DATE(), ' ').replace(TIME(), ' ').replace(MONEY(), ' ')
     if (hasMoney) {
       r = r.trim().replace(/^(?:승인|결제|사용|출금|입금)\s*[:：]?\s*/, '')
-        .replace(/\s*(?:일시불|할부\s*\d+\s*개월|\d+\s*개월\s*할부)\s*$/, '').trim()
+        .replace(/\s*(?:일시불|할부\s*\d+\s*개월|\d+\s*개월\s*할부)\s*$/, '')
+        .trim()
     }
+    r = r.trim().replace(/\s+(?:승인|결제|사용)$/, '') // "6,500원 이마트성수 사용" · "올리브영 승인"
+    if (/\(\d{4}\)/.test(r)) continue // "KB국민체크(5678)" 같은 카드 이름 줄
     r = r.trim().replace(/^[0-9*●•-]{5,}\s+/, '')
     if (r && r.length <= 80 &&
       !/(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|거래일시|거래시간|고객|발신|수신|이용안내|내역|확인해|감사합니다|[*●•])/s.test(r) &&
@@ -138,7 +141,16 @@ function party(body: string, title: string): string {
       if (c) found.add(c)
     }
   }
-  return found.size === 1 ? [...found][0] : ''
+  if (found.size === 1) return [...found][0]
+  // 한 줄 문자: "신한카드(1234)승인 12,000원(일시불)12/09 22:15 스타벅스" → 금액·시각 바로 뒤에 오는 이름
+  const tails = new Set<string>()
+  for (const raw of body.split('\n')) {
+    for (const p of [MONEY, TIME]) for (const m of raw.matchAll(p())) {
+      const t = cleanParty(raw.slice(m.index! + m[0].length).replace(/^\s*\((?:일시불|할부[^)]*|\d+개월)\)/, '').replace(/\s+(?:승인|결제|사용)$/, '').trim())
+      if (t && t.length <= 40 && !/(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|[*●•])/.test(t) && !/^[\d\s:/.*()-]+$/.test(t)) tails.add(t)
+    }
+  }
+  return tails.size === 1 ? [...tails][0] : ''
 }
 
 /** 여러 문자를 한 번에 붙여넣었을 때 문자 하나씩으로 나눔 (빈 줄 · [Web발신] 기준, 한 줄에 하나씩 쓴 경우도) */

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { Asset, Category, Entry, blankEntry } from '../src/model'
 import { parse } from '../src/parser'
-import { assetByLast4, duplicate, suggest } from '../src/suggest'
+import { assetByLast4, duplicate, inboxValues, suggest, suggestInbox } from '../src/suggest'
+import { whenLabel } from '../src/inbox'
 
 const at = Date.UTC(2026, 11, 3, 3, 45)
 const cat = (name: string, income = false): Category => ({ id: name, income, name, icon: '', archived: false, position: 0 })
@@ -37,5 +38,31 @@ describe('추천 (안드로이드 Suggest 와 같은 규칙)', () => {
     const dupe = { ...past[0], amount: 12800, date: '2026-12-02' }
     expect(duplicate(s.entry, [dupe])).toBe(dupe)
     expect(duplicate(s.entry, [{ ...dupe, date: '2026-11-30' }])).toBeUndefined()
+  })
+})
+
+describe('확인할 거래 알림 (원문 없이 읽은 값만)', () => {
+  it('담을 값에 원문이 없고, 카드 끝자리는 자산 이름으로', () => {
+    const body = '신한카드(1234)승인 김*수 9,500원(일시불)12/03 12:10 김밥천국'
+    const v = inboxValues(parse('', body, at)!, body, assets)
+    expect(v).toMatchObject({ kind: 'expense', amount: 9500, account: '생활 신용카드', salary: false })
+    expect(JSON.stringify(v)).not.toContain('1234')
+    expect(JSON.stringify(v)).not.toContain('김*수')
+  })
+  it('담아 둔 값으로 같은 추천 (분류 · 카드 · 급여)', () => {
+    const body = '[KB] 12,800원 승인\n스타벅스 강남점'
+    const v = inboxValues(parse('', body, at)!, body, assets)
+    const g = suggestInbox(v, past, cats, assets)
+    expect([g.quick, g.entry.category, g.entry.account]).toEqual([true, '간식,음료', '체크카드'])
+    const card = suggestInbox({ ...v, account: '생활 신용카드' }, past, cats, assets)
+    expect(card.entry.account).toBe('생활 신용카드')
+    const pay = '입금 3,200,000원\n입금자 (주)회사급여'
+    expect(suggestInbox(inboxValues(parse('', pay, at)!, pay, assets), past, cats, assets).entry.category).toBe('급여')
+  })
+  it('받은 시각 표시', () => {
+    const now = Date.UTC(2026, 11, 9, 5, 0) // 서울 14:00
+    expect(whenLabel(Date.UTC(2026, 11, 9, 3, 5), now)).toBe('오늘 12:05')
+    expect(whenLabel(Date.UTC(2026, 11, 8, 3, 5), now)).toBe('어제 12:05')
+    expect(whenLabel(Date.UTC(2026, 11, 6, 9, 30), now)).toBe('12.6 18:30')
   })
 })

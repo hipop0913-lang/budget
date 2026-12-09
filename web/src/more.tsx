@@ -8,7 +8,7 @@ import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
 import { leave, rename, signOut } from './store'
 
-export const VERSION = '0.32.0'
+export const VERSION = '0.33.0'
 
 const Back = TopBar
 
@@ -53,7 +53,7 @@ export function MoreScreen({ open }: { open: (p: MorePage) => void }) {
         <Line icon="repeat" tone={3} title="정기·할부" onClick={() => open('recur')} />
         <Line icon="tag" tone={1} title="분류 관리" onClick={() => open('categories')} />
         <Line icon="card" tone={5} title="자산 관리" onClick={() => open('assets')} />
-        <Line icon="inbox" tone={4} title="문자로 넣기" status="단축어 · 붙여넣기" onClick={() => open('sms')} />
+        <SmsLine onClick={() => open('sms')} />
       </div>
       <div style={{ height: 12 }} />
       <div class="card grp"><Line icon="gear" tone={null} title="설정" status="화면 · 계정" onClick={() => open('settings')} /></div>
@@ -187,14 +187,21 @@ export function SettingsPage({ onBack, onIntro }: { onBack: () => void; onIntro:
   )
 }
 
-/** 문자로 넣기: 단축어 안내 · 붙여넣기 */
-export function SmsPage({ onBack, onGuide, onPaste }: { onBack: () => void; onGuide: () => void; onPaste: () => void }) {
+function SmsLine({ onClick }: { onClick: () => void }) {
+  const n = useStore().inbox.length
+  return <Line icon="inbox" tone={4} title="문자로 넣기" status={n ? `확인할 알림 ${n}건` : '단축어 · 붙여넣기'} onClick={onClick} />
+}
+
+/** 문자로 넣기: 확인할 알림 · 단축어 안내 · 붙여넣기 */
+export function SmsPage({ onBack, onGuide, onPaste, onInbox }: { onBack: () => void; onGuide: () => void; onPaste: () => void; onInbox: () => void }) {
+  const s = useStore()
   return (
     <div class="page">
       <Back title="문자로 넣기" onBack={onBack} />
-      <p class="sub small" style={{ margin: '4px 22px 12px' }}>아이폰은 은행·카드 알림을 앱이 읽을 수 없어요. 대신 카드·은행 문자를 단축어로 보내거나 붙여넣으면 금액·가게·카드를 채워요. 문자 원문은 저장하지 않아요.</p>
+      <p class="sub small" style={{ margin: '4px 22px 12px' }}>아이폰은 은행·카드 알림을 앱이 읽을 수 없어요. 대신 카드·은행 문자가 오면 단축어가 금액·가게·카드를 읽어 '확인할 거래 알림'에 모아 둬요. 붙여넣어도 돼요. 문자 원문은 저장하지 않아요.</p>
       <div class="card grp">
-        <Line icon="bell" tone={4} title="문자 오면 바로 넣기" status="단축어" onClick={onGuide} />
+        <Line icon="inbox" tone={0} title="확인할 거래 알림" status={s.inbox.length ? `${s.inbox.length}건` : '없음'} onClick={onInbox} />
+        <Line icon="bell" tone={4} title="문자 오면 모아 두기" status="단축어" onClick={onGuide} />
         <Line icon="copy" tone={2} title="문자 붙여넣기" onClick={onPaste} />
       </div>
     </div>

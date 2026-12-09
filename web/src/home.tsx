@@ -1,4 +1,5 @@
 // 가계부 탭 (안드로이드 ui/home/HomeScreen · CalendarPane · WeekView · MonthNotes)
+import { InboxBanner } from './inbox'
 import { useMemo, useState } from 'preact/hooks'
 import {
   Entry, HighDays, Kind, Stats, WEEKDAYS, YM, addDays, addMonths, daysBetween, expenseAmount, inRange, incomeAmount, leafOf, numFmt,
@@ -44,7 +45,7 @@ export function MonthHeader({ label, unit, showToday, todayText = '오늘', onSe
   )
 }
 
-export function HomeScreen({ onEdit, onSearch, onBudget }: { onEdit: (e: Entry) => void; onSearch: () => void; onBudget: () => void }) {
+export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e: Entry) => void; onSearch: () => void; onBudget: () => void; onInbox: () => void }) {
   const s = useStore()
   const v = useView()
   const today = todaySeoul()
@@ -89,6 +90,7 @@ export function HomeScreen({ onEdit, onSearch, onBudget }: { onEdit: (e: Entry) 
         <>
           <SummaryHero expense={sum.expense} income={sum.income} label={yearly ? `${month.y}년 지출` : current ? '이번 달 지출' : `${month.m}월 지출`}
             budget={budget} daysLeft={daysLeft} onBudget={onBudget} />
+          <InboxBanner onOpen={onInbox} />
           {pending}
           {!s.loaded ? <div class="empty card"><div class="t">가계부를 받는 중…</div></div>
             : v.tab === 0 ? <DayList list={list} iconOf={iconOf} authors={authors} onEdit={onEdit} />

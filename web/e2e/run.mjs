@@ -223,7 +223,30 @@ try {
     check(await page.getByRole('button', { name: '1건 저장' }).count() === 1, `${scheme}: 분류를 고른 1건만 저장`)
     await page.getByRole('button', { name: /건 저장/ }).click()
     await page.getByText('문자 오면 모아 두기').click()
+    // 사파리 없이: 내 주소 만들기 → 단축어처럼 로그인 없이 REST 로 가린 문자를 넣으면 알림에 담기고 우편함은 비워짐
+    await page.getByRole('button', { name: '내 주소 만들기' }).click()
+    await page.getByText('② URL 에 붙여넣을 내 주소').waitFor()
     if (scheme === 'light') await shot('9-guide')
+    const boxes = page.locator('.shortcut')
+    const maskText = await boxes.nth(1).textContent(), dropAt = await boxes.nth(2).textContent()
+    check(dropAt.includes('/documents/drops/') && dropAt.endsWith('/items'), `${scheme}: 단축어에 넣을 주소`)
+    const amt = scheme === 'light' ? '7,700' : '8,800'
+    const raw = `[Web발신]\n현대카드(1234)승인 김*곡 ${amt}원(일시불)${today.slice(5).replace('-', '/')} 08:05 파리바게뜨역삼 누적1,290,000원`
+    const masked = raw.replace(new RegExp(maskText, 'g'), '')
+    check(!masked.includes('1,290,000') && !masked.includes('김*곡'), `${scheme}: 가리는 식이 누적 · 이름을 지움`)
+    const res = await fetch(dropAt, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: { text: { stringValue: masked }, at: { stringValue: `${today.slice(0, 4)}년 ${+today.slice(5, 7)}월 ${+today.slice(8, 10)}일 오전 8:05` } } }) })
+    check(res.status === 200, `${scheme}: 로그인 없이 우편함에 넣기`)
+    const peek = await fetch(dropAt)
+    check(peek.status !== 200, `${scheme}: 로그인 없이는 우편함을 못 읽음`)
+    let got = null
+    for (let i = 0; i < 50 && !got; i++) { await page.waitForTimeout(200); got = await page.evaluate(a => { const st = window.__state(); return st.drops.length === 0 && st.inbox.find(x => x.party === '파리바게뜨역삼' && x.amount === a) || null }, +amt.replace(',', '')) }
+    check(!!got && got.time === '08:05' && got.account === '생활 신용카드', `${scheme}: 우편함 문자 → 확인할 거래 알림 (시각 · 카드 끝자리)`)
+    check(!!got && JSON.stringify(got).indexOf('누적') < 0, `${scheme}: 알림에 원문 없음`)
+    const admin = { Authorization: 'Bearer owner' } // 에뮬레이터 관리자 (규칙 무시)
+    const left = await (await fetch(dropAt, { headers: admin })).json()
+    check(!(left.documents ?? []).length, `${scheme}: 읽은 뒤 우편함 비움`)
+    if (got) await fetch(`http://127.0.0.1:8085/v1/projects/demo-chagok/databases/(default)/documents/users/${uid}/inbox/${got.id}`, { method: 'DELETE', headers: admin }) // 뒤 시험에 안 남게
     await page.getByLabel('뒤로').click()
     await page.getByLabel('뒤로').click()
     await nav('가계부')

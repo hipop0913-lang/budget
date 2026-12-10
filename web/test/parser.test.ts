@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clock, parse, parsePasted, splitMessages } from '../src/parser'
+import { SHORTCUT_MASK, clock, maskSms, parse, parsePasted, shortcutTime, splitMessages } from '../src/parser'
 
 // 안드로이드 NotificationTest 와 같은 문장 · 같은 기대값
 const at = Date.UTC(2026, 11, 3, 3, 45) // 2026-12-03 12:45 서울
@@ -106,5 +106,33 @@ describe('승인 문자 지출처', () => {
   it.each(EXPENSES)('%s %s', (title, body, kind, party, amount) => {
     const r = title ? parse(title, body, at) : parsePasted(body, at)
     expect([r?.kind, r?.amount, r?.party]).toEqual([kind, amount, party])
+  })
+})
+
+describe('단축어가 가려서 보낸 문자 (0.40.0)', () => {
+  const pick = (r: ReturnType<typeof parsePasted>) => r && [r.kind, r.amount, r.party, r.date, r.time, r.dateFromText]
+  it.each([...EXPENSES, ...DEPOSITS])('가려도 읽는 값은 같음: %s %s', (_t, body) => {
+    expect(pick(parsePasted(maskSms(body), at))).toEqual(pick(parsePasted(body, at)))
+  })
+  it('잔액 · 누적 · 계좌번호 · 가린 이름은 지우고 카드 끝자리는 남김', () => {
+    const m = maskSms('[Web발신]\n신한카드(1234)승인 홍*동 12,000원(일시불)12/09 12:31 스타벅스강남점 누적1,234,560원')
+    expect(m).not.toMatch(/1,234,560|홍\*동/)
+    expect(m).toContain('(1234)')
+    expect(maskSms('[KB]12/09 12:31\n123456**789\n스타벅스\n체크카드출금\n12,000\n잔액1,234,567')).not.toMatch(/123456|1,234,567/)
+    expect(maskSms('[탐나는전] 카페오르덴 4,000원 결제 되었습니다. 12/10 17:54 잔액 128,664원')).toBe('[탐나는전] 카페오르덴 4,000원 결제 되었습니다. 12/10 17:54 ')
+    expect(maskSms('농협 입금500,000원 12/09 14:05 352-****-1234-56 홍길동 잔액1,234,567원')).toBe('농협 입금500,000원 12/09 14:05  홍길동 ')
+  })
+  it('가리는 식은 iOS 에서도 쓰는 문법만 (뒤를 보는 식 · 이름 붙인 묶음 없음)', () => {
+    expect(SHORTCUT_MASK).not.toMatch(/\(\?<|\(\?=|\(\?!|\\p/)
+    expect(() => new RegExp(SHORTCUT_MASK, 'u')).not.toThrow()
+  })
+  it('단축어가 보낸 시각', () => {
+    const want = Date.UTC(2026, 11, 10, 8, 54) // 17:54 서울
+    expect(shortcutTime('2026-12-10T17:54:00+09:00', 0)).toBe(want)
+    expect(shortcutTime('2026년 12월 10일 오후 5:54', 0)).toBe(want)
+    expect(shortcutTime('2026. 12. 10. 오후 5:54', 0)).toBe(want)
+    expect(shortcutTime('2026년 12월 10일 오전 12:05', 0)).toBe(Date.UTC(2026, 11, 9, 15, 5))
+    expect(shortcutTime('Dec 10, 2026', 7)).toBe(7)
+    expect(shortcutTime(undefined, 7)).toBe(7)
   })
 })

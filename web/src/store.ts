@@ -38,6 +38,8 @@ export interface InboxItem {
   hid: string
 }
 
+/** 단축어가 사파리 없이 보낸 문자. drops/{key}/items/{id} */
+export interface Drop { id: string; text: string; at: string }
 export interface Invite { code: string; hid: string; householdName: string; inviterName: string; memberCount: number; expiresAt: number }
 
 export interface State {
@@ -69,12 +71,16 @@ export interface State {
   loaded: boolean
   /** 가족에서 빠졌거나 가족이 없어짐 */
   removed: boolean
+  /** 문자 우편함 주소 (undefined = 아직 모름, null = 없음) */
+  dropKey: string | null | undefined
+  /** 우편함에 들어온 문자 (가린 글 · 단축어의 시각 글). 읽어서 알림에 담고 지움 */
+  drops: Drop[]
   error: string
 }
 
 const initial: State = {
   configured: false, loading: true, user: null, hid: undefined, household: null, entries: [], categories: [], assets: [], budgets: [],
-  groups: [], favorites: [], notes: [], schedules: [], runs: [], installments: [], parts: [], inbox: [], monthStart: 1, pending: 0, loaded: false, removed: false, error: '',
+  groups: [], favorites: [], notes: [], schedules: [], runs: [], installments: [], parts: [], inbox: [], monthStart: 1, pending: 0, loaded: false, removed: false, dropKey: undefined, drops: [], error: '',
 }
 
 let state: State = initial
@@ -92,6 +98,7 @@ let auth: Auth | null = null
 let db: Firestore | null = null
 let unsubs: Unsubscribe[] = []
 let inboxUnsub: Unsubscribe | null = null
+let dropUnsub: Unsubscribe | null = null
 let inboxAll: InboxItem[] = []
 
 const env = import.meta.env
@@ -121,10 +128,12 @@ export function start() {
   onAuthStateChanged(auth, u => {
     stopListening()
     inboxUnsub?.(); inboxUnsub = null; inboxAll = []
+    dropUnsub?.(); dropUnsub = null
     if (!u) { set({ ...initial, configured: true, loading: false }); return }
     set({ loading: false, user: { uid: u.uid, name: u.displayName ?? '', email: u.email ?? '' }, hid: undefined, error: '' })
     findFamily(u.uid)
     listenInbox(u.uid)
+    loadDropKey(u.uid)
   })
 }
 
@@ -293,6 +302,64 @@ export async function addInbox(v: Omit<InboxItem, 'id' | 'receivedAt' | 'hid'>):
   const ref = doc(inboxCol(state.user!.uid))
   const p = setDoc(ref, { ...v, receivedAt: Date.now(), hid: state.hid ?? '' })
   try { await withTimeout(p, 8000); return 'saved' } catch { return 'later' }
+}
+
+// ───── 문자 우편함 (0.40.0): 단축어가 사파리 없이 '쓰기만' 하는 주소. 앱이 읽어 알림에 담고 바로 지움 ─────
+
+const dropMeta = (uid: string) => doc(db!, 'users', uid, 'meta', 'drop')
+
+async function loadDropKey(uid: string) {
+  try {
+    const d = await getDoc(dropMeta(uid))
+    const k = d.get('key')
+    if (state.user?.uid !== uid) return
+    if (typeof k === 'string' && /^[A-Za-z0-9_-]{32}$/.test(k)) { set({ dropKey: k }); listenDrops(k) } else set({ dropKey: null })
+  } catch { if (state.user?.uid === uid) set({ dropKey: null }) }
+}
+
+function listenDrops(key: string) {
+  dropUnsub?.()
+  dropUnsub = onSnapshot(collection(db!, 'drops', key, 'items'), q => {
+    const list: Drop[] = []
+    q.forEach(d => { if (!d.metadata.hasPendingWrites) list.push({ id: d.id, text: String(d.get('text') ?? ''), at: String(d.get('at') ?? '') }) })
+    set({ drops: list })
+  }, () => { /* 주소가 바뀌었거나 아직 규칙이 없으면 조용히 */ })
+}
+
+const randomKey = () => {
+  const b = new Uint8Array(24); crypto.getRandomValues(b)
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_') // 32자
+}
+
+/** 새 주소 만들기 (있으면 바꾸기: 남은 문자를 먼저 읽게 두고, 예전 주소는 막음) */
+export async function makeDropKey(): Promise<string | null> {
+  const uid = state.user?.uid
+  if (!uid) return null
+  const old = state.dropKey
+  const key = randomKey()
+  try {
+    await withTimeout(setDoc(doc(db!, 'dropKeys', key), { uid, createdAt: Date.now() }), 8000)
+    await withTimeout(setDoc(dropMeta(uid), { key }), 8000)
+  } catch { set({ error: '주소를 만들지 못했어요. 인터넷을 확인해 주세요.' }); return null }
+  if (old && old !== key) deleteDoc(doc(db!, 'dropKeys', old)).catch(() => {})
+  set({ dropKey: key, drops: [] })
+  listenDrops(key)
+  return key
+}
+
+/** 단축어 '내용 가져오기'에 넣을 주소 (로그인 없이 쓰기만) */
+export function dropUrl(key: string) {
+  const pid = env.VITE_FIREBASE_PROJECT_ID as string
+  const base = emulator ? `http://${location.hostname}:8085` : 'https://firestore.googleapis.com'
+  return `${base}/v1/projects/${pid}/databases/(default)/documents/drops/${key}/items`
+}
+
+/** 읽어서 알림에 담은 문자 지우기 */
+export function removeDrop(id: string) {
+  const key = state.dropKey
+  if (!key) return
+  set({ drops: state.drops.filter(d => d.id !== id) })
+  deleteDoc(doc(db!, 'drops', key, 'items', id)).catch(() => {})
 }
 
 /** 제외를 되돌릴 때: 같은 id 로 다시 */

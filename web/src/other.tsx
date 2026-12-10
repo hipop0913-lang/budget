@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'preact/hooks'
 import { Entry, numFmt } from './model'
-import { parsePasted, splitMessages } from './parser'
+import { SHORTCUT_MASK, parsePasted, splitMessages } from './parser'
 import { Avatar, Badge, Icon, Sheet, useStore } from './parts'
-import { Invite, clearError, findInvite, join, normalizeCode, reason, saveEntry, signIn, signOut } from './store'
+import { Invite, clearError, dropUrl, findInvite, join, makeDropKey, normalizeCode, reason, saveEntry, signIn, signOut } from './store'
 import { duplicate, suggest } from './suggest'
 
 const Back = ({ title, onBack }: { title: string; onBack: () => void }) => (
@@ -115,35 +115,66 @@ export function Join() {
   )
 }
 
-/** 단축어 만드는 법 (문자 오면 웹 moa.를 열어 채움) */
+/** 단축어 만드는 법 (0.40.0: 사파리 없이 우편함으로. 예전 'URL 열기' 방식도 계속 받음) */
 export function Guide({ onBack }: { onBack: () => void }) {
-  const url = `${location.origin}/add#sms=`
-  const [copied, setCopied] = useState(false)
+  const s = useStore()
+  const [copied, setCopied] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [renew, setRenew] = useState(false)
+  const copy = (what: string, text: string) => navigator.clipboard?.writeText(text).then(() => setCopied(what)).catch(() => {})
+  const make = async () => { setBusy(true); await makeDropKey(); setBusy(false); setRenew(false); setCopied('') }
+  const key = s.dropKey
+  const url = key ? dropUrl(key) : ''
+  const oldUrl = `${location.origin}/add#sms=`
   const steps = [
-    '단축어 앱 › 보관함의 \'자동화\' › 아래 + (예전 iOS 는 아래 \'자동화\' 탭 › 오른쪽 위 +)',
-    '검색창 아래 \'자동화\' › \'메시지\' › 조건을 \'메시지 · 다음을 포함 · 승인\' 으로',
-    '\'실행 전에 확인\' 끄기 (예전 iOS 는 \'즉시 실행\')',
-    '검색에서 \'URL 인코딩\' 넣기 › 입력은 \'단축어 입력\' (받기: 텍스트)',
-    '\'텍스트\' 넣고 아래 주소를 붙여넣은 뒤, 맨 끝에 \'URL 인코딩된 텍스트\' 변수 넣기',
-    '\'URL 열기\' 넣기 (입력: 위 텍스트) › 왼쪽 위 ‹ 로 저장',
+    '단축어 앱 › \'자동화\' › 오른쪽 위 + › \'메시지\'',
+    '\'메시지에 포함\'에 원 입력 (보낸 사람에 카드사·은행을 골라도 돼요) › \'즉시 실행\' 고르고 \'실행 시 알림\' 끄기 › 다음 › \'새로운 빈 자동화\'',
+    '\'텍스트 바꾸기\' 넣기 › 화살표를 펼쳐 \'정규 표현식\' 켜기 › 찾기에 아래 ① 붙여넣기, 바꾸기는 비워 두기, 대상은 \'단축어 입력\'',
+    '\'URL 내용 가져오기\' 넣기 › URL 에 아래 ② 붙여넣기 › 화살표를 펼쳐 방법 POST, 요청 본문 JSON',
+    '새로운 필드 › 사전 › 키 fields. 그 안에 사전 text, 또 그 안에 텍스트 stringValue 를 만들고 값에 \'바뀐 텍스트\' 변수 넣기',
+    '같은 fields 안에 사전 at › 텍스트 stringValue › 값에 \'현재 날짜\' 변수 (문자에 시각이 없을 때 쓰여요) › 완료',
   ]
   return (
     <div class="screen">
       <Back title="문자 오면 모아 두기" onBack={onBack} />
-      <p class="sub small" style={{ margin: '4px 6px 12px' }}>카드·은행 문자가 오면 단축어가 금액·가게·카드를 읽어 '확인할 거래 알림'에 모아 둬요. 나중에 홈에서 한 번에 확인하고 저장하면 돼요. 문자 원문은 서버로 보내지 않고 폰 안에서만 읽어요.</p>
-      <div class="card steps">
-        {steps.map((t, i) => <div class="step" key={i} style={{ alignItems: 'flex-start', fontWeight: 600 }}><span class="n">{i + 1}</span><span>{t}</span></div>)}
-      </div>
-      <div class="sect">붙여넣을 주소</div>
-      <div class="shortcut">{url}</div>
-      <div style={{ marginTop: 10 }}>
-        <button class="btn ghost" onClick={() => navigator.clipboard?.writeText(url).then(() => setCopied(true)).catch(() => {})}>{copied ? '복사했어요' : '주소 복사'}</button>
-      </div>
-      <p class="sub small" style={{ margin: '14px 6px' }}>
-        단축어로 열면 사파리에서 열려요. 사파리에서도 한 번 로그인해 두세요. 담은 알림은 홈 화면의 moa.에서도 똑같이 보여요.<br />
-        아이폰 설정에 따라 실행 전에 알림을 한 번 눌러야 할 수 있어요.<br />
-        문자(SMS)만 받을 수 있어요. 카드사 앱 알림만 오면 카드사에 문자 알림을 신청해 주세요.
-      </p>
+      <p class="sub small" style={{ margin: '4px 6px 12px' }}>카드·은행 문자가 오면 단축어가 뒤에서 보내요. 사파리는 열리지 않아요. 잔액·계좌번호·이름은 단축어가 지우고 보내고, moa.를 열면 폰에서 읽어 '확인할 거래 알림'에 담은 뒤 바로 지워요.</p>
+      {key === undefined ? <div class="card empty">불러오는 중…</div> : !key ? (
+        <div class="card" style={{ padding: 18 }}>
+          <div class="b" style={{ fontSize: 16, marginBottom: 6 }}>먼저 내 주소를 만들어요</div>
+          <p class="sub small" style={{ margin: '0 0 14px' }}>단축어가 문자를 넣을 나만의 주소예요. 넣기만 되고, 주소를 알아도 내역은 볼 수 없어요.</p>
+          <button class="btn" disabled={busy} onClick={make}>{busy ? '만드는 중…' : '내 주소 만들기'}</button>
+        </div>
+      ) : <>
+        <div class="card steps">
+          {steps.map((t, i) => <div class="step" key={i} style={{ alignItems: 'flex-start', fontWeight: 600 }}><span class="n">{i + 1}</span><span>{t}</span></div>)}
+        </div>
+        <div class="sect">요청 본문은 이렇게</div>
+        <div class="shortcut tree">{'fields  사전\n   text  사전\n      stringValue  텍스트 = 바뀐 텍스트\n   at  사전\n      stringValue  텍스트 = 현재 날짜'}</div>
+        <div class="sect">① 찾기에 붙여넣을 식</div>
+        <div class="shortcut">{SHORTCUT_MASK}</div>
+        <div style={{ marginTop: 10 }}><button class="btn ghost" onClick={() => copy('mask', SHORTCUT_MASK)}>{copied === 'mask' ? '복사했어요' : '식 복사'}</button></div>
+        <div class="sect">② URL 에 붙여넣을 내 주소</div>
+        <div class="shortcut">{url}</div>
+        <div style={{ marginTop: 10 }}><button class="btn ghost" onClick={() => copy('url', url)}>{copied === 'url' ? '복사했어요' : '주소 복사'}</button></div>
+        <p class="sub small" style={{ margin: '14px 6px' }}>
+          아이폰이 '자동화 실행 중' 알림을 잠깐 띄울 수 있어요. 문자(SMS)만 받을 수 있어요. 카드사 앱 알림만 오면 카드사에 문자 알림을 신청해 주세요.<br />
+          {s.drops.length > 0 && <>지금 우편함에 {s.drops.length}건 있어요. 가족 가계부를 열면 바로 알림에 담겨요.<br /></>}
+        </p>
+        <div class="card" style={{ padding: 14 }}>
+          {!renew ? <button class="sub small" onClick={() => setRenew(true)}>주소가 남에게 알려졌다면 새 주소로 바꾸기</button> : <>
+            <p class="small" style={{ margin: '0 0 10px' }}>새 주소를 만들면 지금 주소는 막혀요. 단축어의 URL 도 새 주소로 바꿔야 해요.</p>
+            <div class="row" style={{ gap: 8 }}>
+              <button class="btn ghost" onClick={() => setRenew(false)}>그대로 두기</button>
+              <button class="btn" disabled={busy} onClick={make}>새 주소 만들기</button>
+            </div>
+          </>}
+        </div>
+      </>}
+      <details class="old">
+        <summary class="sub small">예전 방식 (사파리로 열기)</summary>
+        <p class="sub small" style={{ margin: '8px 6px' }}>이미 만든 단축어도 그대로 받아요. 단축어가 'URL 열기'로 아래 주소 끝에 'URL 인코딩된 텍스트'를 붙여 열면, 사파리에서 읽고 알림에 담아요.</p>
+        <div class="shortcut">{oldUrl}</div>
+      </details>
     </div>
   )
 }

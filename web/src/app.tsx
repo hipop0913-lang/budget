@@ -8,7 +8,7 @@ import { Asset, Entry, Kind, blankEntry, defaultEntryDate, numFmt, todaySeoul } 
 import { AssetEditorPage, AssetManagerPage, CategoryManagerPage } from './manage'
 import { FamilyPage, MoreScreen, SearchPage, SettingsPage, SmsPage } from './more'
 import { Guide, Intro, Join, Login, NotConfigured, Paste } from './other'
-import { parsePasted } from './parser'
+import { maskSms, parsePasted, shortcutTime } from './parser'
 import { Icon, Nav, ToastHost, toast, useStore } from './parts'
 import { getPrefs } from './prefs'
 import { Recur, Schedule } from './recur'
@@ -16,7 +16,7 @@ import { InstallmentPage, RecurPage, ScheduleEditorPage } from './recurpage'
 import { endSelect, useSelection } from './selection'
 import { Splash, wantSplash } from './splash'
 import { StatsScreen } from './stats'
-import { addInbox, confirmRun, copyToToday, deleteEntries, restoreEntries } from './store'
+import { addInbox, confirmRun, copyToToday, deleteEntries, removeDrop, restoreEntries } from './store'
 import { inboxValues } from './suggest'
 import { getView, goToday } from './view'
 
@@ -89,6 +89,17 @@ function Main() {
     setCollected({ status: 'later', item: v })
     addInbox(v).then(status => setCollected(c => (c && c.status !== 'none' ? { status, item: v } : c)))
   }, [sms, s.hid, s.loaded])
+
+  // 단축어가 사파리 없이 우편함에 넣은 문자 → 폰에서 읽어 '확인할 거래 알림'에 담고 우편함에서 지움 (원문은 남기지 않음)
+  useEffect(() => {
+    if (!s.drops.length || !s.hid || !s.loaded) return
+    for (const d of s.drops) {
+      const text = maskSms(d.text)
+      const p = parsePasted(text, shortcutTime(d.at, Date.now()))
+      if (p && !(p.amount <= 0 && p.kind === 'unknown')) addInbox(inboxValues(p, text, s.assets)).catch(() => {})
+      removeDrop(d.id)
+    }
+  }, [s.drops, s.hid, s.loaded])
 
   /** 새 내역: 날짜는 달력에서 고른 날 > 오늘 적은 마지막 날짜 > 오늘, 자산은 최근 지출 자산 */
   function newEntry(): Entry {

@@ -560,3 +560,6 @@ svg { display: block; flex: none; }
 .favrow strong { font-size: 14px; white-space: nowrap; }
 .favdel { flex: none; height: 40px; min-width: 40px; margin-left: 4px; border-radius: 10px; color: var(--mut); display: grid; place-items: center; }
 .favdel.on { background: var(--pri-soft); color: var(--pri-ink); font-size: 13px; font-weight: 700; padding: 0 10px; }
+.shortcut.tree { white-space: pre; word-break: normal; overflow-x: auto; line-height: 1.6; }
+details.old { margin: 18px 6px 8px; }
+details.old summary { cursor: pointer; padding: 6px 0; }

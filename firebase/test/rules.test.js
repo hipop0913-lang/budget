@@ -125,3 +125,38 @@ test('한 번에 400건 올리기 (batch 안 get() 호출 한도)', async () => 
   bad.set(doc(db, 'households', HID, 'entries', 'x'), { updatedBy: 'mom', updatedAt: serverTimestamp() });
   await assertFails(bad.commit());
 });
+
+test('문자 우편함: 단축어는 쓰기만, 읽고 지우기는 주인만', async () => {
+  const KEY = 'Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z';
+  await assertFails(setDoc(doc(as('dad'), 'dropKeys', KEY), { uid: 'mom', createdAt: Date.now() }));      // 남의 이름으로
+  await assertFails(setDoc(doc(as('mom'), 'dropKeys', 'short'), { uid: 'mom', createdAt: Date.now() }));  // 짧은 주소
+  await assertSucceeds(setDoc(doc(as('mom'), 'dropKeys', KEY), { uid: 'mom', createdAt: Date.now() }));
+  await assertFails(getDocs(collection(as('mom'), 'dropKeys')));                                            // 목록 금지
+  await assertFails(getDoc(doc(as('dad'), 'dropKeys', KEY)));
+
+  const it = (db, id, v) => setDoc(doc(db, 'drops', KEY, 'items', id), v);
+  await assertSucceeds(it(anon(), 'a', { text: '[탐나는전] 카페오르덴 4,000원 결제 되었습니다.', at: '2026-12-10T17:54:00+09:00' }));
+  await assertSucceeds(it(anon(), 'b', { text: '시각 없이' }));
+  await assertFails(it(anon(), 'c', { text: 'x'.repeat(2001) }));
+  await assertFails(it(anon(), 'd', { text: '다른 칸', uid: 'mom' }));
+  await assertFails(setDoc(doc(anon(), 'drops', 'NoSuchKeyNoSuchKeyNoSuchKey12345', 'items', 'e'), { text: '없는 주소' }));
+  await assertFails(getDoc(doc(anon(), 'drops', KEY, 'items', 'a')));                                       // 단축어는 못 읽음
+  await assertFails(getDocs(collection(as('dad'), 'drops', KEY, 'items')));                                 // 가족이어도 못 읽음
+  await assertFails(updateDoc(doc(anon(), 'drops', KEY, 'items', 'a'), { text: '바꿈' }));
+  await assertSucceeds(getDocs(collection(as('mom'), 'drops', KEY, 'items')));
+  await assertSucceeds(deleteDoc(doc(as('mom'), 'drops', KEY, 'items', 'a')));
+
+  // 단축어와 똑같이 REST 로 (로그인 없음)
+  const url = `http://127.0.0.1:8085/v1/projects/demo-chagok/databases/(default)/documents/drops/${KEY}/items`;
+  const body = (fields) => JSON.stringify({ fields });
+  const ok = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body({ text: { stringValue: '현대카드 승인 12,000원' }, at: { stringValue: '2026년 12월 10일 오후 5:54' } }) });
+  if (ok.status !== 200) throw new Error(`REST 쓰기 실패 ${ok.status}`);
+  const bad = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body({ text: { stringValue: 'x' }, extra: { stringValue: 'y' } }) });
+  if (bad.status === 200) throw new Error('다른 칸이 들어감');
+  const read = await fetch(url);
+  if (read.status === 200) throw new Error('로그인 없이 읽힘');
+
+  // 주소를 지우면 예전 주소로는 못 넣음
+  await assertSucceeds(deleteDoc(doc(as('mom'), 'dropKeys', KEY)));
+  await assertFails(it(anon(), 'f', { text: '지운 주소' }));
+});

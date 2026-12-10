@@ -210,3 +210,32 @@ export function splitMessages(text: string, now: number): string[] {
 export function label(kind: string): string {
   return ({ income: '입금', expense: '출금·결제', cancel: '취소', transfer: '이체 확인', card_bill: '카드대금 확인' } as Record<string, string>)[kind] ?? '확인 필요'
 }
+
+// ───── 단축어가 사파리 없이 보낸 문자 (0.40.0) ─────
+
+/**
+ * 단축어 '텍스트 바꾸기'(정규 표현식)에 붙여넣는 가리는 식. iOS(ICU)와 자바스크립트에서 똑같이 동작하는 문법만 씀.
+ * 잔액·누적·한도 금액, 가운데가 가려진 긴 계좌·카드번호, 가린 이름(홍*동)을 지움. 카드 끝 4자리 (1234)는 카드를 고르는 데 써서 남김
+ */
+export const SHORTCUT_MASK = '(잔액|누적|누계|한도|가용)[^\\d\\n]{0,6}[\\d,]+원?|\\d+[*-][\\d*-]{3,}|[가-힣]\\*[가-힣]{1,2}'
+
+/** 단축어와 같은 방식으로 가림 (받은 뒤 한 번 더) */
+export const maskSms = (t: string) => t.replace(new RegExp(SHORTCUT_MASK, 'g'), '')
+
+/**
+ * 단축어가 보낸 '현재 날짜' 글 → ms. ISO 8601, '2026년 12월 10일 오후 5:54', '2026. 12. 10. 오후 5:54' 같은 한국어 표기.
+ * 못 읽으면 fallback (그 경우 문자 속 날짜·시각이 있으면 그것을 씀)
+ */
+export function shortcutTime(s: unknown, fallback: number): number {
+  if (typeof s !== 'string' || !s.trim()) return fallback
+  const t = s.trim()
+  if (/^\d{4}-\d{2}-\d{2}T/.test(t)) { const v = Date.parse(t); return Number.isFinite(v) ? v : fallback }
+  const m = /(\d{4})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})\s*일?\.?\s*(?:(오전|오후|AM|PM)\s*)?(\d{1,2}):(\d{2})/i.exec(t)
+  if (!m) return fallback
+  let h = +m[5]
+  const ap = (m[4] ?? '').toUpperCase()
+  if ((ap === '오후' || ap === 'PM') && h < 12) h += 12
+  if ((ap === '오전' || ap === 'AM') && h === 12) h = 0
+  if (+m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31 || h > 23 || +m[6] > 59) return fallback
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], h - 9, +m[6]) // 서울 시각
+}

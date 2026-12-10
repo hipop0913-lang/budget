@@ -111,5 +111,30 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if signedIn() && resource.data.createdBy == me();
     }
+
+    // 문자 우편함 (0.40.0): 아이폰 단축어가 로그인 없이 '쓰기만' 함. 주소(key)를 아는 단축어만 넣을 수 있고, 읽고 지우는 건 주인만.
+    // dropKeys/{key} = { uid, createdAt } · 주인만 만들고 지움. 목록 금지
+    match /dropKeys/{key} {
+      allow get: if signedIn() && resource.data.uid == me();
+      allow list, update: if false;
+      allow create: if signedIn()
+        && key.matches('^[A-Za-z0-9_-]{32}$')
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == me()
+        && request.resource.data.createdAt is int;
+      allow delete: if signedIn() && resource.data.uid == me();
+    }
+    // drops/{key}/items/{id} = { text: 가린 문자, at?: 단축어의 현재 날짜 글 }. 앱이 읽어 '확인할 거래 알림'에 담은 뒤 바로 지움
+    match /drops/{key}/items/{id} {
+      function dropOwner() { return get(/databases/$(database)/documents/dropKeys/$(key)).data.uid; }
+      allow create: if exists(/databases/$(database)/documents/dropKeys/$(key))
+        && request.resource.data.keys().hasOnly(['text', 'at'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 2000
+        && (!('at' in request.resource.data) || (request.resource.data.at is string && request.resource.data.at.size() <= 60));
+      allow read, delete: if signedIn() && exists(/databases/$(database)/documents/dropKeys/$(key)) && dropOwner() == me();
+      allow update: if false;
+    }
   }
 }

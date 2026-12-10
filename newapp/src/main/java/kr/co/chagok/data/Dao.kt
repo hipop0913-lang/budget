@@ -63,6 +63,13 @@ interface LedgerDao {
 
     @Query("SELECT status FROM inbox WHERE id = :id") suspend fun inboxStatus(id: Long): String?
 
+    /** 0.39.0: 지출처를 못 읽은 채 남아 있는 알림 (새 규칙으로 다시 읽기) */
+    @Query("SELECT * FROM inbox WHERE status = 'pending' AND party = ''")
+    suspend fun pendingWithoutParty(): List<InboxEntity>
+
+    @Query("UPDATE inbox SET party = :party WHERE id = :id AND status = 'pending' AND party = ''")
+    suspend fun fillInboxParty(id: Long, party: String)
+
     /**
      * 알림 → 내역 저장을 한 번만 (0.30.0). 이미 처리된 알림(두 번 누름 · 재시도)이면 저장하지 않고 -1.
      * 저장과 알림 표시가 한 트랜잭션이라 둘 중 하나만 남지 않음.

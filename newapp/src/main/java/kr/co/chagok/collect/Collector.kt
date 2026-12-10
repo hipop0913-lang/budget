@@ -102,6 +102,17 @@ object Collector {
         return ok
     }
 
+    /** 지출처가 빈 채 기다리는 알림을 지금 규칙으로 다시 읽어 채움 (받을 때 못 읽은 것도 고친 뒤엔 보이게). 채운 개수 */
+    suspend fun refillParties(dao: LedgerDao): Int {
+        var n = 0
+        for (it in dao.pendingWithoutParty()) {
+            val r = (if (it.pkg == "paste") NotificationParser.parsePasted(it.body, it.postedAt) else NotificationParser.parse(it.title, it.body, it.postedAt)) ?: continue
+            if (r.party.isBlank() || r.amount != it.amount) continue
+            dao.fillInboxParty(it.id, r.party); n++
+        }
+        return n
+    }
+
     /** 붙여넣은 문자 → 보관함 */
     suspend fun paste(dao: LedgerDao, text: String): String? {
         val now = System.currentTimeMillis()

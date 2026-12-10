@@ -480,6 +480,8 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { val all = dao.allAssets(); CardVault(getApplication()).cleanup(all); kr.co.chagok.data.CvcStore(getApplication()).cleanup(all) }
         }
+        // 예전 버전에서 지출처를 못 읽은 알림을 다시 읽기
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { kr.co.chagok.collect.Collector.refillParties(dao) } }
         // 어느 내역에도 안 쓰는 영수증 사진 정리 (앱을 열 때 한 번)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { kr.co.chagok.data.Receipts.cleanup(getApplication(), kr.co.chagok.data.Receipts.referenced(dao.allEntries())) }

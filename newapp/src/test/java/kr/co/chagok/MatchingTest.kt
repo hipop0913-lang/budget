@@ -98,4 +98,24 @@ class MatchingTest {
             assertEquals(10_000L, dao.allEntries().single().amount)
         } finally { db.close() }
     }
+    /** 0.39.0: 예전 버전이 지출처를 못 읽은 알림 → 앱을 열면 새 규칙으로 채움 (금액이 다르거나 이미 처리된 건 그대로) */
+    @Test fun refillPartyForOldPendingItems() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val dao = db.dao()
+            val at = 1_765_356_840_000L
+            val body = "[탐나는전] 카페오르덴 4,000원 결제 되었습니다. 12/10 17:54 잔액 128,664원"
+            dao.offerInbox(inbox(0, "sms", body, 4000, at).copy(title = "결제"))
+            dao.offerInbox(inbox(0, "sms", "[탐나는전] 씨유(CU) 제주외도중앙점 2,700원 결제 되었습니다. 12/10 18:15 잔액 105,214원", 2700, at + 1).copy(title = "결제", status = InboxStatus.IGNORED))
+            dao.offerInbox(inbox(0, "sms", "[탐나는전] 다른가게 9,000원 결제 되었습니다.", 1000, at + 2))
+            dao.offerInbox(inbox(0, "sms", "[탐나는전] 아무가게 3,000원 결제 되었습니다.", 3000, at + 3, party = "직접 고친 이름"))
+            assertEquals(1, kr.co.chagok.collect.Collector.refillParties(dao))
+            val all = dao.allInbox().associateBy { it.amount }
+            assertEquals("카페오르덴", all.getValue(4000).party)
+            assertEquals("", all.getValue(2700).party)
+            assertEquals("", all.getValue(1000).party)
+            assertEquals("직접 고친 이름", all.getValue(3000).party)
+            assertEquals(0, kr.co.chagok.collect.Collector.refillParties(dao))
+        } finally { db.close() }
+    }
 }

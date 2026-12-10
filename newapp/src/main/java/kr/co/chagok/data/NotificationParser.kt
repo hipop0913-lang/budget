@@ -42,6 +42,10 @@ object NotificationParser {
     // 은행 이름만 있는 줄 ("신한", "[KB]", "농협은행")
     private val BANK = Regex("^\\[?(?:KB|국민|신한|농협|NH|하나|우리|IBK|기업|SC|제일|씨티|카카오뱅크|케이뱅크|토스뱅크|토스|새마을|신협|우체국|수협|부산|경남|대구|광주|전북|제주|산업|KDB)(?:은행|뱅크)?\\]?$")
     private val ACCOUNT_HEAD = Regex("^(?:[0-9*●•-]{5,}\\s+)+")
+    /** 금액 바로 뒤에 결제·승인·사용이 붙은 자리 (이름이 금액 앞에 오는 문자) */
+    private val HEAD_MONEY = Regex("(?<![\\d,./-])(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\s*원\\s*(?:결제|승인|사용)")
+    /** 맨 앞 [탐나는전] · [Web발신] 같은 꼬리표 */
+    private val TAGS = Regex("^(?:\\s*\\[[^\\]]{1,20}\\])+")
     // 카드 이름 줄 ("현대카드 ZERO", "신한체크") · 끝에 붙은 가린 이름 ("홍*동") · 상태 말 ("결제 완료")
     private val CARD_LINE = Regex("(?:카드|체크)(?:\\s|$|\\()")
     private val MASKED_TAIL = Regex("\\s+\\S*[*●•]\\S*$")
@@ -182,7 +186,16 @@ object NotificationParser {
                 if (t.isNotEmpty() && t.length <= 40 && !BAD_TAIL.matches(t) && !NUMBERS_ONLY.matches(t) && !BANK.matches(t)) tails += t
             }
         }
-        return if (tails.size == 1) tails.first() else ""
+        if (tails.isNotEmpty()) return if (tails.size == 1) tails.first() else ""
+        // 이름이 금액 앞에 오는 한 줄 문자: "[탐나는전] 카페오르덴 4,000원 결제 되었습니다."
+        val heads = LinkedHashSet<String>()
+        for (raw in body.split(LINES)) {
+            val hm = HEAD_MONEY.find(raw) ?: continue
+            val h = cleanParty(raw.substring(0, hm.range.first).replace(TAGS, "").replace(ACCOUNT_HEAD, "").replace(MASKED_TAIL, "").trim())
+            if (h.isNotEmpty() && h.length <= 40 && !Regex("\\(\\d{4}\\)").containsMatchIn(h) && !CARD_LINE.containsMatchIn(h) &&
+                !BAD_TAIL.matches(h) && !NUMBERS_ONLY.matches(h) && !BANK.matches(h)) heads += h
+        }
+        return if (heads.size == 1) heads.first() else ""
     }
 
     /** 종류 이름 */

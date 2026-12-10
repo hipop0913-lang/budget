@@ -31,6 +31,10 @@ const BARE = () => /(?:입금|출금|승인|결제|이체|송금)\s*[:：]?\s*(\
 // 은행 이름만 있는 줄 ("신한", "[KB]", "농협은행")
 const BANK = /^\[?(?:KB|국민|신한|농협|NH|하나|우리|IBK|기업|SC|제일|씨티|카카오뱅크|케이뱅크|토스뱅크|토스|새마을|신협|우체국|수협|부산|경남|대구|광주|전북|제주|산업|KDB)(?:은행|뱅크)?\]?$/
 const ACCOUNT_HEAD = /^(?:[0-9*●•-]{5,}\s+)+/
+/** 금액 바로 뒤에 결제·승인·사용이 붙은 자리 (이름이 금액 앞에 오는 문자) */
+const HEAD_MONEY = () => /(?<![\d,./-])(?:\d{1,3}(?:,\d{3})+|\d+)\s*원\s*(?:결제|승인|사용)/
+/** 맨 앞 [탐나는전] · [Web발신] 같은 꼬리표 */
+const TAGS = /^(?:\s*\[[^\]]{1,20}\])+/
 // 카드 이름 줄 ("현대카드 ZERO", "신한체크") · 끝에 붙은 가린 이름 ("홍*동") · 상태 말 ("결제 완료")
 const CARD_LINE = /(?:카드|체크)(?:\s|$|\()/
 const MASKED_TAIL = /\s+\S*[*●•]\S*$/
@@ -177,7 +181,16 @@ function party(body: string, title: string): string {
       if (t && t.length <= 40 && !/(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|[*●•])/.test(t) && !/^[\d\s:/.*(),-]+$/.test(t) && !BANK.test(t)) tails.add(t)
     }
   }
-  return tails.size === 1 ? [...tails][0] : ''
+  if (tails.size) return tails.size === 1 ? [...tails][0] : ''
+  // 이름이 금액 앞에 오는 한 줄 문자: "[탐나는전] 카페오르덴 4,000원 결제 되었습니다."
+  const heads = new Set<string>()
+  for (const raw of body.split(LINES)) {
+    const m = HEAD_MONEY().exec(raw)
+    if (!m) continue
+    const h = cleanParty(raw.slice(0, m.index).replace(TAGS, '').replace(ACCOUNT_HEAD, '').replace(MASKED_TAIL, '').trim())
+    if (h && h.length <= 40 && !/\(\d{4}\)/.test(h) && !CARD_LINE.test(h) && !/(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|[*●•])/.test(h) && !/^[\d\s:/.*(),-]+$/.test(h) && !BANK.test(h)) heads.add(h)
+  }
+  return heads.size === 1 ? [...heads][0] : ''
 }
 
 /** 여러 문자를 한 번에 붙여넣었을 때 문자 하나씩으로 나눔 (빈 줄 · [Web발신] 기준, 한 줄에 하나씩 쓴 경우도) */

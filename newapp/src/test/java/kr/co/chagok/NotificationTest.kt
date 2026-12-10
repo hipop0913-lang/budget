@@ -50,6 +50,9 @@ class NotificationTest {
             listOf("네이버페이", "결제 12,000원 | 스타벅스 강남점", "expense", "스타벅스 강남점", "12000"),
             listOf("", "[KB]12/09 12:31\n123456**789\n스타벅스\n체크카드출금\n12,000\n잔액1,234,567", "expense", "스타벅스", "12000"),
             listOf("", "[신한은행] 12/09 출금 55,000원 KT통신요금 잔액 1,000,000원", "expense", "KT통신요금", "55000"),
+            listOf("결제", "[탐나는전] 카페오르덴 4,000원 결제 되었습니다. 12/10 17:54 잔액 128,664원", "expense", "카페오르덴", "4000"),
+            listOf("결제", "[탐나는전] 씨유(CU) 제주외도중앙점 2,700원 결제 되었습니다. 12/10 18:15 잔액 105,214원", "expense", "씨유(CU) 제주외도중앙점", "2700"),
+            listOf("", "[Web발신]\n[탐나는전] 카페오르덴 4,000원 결제 되었습니다. 12/10 17:54 잔액 128,664원", "expense", "카페오르덴", "4000"),
         )
         for ((title, body, kind, party, amount) in cases) {
             val r = if (title.isEmpty()) NotificationParser.parsePasted(body, at, zone) else p(title, body)

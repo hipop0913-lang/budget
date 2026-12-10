@@ -730,8 +730,10 @@ class ScreenshotTest {
             dao.insertEntries(list)
             dao.saveBudgets(listOf(kr.co.chagok.data.BudgetEntity(ym.toString(), "", 2_500_000)))
             fun day(n: Int) = kr.co.chagok.data.Recur.dayIn(ym, n).toString()
-            dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "인터넷 요금", amount = 38_500, category = "고정지출 › 통신료", account = "생활비통장", freq = "monthly", anchor = 10, startDate = day(10), nextDate = day(10)))
-            dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "보험료", amount = 245_000, category = "고정지출 › 보험료", account = "생활비통장", freq = "monthly", anchor = 15, startDate = day(15), nextDate = day(15)))
+            // 예정 일정은 늘 오늘 뒤로 (오늘이 10일·15일을 지나도 자동 기록되지 않게)
+            val a1 = maxOf(10, today.dayOfMonth + 1); val a2 = maxOf(15, today.dayOfMonth + 2)
+            dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "인터넷 요금", amount = 38_500, category = "고정지출 › 통신료", account = "생활비통장", freq = "monthly", anchor = a1, startDate = day(a1), nextDate = day(a1)))
+            dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "보험료", amount = 245_000, category = "고정지출 › 보험료", account = "생활비통장", freq = "monthly", anchor = a2, startDate = day(a2), nextDate = day(a2)))
             val now = System.currentTimeMillis()
             suspend fun add(pkg: String, name: String, body: String, at: Long, party: String, kind: String, amount: Long) =
                 dao.offerInbox(kr.co.chagok.data.InboxEntity(fingerprint = "$pkg$at$body", pkg = pkg, appName = name, title = name, body = body, postedAt = at,

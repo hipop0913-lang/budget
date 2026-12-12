@@ -5,8 +5,9 @@ import { EditorProps } from './editor'
 import { Entry, Kind, SEP, assetLabel, numFmt, todaySeoul, addDays } from './model'
 import { label } from './parser'
 import { Badge, Icon, TopBar, toast, useStore } from './parts'
-import { InboxItem, removeInbox, restoreInbox, saveEntry } from './store'
+import { InboxItem, linkRecurringInbox, removeInbox, restoreInbox, saveEntry } from './store'
 import { Suggestion, duplicate, suggestInbox } from './suggest'
+import { recurringCandidates, recurringEntry, RecurringInboxMatch } from './recurring-inbox'
 
 type Open = (p: Omit<EditorProps, 'onClose'>) => void
 
@@ -52,13 +53,33 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
   const s = useStore()
   const act = useInboxActions(onEdit)
   const [undo, setUndo] = useState<InboxItem | null>(null)
+  const [linking, setLinking] = useState('')
   useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 6000); return () => clearTimeout(t) }, [undo])
   const icons = useMemo(() => new Map(s.categories.map(c => [`${c.income ? 1 : 0}:${c.name}`, c.icon])), [s.categories])
   const rows = useMemo(() => s.inbox.map(it => {
     const g = act.suggest(it)
-    return { it, g, dupe: g.entry.amount > 0 ? duplicate(g.entry, s.entries) : undefined }
-  }), [s.inbox, s.entries, s.categories, s.assets])
-  const quick = rows.filter(r => r.g.quick && !r.dupe)
+    const dupe = g.entry.amount > 0 ? duplicate(g.entry, s.entries) : undefined
+    const candidates = recurringCandidates(it, s.schedules, todaySeoul())
+    const candidate = candidates.length === 1 ? candidates[0] : undefined
+    const match = candidate && !dupe && !s.entries.some(e => e.id === recurringEntry(it, candidate).id) &&
+      !s.runs.some(r => r.schedule === candidate.schedule.id && r.date === candidate.due && r.state !== 'pending')
+      ? candidate : undefined
+    return { it, g, dupe, match, hasCandidates: candidates.length > 0 }
+  }), [s.inbox, s.entries, s.categories, s.assets, s.schedules, s.runs])
+  const quick = rows.filter(r => r.g.quick && !r.dupe && !r.hasCandidates)
+
+  async function link(it: InboxItem, match: RecurringInboxMatch) {
+    if (linking) return
+    setLinking(it.id)
+    try {
+      const saved = await linkRecurringInbox(it, match)
+      toast(saved ? '지출을 저장하고 정기지출을 완료했어요' : '연결할 수 없어요. 알림과 정기지출 상태를 확인해 주세요')
+    } catch {
+      toast('연결을 저장하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요')
+    } finally {
+      setLinking('')
+    }
+  }
 
   return (
     <div class="screen ibx-page">
@@ -68,7 +89,7 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
         <button class="btn" onClick={() => { quick.forEach(r => { saveEntry(r.g.entry); removeInbox(r.it.id) }); toast(`${quick.length}건을 저장했어요`) }}>
           확실한 내역만 한 번에 저장 ({quick.length}건)
         </button>
-        {rows.length > quick.length && <p class="sub small" style={{ margin: '8px 8px 0' }}>확인이 필요한 {rows.length - quick.length}건은 남겨요 (취소·이체·이미 있는 내역·분류 없음)</p>}
+        {rows.length > quick.length && <p class="sub small" style={{ margin: '8px 8px 0' }}>확인이 필요한 {rows.length - quick.length}건은 남겨요.</p>}
       </>}
       {rows.length === 0 ? (
         <div class="card empty" style={{ margin: '10px 0 0' }}>
@@ -76,13 +97,14 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
           <div class="t">카드·은행 문자가 오면 단축어가 여기에 모아 둬요.</div>
           <button class="btn ghost" style={{ marginTop: 16, background: 'var(--card2)' }} onClick={onGuide}>단축어 만들기</button>
         </div>
-      ) : rows.map(({ it, g, dupe }) => {
+      ) : rows.map(({ it, g, dupe, match, hasCandidates }) => {
         const e = g.entry
         const root = e.category.split(SEP)[0]
         const tone = kindTone(e.kind)
         const sign = e.kind === Kind.INCOME ? '+' : e.kind === Kind.TRANSFER ? '' : '-'
         const asset = s.assets.find(a => a.name === e.account)
-        const sure = g.quick && !dupe
+        const sure = g.quick && !dupe && !hasCandidates
+        const assignee = match && s.household?.members.find(m => m.uid === s.scheduleAssignees.get(match.schedule.id))?.name
         return (
           <div class="card ibx" key={it.id}>
             <div class="hd"><span class="pill">문자</span><span class="when">{whenLabel(it.receivedAt)}</span></div>
@@ -98,15 +120,22 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
             </div>
             {dupe && <div class="hint warn">ⓘ 같은 금액 내역이 이미 있어요 · {+dupe.date.slice(5, 7)}.{+dupe.date.slice(8)} {dupe.counterparty || dupe.note || dupe.category || ''}</div>}
             {g.note ? <div class="hint warn">ⓘ {g.note}</div> : g.reason ? <div class="hint">추천 근거: {g.reason}</div> : null}
+            {match ? <div class="ibx-recur">
+              <span class="sub small">연결할 정기지출</span>
+              <div class="ibx-recur-title"><strong>{match.schedule.name}</strong>{assignee && <span class="pill">{assignee} 담당</span>}</div>
+              <span class="sub small">{+match.due.slice(5, 7)}월 {+match.due.slice(8)}일 예정 · {numFmt(match.schedule.amount)}원</span>
+              <span class="sub small">{match.reason}</span>
+              <button class="btn" disabled={!!linking} onClick={() => void link(it, match)}>{linking === it.id ? '연결 중…' : '연결하고 저장'}</button>
+            </div> : hasCandidates && <div class="hint">정기지출 후보 또는 기존 내역을 확인해 주세요</div>}
             <div class="acts">
               {it.kind === 'transfer' ? <>
                 <button class="solid" style={{ flex: 1.1 }} onClick={() => act.edit(it, g, Kind.EXPENSE)}>지출로 저장</button>
                 <button style={{ flex: 1.1 }} onClick={() => act.edit(it, g)}>이체로 저장</button>
               </> : <>
                 {sure && <button class={`solid ${tone}`} style={{ flex: 1.4 }} onClick={() => act.quick(it, g)}>바로 저장</button>}
-                <button class={sure ? '' : 'solid'} style={{ flex: 1.2 }} onClick={() => act.edit(it, g)}>고쳐서 저장</button>
+                <button class={sure || match ? '' : 'solid'} style={{ flex: 1.2 }} disabled={linking === it.id} onClick={() => act.edit(it, g)}>{match ? '별도 내역으로 저장' : '고쳐서 저장'}</button>
               </>}
-              <button class="off" style={{ flex: 0.7 }} onClick={() => { removeInbox(it.id); setUndo(it) }}>제외</button>
+              <button class="off" style={{ flex: 0.7 }} disabled={linking === it.id} onClick={() => { removeInbox(it.id); setUndo(it) }}>제외</button>
             </div>
           </div>
         )

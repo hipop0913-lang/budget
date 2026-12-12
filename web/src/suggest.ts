@@ -15,8 +15,9 @@ export interface Suggestion {
 
 /** 문자에 적힌 카드 끝 4자리와 같은 자산 */
 export function assetByLast4(body: string, assets: Asset[]): Asset | undefined {
-  return assets.find(a => !a.archived && /^\d{4}$/.test(a.last4) &&
-    new RegExp(`(?:[(\\[*]|카드\\s?)${a.last4}(?:[)\\]]|(?!\\d))`).test(body))
+  const matches = assets.filter(a => !a.archived && /^\d{4}$/.test(a.last4) &&
+    new RegExp(`(?:[(\\[*]|(?:카드|체크)\\s*)${a.last4}(?:[)\\]]|(?!\\d))`).test(body))
+  return matches.length === 1 ? matches[0] : undefined
 }
 
 /** entries: 최근 순 */

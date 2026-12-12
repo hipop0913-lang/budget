@@ -7,6 +7,7 @@ import {
 } from './model'
 import { Author, Badge, Icon, Sheet, amountClass, authorsOf, useStore } from './parts'
 import { setPrefs, usePrefs } from './prefs'
+import { PlanCalc } from './recur'
 import { endSelect, selectAll, toggleMany, toggleSelect, useLongPress, useSelection } from './selection'
 import { deleteNote, saveNote } from './store'
 import { goToday, moveMonth, openMonth, select, setTab, useView } from './view'
@@ -51,14 +52,21 @@ export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e
   const today = todaySeoul()
   const ms = s.monthStart
   const month = v.month
+  const listMode = v.tab === 0
   const yearly = v.tab === 2
   const from = yearly ? periodStart({ y: month.y, m: 1 }, ms) : periodStart(month, ms)
   const to = yearly ? periodEnd({ y: month.y, m: 12 }, ms) : periodEnd(month, ms)
   const list = useMemo(() => inRange(s.entries, from, to), [s.entries, from, to])
   const sum = summary(list)
-  const budget = yearly ? 0 : s.budgets.find(b => b.month === ymKey(month) && b.category === '')?.amount ?? 0
+  const monthBudgets = yearly ? [] : s.budgets.filter(b => b.month === ymKey(month))
+  const whole = monthBudgets.find(b => b.category === '')?.amount ?? 0
+  const budget = listMode && whole <= 0 ? monthBudgets.reduce((a, b) => b.category ? a + b.amount : a, 0) : whole
   const current = !yearly && ymKey(periodOf(today, ms)) === ymKey(month)
   const daysLeft = current ? daysBetween(today, to) + 1 : 0
+  const upcoming = useMemo(() => {
+    if (!listMode || budget <= 0 || to < today) return null
+    return PlanCalc.upcomingExpenses({ schedules: s.schedules, runs: s.runs, installments: s.installments, parts: s.parts }, from, to, today)
+  }, [listMode, budget, from, to, today, s.schedules, s.runs, s.installments, s.parts])
   const iconOf = useIcons()
   const authors = useMemo(() => authorsOf(s.household?.members ?? []), [s.household])
   const label = yearly ? `${month.y}년` : monthLabel(month, today)
@@ -88,7 +96,7 @@ export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e
       ) : (
         <>
           <SummaryHero expense={sum.expense} income={sum.income} label={yearly ? `${month.y}년 지출` : current ? '이번 달 지출' : `${month.m}월 지출`}
-            budget={budget} daysLeft={daysLeft} onBudget={onBudget} />
+            budget={budget} daysLeft={daysLeft} listMode={listMode} upcoming={upcoming} onBudget={onBudget} />
           <InboxBanner onOpen={onInbox} />
           {pending}
           {!s.loaded ? <div class="empty card"><div class="t">가계부를 받는 중…</div></div>
@@ -109,49 +117,89 @@ function TabPills({ items, selected, onSelect }: { items: string[]; selected: nu
   )
 }
 
-/** 요약: 지출 하나를 크게, 수입과 차이는 문장으로. 예산이 있으면 막대 + 하루에 쓸 수 있는 돈 */
-function SummaryHero({ expense, income, label, budget, daysLeft, onBudget }: { expense: number; income: number; label: string; budget: number; daysLeft: number; onBudget: () => void }) {
-  const pct = budget > 0 ? Math.trunc((expense * 100) / budget) : 0
+/** 가계부 요약. 목록에서는 예산 막대 아래 남은 예산을 접고 펼칠 수 있다. */
+function SummaryHero({ expense, income, label, budget, daysLeft, listMode, upcoming, onBudget }: {
+  expense: number; income: number; label: string; budget: number; daysLeft: number; listMode: boolean;
+  upcoming: number | null; onBudget: () => void
+}) {
+  const usage = budget > 0 ? (expense * 100) / budget : 0
+  const pct = Math.trunc(usage)
   const left = budget - expense
   const gap = income - expense
-  const gapText = gap < 0 && income > 0 ? `수입보다 ${numFmt(-gap)}원 더 씀` : gap > 0 ? `${numFmt(gap)}원 남음` : ''
-  const right = budget <= 0 ? '' : left < 0 ? `${shortWon(-left)}원 넘음` : daysLeft > 0 ? `하루 ${shortWon(Math.trunc(left / daysLeft))}원 남음` : `${shortWon(left)}원 남음`
+  const gapText = listMode && income > 0 ? `차액 ${numFmt(gap)}원`
+    : gap < 0 && income > 0 ? `수입보다 ${numFmt(-gap)}원 더 씀` : gap > 0 ? `${numFmt(gap)}원 남음` : ''
   const amount = numFmt(expense)
   const Tag = budget > 0 ? 'button' : 'div'
   return (
-    <Tag class="hero" onClick={budget > 0 ? onBudget : undefined}>
-      <div class="lbl">{label}</div>
-      <div class="big"><span class={`n ${amount.length > 11 ? 's' : ''}`}>{amount}</span><span class="u">원</span></div>
-      <div class="hline">수입 <b class="inc">{numFmt(income)}원</b>{gapText && <> · <b style={{ color: 'var(--ink)' }}>{gapText}</b></>}</div>
-      {budget > 0 && <>
-        <div class="meter"><div style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></div>
-        <div class="foot"><span class="grow">예산 {shortWon(budget)} 중 {pct}%</span><span style={left < 0 ? { color: 'var(--pri-ink)', fontWeight: 700 } : undefined}>{right}</span></div>
-      </>}
-    </Tag>
+    <div class="hero">
+      <Tag class="hero-main" onClick={budget > 0 ? onBudget : undefined}>
+        <div class="lbl">{label}</div>
+        <div class="big"><span class={`n ${amount.length > 11 ? 's' : ''}`}>{amount}</span><span class="u">원</span></div>
+        <div class="hline">수입 <b class="inc">{numFmt(income)}원</b>{gapText && <> · <b style={{ color: 'var(--ink)' }}>{gapText}</b></>}</div>
+        {budget > 0 && (listMode ? (
+          <div class="budget-progress" role="img" aria-label={`예산 대비 지출 ${usage.toFixed(1)}%`}>
+            <div class="meter grow"><div style={{ width: `${usage > 0 ? Math.min(100, Math.max(2, usage)) : 0}%` }} /></div>
+            <b class={usage > 100 ? 'exp' : undefined}>{usage.toFixed(1)}%</b>
+          </div>
+        ) : <>
+          <div class="meter"><div style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></div>
+          <div class="foot"><span class="grow">예산 {shortWon(budget)} 중 {pct}%</span>
+            <span style={left < 0 ? { color: 'var(--pri-ink)', fontWeight: 700 } : undefined}>
+              {left < 0 ? `${shortWon(-left)}원 넘음` : daysLeft > 0 ? `하루 ${shortWon(Math.trunc(left / daysLeft))}원 남음` : `${shortWon(left)}원 남음`}
+            </span>
+          </div>
+        </>)}
+      </Tag>
+      {listMode && budget > 0 && <BudgetDisclosure left={left} upcoming={upcoming} daysLeft={daysLeft} />}
+    </div>
+  )
+}
+
+function BudgetDisclosure({ left, upcoming, daysLeft }: { left: number; upcoming: number | null; daysLeft: number }) {
+  const { homeBudgetOpen: open } = usePrefs()
+  const label = left < 0 ? '예산 초과' : '남은 예산'
+  const heading = <><b class="grow">{label}</b><strong class={left < 0 ? 'exp' : 'budget-positive'}>{numFmt(left)}원</strong></>
+  if (upcoming === null) return <div class="budget-disclosure"><div class="budget-total row">{heading}</div></div>
+  const usable = left - upcoming
+  return (
+    <div class="budget-disclosure">
+      <button type="button" class="budget-total row" aria-expanded={open} aria-controls="list-budget-details"
+        onClick={() => setPrefs({ homeBudgetOpen: !open })}>
+        {heading}<Icon name={open ? 'up' : 'down'} size={18} color="var(--sub)" />
+      </button>
+      <div class="budget-details" id="list-budget-details" hidden={!open}>
+        <div class="row"><span class="grow">예정 지출</span><b>{numFmt(0 - upcoming)}원</b></div>
+        <div class="row"><span class="grow">사용 가능</span><b class={usable < 0 ? 'exp' : 'available'}>{numFmt(usable)}원</b></div>
+        {daysLeft > 0 && usable >= 0 && <p>오늘 포함 {daysLeft}일 · 하루 약 {numFmt(Math.trunc(usable / daysLeft))}원</p>}
+      </div>
+    </div>
   )
 }
 
 /** 내역 한 줄. selectable 이면 길게 눌러 고르기 시작, 고르는 중엔 누르면 고름 */
-export function EntryRow({ e, icon, author, onEdit, selectable }: { e: Entry; icon: string; author?: Author; onEdit: (e: Entry) => void; selectable?: boolean }) {
+export function EntryRow({ e, icon, author, onEdit, selectable, showExpenseSign = false }: {
+  e: Entry; icon: string; author?: Author; onEdit: (e: Entry) => void; selectable?: boolean; showExpenseSign?: boolean
+}) {
   const names = useAssetNames()
   const sel = useSelection()
   const lp = useLongPress(() => { if (selectable) toggleSelect(e.id) })
   const selecting = selectable && sel.size > 0
   const on = selecting && sel.has(e.id)
   const title = e.note || e.counterparty || (e.kind === Kind.TRANSFER ? '이체' : leafOf(e.category) || rootOf(e.category))
+  const amount = numFmt(showExpenseSign && e.kind === Kind.EXPENSE ? 0 - e.amount : e.amount)
   const meta = e.kind === Kind.TRANSFER ? `${names(e.account)} → ${names(e.toAccount)}` + (e.fee > 0 ? ` · 수수료 ${numFmt(e.fee)}` : '')
     : (e.category || '미분류') + (pointsOf(e) > 0 ? ` · 포인트 ${numFmt(pointsOf(e))}` : '')
   return (
     <button class={`erow ${on ? 'sel' : ''}`} {...(selectable ? lp.handlers : {})}
       onClick={() => { if (lp.fired.current) { lp.fired.current = false; return } if (selecting) toggleSelect(e.id); else onEdit(e) }}
-      aria-pressed={selecting ? on : undefined} aria-label={`${title} ${numFmt(e.amount)}원, ${selecting ? (on ? '선택됨' : '선택') : '수정'}`}>
+      aria-pressed={selecting ? on : undefined} aria-label={`${title} ${amount}원, ${selecting ? (on ? '선택됨' : '선택') : '수정'}`}>
       {selecting && <span class="ck" aria-hidden="true">{on ? '✓' : ''}</span>}
       <Badge category={e.category} icon={icon} kind={e.kind} size={32} author={author} />
       <div class="grow">
         <div class="t ell">{title}</div>
         <div class="m ell">{meta}{e.memo && ` · ${e.memo}`}</div>
       </div>
-      <div class={`a ${amountClass(e)}`}>{numFmt(e.amount)}</div>
+      <div class={`a ${amountClass(e)}`}>{amount}</div>
     </button>
   )
 }
@@ -192,7 +240,7 @@ function DayList({ list, iconOf, authors, onEdit }: { list: Entry[]; iconOf: (e:
         <div key={d}>
           {i > 0 && <div class="dsep" />}
           <DayHead date={d} ids={l.map(e => e.id)} />
-          {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable />)}
+          {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable showExpenseSign />)}
         </div>
       ))}
     </div>

@@ -61,6 +61,18 @@ describe('PlanCalc', () => {
     expect(PlanCalc.fixed(r, entries, '2026-11-01', '2026-11-30', '2026-12-20').items.find(i => i.name === '관리비')?.state).toBe('CONFIRM')
   })
 
+  it('예산에는 기간 안의 미입력 정기지출과 할부만 예정 지출로 합산한다', () => {
+    const scheduled = (id: string, kind: number) => sch({ id, kind, amount: 50_000, anchor: 25 })
+    const budgetPlan: RecurData = {
+      ...r,
+      schedules: [...r.schedules, scheduled('income', Kind.INCOME), scheduled('transfer', Kind.TRANSFER), scheduled('skipped', Kind.EXPENSE)],
+      runs: [...r.runs, { schedule: 'skipped', date: '2026-12-25', state: 'skipped', entry: '' }],
+      parts: r.parts.slice(0, 2),
+    }
+    expect(PlanCalc.upcomingExpenses(budgetPlan, '2026-12-01', '2026-12-31', '2026-12-20')).toBe(180_000 + 199_166)
+    expect(PlanCalc.upcomingExpenses(budgetPlan, '2026-11-01', '2026-11-30', '2026-12-20')).toBe(0)
+  })
+
   it('fixedCountsOnlyScheduledExpenses', () => {
     const s = (id: string, name: string, kind: number, enabled: boolean) => sch({ id, name, kind, enabled, amount: 50_000, category: '금융 › 보험료', anchor: 5, startDate: '2026-10-05' })
     const rr: RecurData = {

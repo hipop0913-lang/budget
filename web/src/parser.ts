@@ -13,23 +13,30 @@ export interface Parsed {
 }
 
 const MONEY = () => /(?<![\d,./-])(\d{1,3}(?:,\d{3})+|\d+)\s*(?:원|KRW)(?![A-Za-z])|₩\s*(\d{1,3}(?:,\d{3})+|\d+)(?![\d,])/gi
-const NEGATIVE_FIELD = /(?:잔액|누적(?:금액|이용액)?|누계|한도|포인트|적립|혜택|결제예정(?:금액)?|청구예정(?:금액)?)\s*[:：]?\s*$/
+const NON_TRANSACTION = '잔액|누적(?:\\s*(?:이용|사용|승인)?\\s*(?:금액|액))?|누계|(?:잔여|가용|이용)?\\s*한도|출금가능(?:액|금액)?|포인트|적립|혜택|할인(?:금액|액)?|수수료'
+const NEGATIVE_FIELD = new RegExp(`(?:${NON_TRANSACTION}|(?:결제|청구|출금)\\s*예정(?:\\s*금액)?)\\s*[:：]?\\s*$`)
 const ACTION = /입금|출금|결제|승인|사용|취소|환불|송금|이체|금액/
-const PARTY = () => /(?:^|[\s|])(?:이용\s*가맹점(?:명)?|가맹점(?:명)?|지출처|사용처|이용처|매장|거래처|입금자(?:명)?|보낸\s*분|송금인|의뢰인|받는\s*분|수취인|출금처|적요)\s*[:：]?\s*([^\n|]+)/g
+const PARTY = () => /(?:^|[\s|])(?:(?:(?:이용|사용)\s*)?가맹점(?:명)?|지출처|사용처|이용처|매장(?:명)?|거래처|입금자(?:명)?|입금인|보낸\s*(?:분|사람)|송금인|의뢰인|받는\s*(?:분|사람)|수취인|출금처|출금기관|적요)[ \t]*[:：]?[ \t]*([^\n|]+)/g
 const FULL_DATE = () => /(?<!\d)(20\d{2})[./-](\d{1,2})[./-](\d{1,2})(?!\d)/g
 const SHORT_DATE = () => /(?<![\d./-])(\d{1,2})(?:[./-]|월\s*)(\d{1,2})(?:일)?(?![\d./-])/g
 const TIME = () => /(?<![\d:])(?:(오전|오후|AM|PM)\s*)?([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?:\s*(AM|PM)(?![A-Za-z]))?(?![\d:])/gi
-const IGNORE = /(인증번호|인증\s*코드|일회용\s*비밀번호|\bOTP\b|로그인|거절|미승인|승인\s*거절|결제\s*거절|잔액\s*부족|결제\s*실패|이체\s*실패|승인\s*불가|결제\s*불가)/is
+const IGNORE = /(인증\s*번호|인증\s*코드|일회용\s*비밀번호|\bOTP\b|로그인|거절|미승인|잔액\s*부족|(?:승인|결제|이체|출금|송금)\s*(?:실패|불가|요청|대기)|\(광고\))/is
 const VERB = /입금(?!자|계좌|통장)|출금(?!처|계좌|통장)|결제|승인|사용|취소|환불|송금|이체/
 const DEPOSIT = /입금(?!자|계좌|통장)/
 const WITHDRAW = /출금(?!처|계좌|통장)/
 // 토스 · 카카오페이식 문장: "홍길동님이 50,000원을 보냈어요"(받음) · "홍길동님에게 50,000원을 보냈어요"(보냄)
 const PERSON_IN = /([^\s,.:]{1,20}?)님이\s*(?:\d{1,3}(?:,\d{3})+|\d+)\s*원을?\s*(?:보냈|입금)/
 const PERSON_OUT = /([^\s,.:]{1,20}?)님(?:에게|께)\s*(?:\d{1,3}(?:,\d{3})+|\d+)\s*원을?\s*보냈/
-// "원" 없이 쓴 금액: "입금 500,000" · "입금\n500,000"
-const BARE = () => /(?:입금|출금|승인|결제|이체|송금)\s*[:：]?\s*(\d{1,3}(?:,\d{3})+)(?![\d,]|\s*원)/g
+// 원 단위가 생략된 은행 문자. 거래 방향 바로 옆 금액만 허용한다.
+const BANK_ACTION = '(?:전자금융|체크카드|자동이체|타행|당행|CMS|펌뱅킹)?(?:입금|출금)(?:금액|액)?(?![가-힣])'
+const BARE = () => new RegExp(`(?:${BANK_ACTION}|승인|결제|이체|송금)[ \\t]*[:：]?[ \\t]*(?:\\r?\\n[ \\t]*)?(\\d{1,3}(?:,\\d{3})+|\\d{1,12})(?![\\d,./:*●•-]|\\s*(?:원|KRW))`, 'gi')
+const BARE_BEFORE = () => new RegExp(`(?<![\\d,./:*●•-])(\\d{1,3}(?:,\\d{3})+|\\d{1,12})[ \\t]+${BANK_ACTION}`, 'gi')
 // 은행 이름만 있는 줄 ("신한", "[KB]", "농협은행")
 const BANK = /^\[?(?:KB|국민|신한|농협|NH|하나|우리|IBK|기업|SC|제일|씨티|카카오뱅크|케이뱅크|토스뱅크|토스|새마을|신협|우체국|수협|부산|경남|대구|광주|전북|제주|산업|KDB)(?:은행|뱅크)?\]?$/
+const BANK_HEAD = /^(?:\[(?:KB국민|KB|국민|신한|NH농협|NH|농협|하나|우리|IBK기업|IBK|기업|SC제일|카카오뱅크|케이뱅크|토스뱅크|iM뱅크|새마을금고|신협|부산|경남|대구|광주|전북|제주|수협|우체국)(?:은행)?\]|(?:KB국민은행|국민은행|신한은행|NH농협은행|농협은행|하나은행|우리은행|IBK기업은행|기업은행|SC제일은행|카카오뱅크|케이뱅크|토스뱅크|농협|하나|우리|신한|기업)(?=[\s,\d]|입금|출금|$))[ \t,]*/
+const NOISE_AMOUNT = () => new RegExp(`(?:${NON_TRANSACTION})[ \\t]*[:：]?[ \\t]*₩?[ \\t]*[\\d,]+(?:[ \\t]*(?:원|KRW))?`, 'gi')
+const MASKED_ACCOUNT = /(?<![\d-])(?:\d[\d-]{0,12}[*●•][\d*●•-]{2,}|[*●•]{1,8}\d{3,})(?![\d-])/g
+const INSTALLMENT = /^(?:\s*\(?(?:일시불|할부\s*\d+\s*개월|\d+\s*개월(?:\s*할부)?)\)?\s*)/
 const ACCOUNT_HEAD = /^(?:[0-9*●•-]{5,}\s+)+/
 /** 금액 바로 뒤에 결제·승인·사용이 붙은 자리 (이름이 금액 앞에 오는 문자) */
 const HEAD_MONEY = () => /(?<![\d,./-])(?:\d{1,3}(?:,\d{3})+|\d+)\s*원\s*(?:결제|승인|사용)/
@@ -37,6 +44,7 @@ const HEAD_MONEY = () => /(?<![\d,./-])(?:\d{1,3}(?:,\d{3})+|\d+)\s*원\s*(?:결
 const TAGS = /^(?:\s*\[[^\]]{1,20}\])+/
 // 카드 이름 줄 ("현대카드 ZERO", "신한체크") · 끝에 붙은 가린 이름 ("홍*동") · 상태 말 ("결제 완료")
 const CARD_LINE = /(?:카드|체크)(?:\s|$|\()/
+const CARD_HEADER = /^\[[^\]]*(?:카드|체크)[^\]]*\]|^(?:BC|비씨|신한|삼성|현대|롯데|하나|우리|국민|KB|NH)(?:카드|체크)?\s*\d{4}$/i
 const MASKED_TAIL = /\s+\S*[*●•]\S*$/
 const STATUS = /(완료|정상\s*처리|되었습니다|됐어요)/
 const LINES = /\n|\|/
@@ -54,25 +62,28 @@ function validDate(y: number, m: number, d: number): string | null {
 }
 
 function run(title: string, body: string, postedAt: number, needAction: boolean): Parsed | null {
+  body = body.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ')
   const all = `${title}\n${body}`
   if (IGNORE.test(all)) return null
   const personIn = PERSON_IN.exec(all)
   const personOut = personIn ? null : PERSON_OUT.exec(all)
-  if (needAction && !ACTION.test(all) && !personIn && !personOut) return null
+  const cardUse = /(?:카드|체크)/.test(all) && /(?:체크카드이용|국내\s*이용|해외\s*이용|이용\s*(?:금액|완료))/.test(all)
+  if (needAction && !ACTION.test(all) && !personIn && !personOut && !cardUse) return null
   const text = (VERB.test(body.replaceAll('입출금', '')) ? body : all).replaceAll('입출금', '')
   const dep = DEPOSIT.test(text)
   const wd = WITHDRAW.test(text)
   let kind =
     /(취소|환불)/.test(text) ? 'cancel'
     : /(카드\s*(대금|값)|신용카드\s*결제대금)/.test(text) ? 'card_bill'
-    : /(이체|송금)/.test(text) && !(text.includes('자동이체') && wd) ? 'transfer'
     : dep && !wd ? 'income'
-    : (wd && !dep) || (!dep && /(승인|결제|사용)/.test(text)) ? 'expense'
+    : /(?:자동이체|자동납부|CMS)\s*출금|출금\s*(?:자동이체|자동납부|CMS)/i.test(text) ? 'expense'
+    : /(이체|송금)/.test(text) ? 'transfer'
+    : (wd && !dep) || (!dep && (/(승인|결제|사용)/.test(text) || cardUse)) ? 'expense'
     : 'unknown'
   if (personIn) kind = 'income'
   else if (personOut) kind = 'transfer'
-  if (/(입금|출금|결제|이체|송금)\s*(예정|예고)/.test(text)) kind = 'unknown'
-  const amt = amount(personIn || personOut ? all : text)
+  if (/(입금|출금|결제|이체|송금|자동납부|청구)\s*(예정|예고)/.test(text)) kind = 'unknown'
+  const amt = amount(personIn || personOut || cardUse ? all : text)
   if (amt === 0 && kind !== 'cancel' && kind !== 'card_bill' && kind !== 'transfer') kind = 'unknown'
 
   const posted = todaySeoul(postedAt)
@@ -95,7 +106,7 @@ function run(title: string, body: string, postedAt: number, needAction: boolean)
     } else fromText = false
   }
   const who = (personIn ?? personOut)?.[1] ?? ''
-  return { kind, amount: amt, party: who || party(body, title), date, time: clock(all), dateFromText: fromText }
+  return { kind, amount: amt, party: who || party(body, title, kind), date, time: clock(all), dateFromText: fromText }
 }
 
 /** 원 단위 금액 하나. 잔액·누적·한도 같은 금액은 빼고, 입금/출금/승인 옆 금액을 우선. 애매하면 0 */
@@ -106,16 +117,26 @@ export function amount(s: string): number {
     const start = m.index!
     const end = start + m[0].length
     const lineStart = Math.max(s.lastIndexOf('\n', start), s.lastIndexOf('|', start)) + 1
-    const before = s.substring(Math.max(lineStart, start - 32), start)
-    if (NEGATIVE_FIELD.test(before) || /(?:[억만천조]|[-−])\s*$/.test(before)) continue
+    const before = s.substring(Math.max(lineStart, start - 48), start)
+    const prevLine = s.slice(0, start).match(/(?:^|\n)([^\n]+)\n[ \t]*$/)?.[1] ?? ''
+    if (NEGATIVE_FIELD.test(before) || (before.trim() === '' && NEGATIVE_FIELD.test(prevLine)) || /(?:[억만천조]|[-−])\s*$/.test(before)) continue
     const v = Number((m[1] ?? m[2]).replaceAll(',', ''))
     if (!Number.isFinite(v) || v <= 0 || v > 999_999_999_999) continue
-    let score = ACTION.test(before) ? 3 : 1
+    let score = ACTION.test(before) || (before.trim() === '' && ACTION.test(prevLine)) ? 3 : 1
     if (/^\s*(입금|출금|승인|결제|취소)/.test(s.substring(end, Math.min(s.length, end + 10)))) score = Math.max(score, 3)
     if (score > best) { found.clear(); best = score }
     if (score === best) found.add(v)
   }
-  if (best < 0) for (const m of s.matchAll(BARE())) found.add(Number(m[1].replaceAll(',', '')))
+  // 금액만 원으로 적은 잔액과 단위가 생략된 거래 금액이 한 문자에 섞일 수 있다.
+  if (best < 3) {
+    const bare = new Set<number>()
+    for (const m of [...s.matchAll(BARE()), ...s.matchAll(BARE_BEFORE())]) {
+      if (NEGATIVE_FIELD.test(s.slice(Math.max(0, m.index! - 48), m.index))) continue
+      const v = Number(m[1].replaceAll(',', ''))
+      if (v > 0 && v <= 999_999_999_999) bare.add(v)
+    }
+    if (bare.size > 0) return bare.size === 1 ? [...bare][0] : 0
+  }
   return found.size === 1 ? [...found][0] : 0
 }
 
@@ -141,7 +162,26 @@ export function clock(s: string): string {
   return `${String(h).padStart(2, '0')}:${m[3]}`
 }
 
-function party(body: string, title: string): string {
+function bankParty(body: string, title: string): string {
+  const lines = body.split(LINES)
+  if (!BANK.test(title.trim()) && !lines.some(line => BANK_HEAD.test(line.trim().replace(/^\[(?:Web발신|국외발신)\]\s*/i, '')))) return ''
+  const names = new Set<string>()
+  for (const raw of lines) {
+    if (/(?:→|->|▶)/.test(raw)) continue
+    let name = raw.trim().replace(/^\[(?:Web발신|국외발신)\]\s*/i, '').replace(BANK_HEAD, '')
+      .replace(NOISE_AMOUNT(), ' ').replace(FULL_DATE(), ' ').replace(TIME(), ' ').replace(SHORT_DATE(), ' ')
+      .replace(BARE(), ' ').replace(BARE_BEFORE(), ' ').replace(MONEY(), ' ').replace(MASKED_ACCOUNT, ' ')
+      .replace(/\b(?:1[5-8]\d{2}-\d{4}|0\d{1,2}-\d{3,4}-\d{4}|\d{2,6}-\d{2,6}-\d{5,}|\d{7,})\b/g, ' ')
+      .replace(new RegExp(BANK_ACTION, 'gi'), ' ').replace(/^\s*(?:자동이체|자동납부|CMS|전자금융)\s+/i, '')
+      .replace(/^[\s,·:]+|[\s,·:]+$/g, '').replace(/[ \t]+/g, ' ')
+    name = cleanParty(name)
+    if (!name || !/[가-힣A-Za-z]/.test(name) || BANK.test(name) || /[\[\]*●•]|잔액|계좌|누적|누계|인증|내역|안내|승인|결제예정/.test(name)) continue
+    names.add(name)
+  }
+  return names.size === 1 ? [...names][0] : ''
+}
+
+function party(body: string, title: string, kind: string): string {
   for (const m of body.matchAll(PARTY())) { const p = cleanParty(m[1]); if (p) return p }
   const found = new Set<string>()
   for (const raw of body.split(LINES)) {
@@ -161,8 +201,8 @@ function party(body: string, title: string): string {
         .replace(/\s*(?:일시불|할부\s*\d+\s*개월|\d+\s*개월\s*할부)\s*$/, '')
         .trim()
     }
-    r = r.trim().replace(/\s+(?:승인|결제|사용)$/, '') // "6,500원 이마트성수 사용" · "올리브영 승인"
-    if (/\(\d{4}\)/.test(r) || CARD_LINE.test(r)) continue // "KB국민체크(5678)" · "현대카드 ZERO" 같은 카드 이름 줄
+    r = r.trim().replace(INSTALLMENT, '').replace(/\s+(?:승인|결제|사용|이용)$/, '') // "6,500원 이마트성수 사용" · "올리브영 승인"
+    if (/\(\d{4}\)/.test(r) || CARD_LINE.test(r) || CARD_HEADER.test(r)) continue // "KB국민체크(5678)" · "현대카드 ZERO" 같은 카드 이름 줄
     r = r.replace(MASKED_TAIL, '')
     r = r.trim().replace(/^[0-9*●•-]{5,}\s+/, '')
     if (r && r.length <= 80 && !STATUS.test(r) &&
@@ -171,6 +211,10 @@ function party(body: string, title: string): string {
       const c = cleanParty(r)
       if (c) found.add(c)
     }
+  }
+  if (kind === 'income' || kind === 'expense' || kind === 'transfer') {
+    const bankName = bankParty(body, title)
+    if (bankName) return bankName
   }
   if (found.size === 1) return [...found][0]
   // 한 줄 문자: "신한카드(1234)승인 12,000원(일시불)12/09 22:15 스타벅스" → 금액·시각 바로 뒤에 오는 이름
@@ -217,7 +261,7 @@ export function label(kind: string): string {
  * 단축어 '텍스트 바꾸기'(정규 표현식)에 붙여넣는 가리는 식. iOS(ICU)와 자바스크립트에서 똑같이 동작하는 문법만 씀.
  * 잔액·누적·한도 금액, 가운데가 가려진 긴 계좌·카드번호, 가린 이름(홍*동)을 지움. 카드 끝 4자리 (1234)는 카드를 고르는 데 써서 남김
  */
-export const SHORTCUT_MASK = '(잔액|누적|누계|한도|가용)[^\\d\\n]{0,6}[\\d,]+원?|\\d+[*-][\\d*-]{3,}|[가-힣]\\*[가-힣]{1,2}'
+export const SHORTCUT_MASK = '(잔액|누적|누계|(?:이용|사용|가용|잔여)?\\s*한도|가용)[^\\d\\n]{0,12}\\n?[ \\t]*[\\d,]+원?|\\d[\\d-]{0,12}[*●•][\\d*●•-]{2,}|[*●•]{1,8}\\d{5,}|\\d{2,6}-\\d{2,6}-\\d{5,}|[가-힣]\\*[가-힣]{1,2}'
 
 /** 단축어와 같은 방식으로 가림 (받은 뒤 한 번 더) */
 export const maskSms = (t: string) => t.replace(new RegExp(SHORTCUT_MASK, 'g'), '')

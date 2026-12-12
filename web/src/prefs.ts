@@ -8,9 +8,10 @@ export interface Prefs {
   assetView: 'list' | 'cards'
   lastEntryDate: string
   lastEntrySavedOn: string
+  homeBudgetOpen: boolean
   statsFixedOpen: boolean
 }
-const DEFAULTS: Prefs = { theme: 'system', weekStart: 0, calendarView: 'month', assetView: 'list', lastEntryDate: '', lastEntrySavedOn: '', statsFixedOpen: false }
+const DEFAULTS: Prefs = { theme: 'system', weekStart: 0, calendarView: 'month', assetView: 'list', lastEntryDate: '', lastEntrySavedOn: '', homeBudgetOpen: false, statsFixedOpen: false }
 const KEY = 'chagok.prefs'
 
 function load(): Prefs {

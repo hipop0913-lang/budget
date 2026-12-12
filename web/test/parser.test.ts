@@ -109,6 +109,38 @@ describe('승인 문자 지출처', () => {
   })
 })
 
+// 공개 양식의 필드 배치만 재현했다. 이름, 계좌 힌트, 날짜, 금액은 테스트용이다.
+const FORMAT_CASES = [
+  ['KB국민은행 금액 앞형', '[KB]12/09 16:40 123456****4321 김예시 1000000 입금 잔액 50,000 1644-9999', 'income', 1000000, '김예시', '16:40'],
+  ['KB국민은행 전자금융', '[Web발신]\n[KB]12/09 16:40\n123456**432\n김예시\n전자금융입금\n48000\n잔액 170,000원', 'income', 48000, '김예시', '16:40'],
+  ['우리은행 별표 계좌', '[Web발신]\n우리 12/09 16:40\n*456789\n입금 48100원\n한예시', 'income', 48100, '한예시', '16:40'],
+  ['신한은행 CMS 출금', '[신한은행]12/09 16:40 110-***-123456 CMS출금 48200 KT통신요금 잔액1,234,567원', 'expense', 48200, 'KT통신요금', '16:40'],
+  ['IBK 기업은행 날짜와 이름 줄', '[Web발신]\n2026/12/09 16:40\n입금 48300\n잔액\n1,234,567원\n이예시\n123***1234567\n기업', 'income', 48300, '이예시', '16:40'],
+  ['하나은행 출금액 라벨', '[Web발신]\n하나,12/09,16:40\n123-******-12345\n출금액:48400\n아파트관리비\n잔액1,234,567원', 'expense', 48400, '아파트관리비', '16:40'],
+  ['NH농협 영문 수입처', '농협 입금48500원\n12/09 16:40 123-****-1234-12 ALEX SAMPLE 잔액10,000원', 'income', 48500, 'ALEX SAMPLE', '16:40'],
+  ['SC제일은행 금액 앞형', '[SC제일은행] 12/09 16:40 123456***432 입금업체 48,600 입금 잔액 81,000원', 'income', 48600, '입금업체', '16:40'],
+  ['BC카드 가맹점 우선', '[Web발신]\n예시마트\n12,800원 승인\n김*시 BC1234\n일시불 12/09 16:40\n누적 사용액 99,000원', 'expense', 12800, '예시마트', '16:40'],
+  ['우리카드 카드 이용', '[우리카드] 국내 이용\n김*시 13400원\n(일시불) 예시분식\n12/09 16:40\n이용한도 900,000원', 'expense', 13400, '예시분식', '16:40'],
+  ['현대카드 가맹점 라벨', '[현대카드] 승인\n결제 26,500원\n이용가맹점명: 예시주유소\n12/09 16:40\n누적 이용액 390,000원', 'expense', 26500, '예시주유소', '16:40'],
+  ['카드 취소', '[롯데카드] 승인취소\n22,000원\n가맹점: 예시서점\n12/09 16:40', 'cancel', 22000, '예시서점', '16:40'],
+] as const
+
+describe('카드사·은행 추가 문자 양식', () => {
+  it.each(FORMAT_CASES)('%s', (_name, body, kind, amount, party, time) => {
+    const expected = { kind, amount, party, date: '2026-12-09', time, dateFromText: true }
+    expect(parsePasted(body, at)).toEqual(expected)
+    expect(parsePasted(maskSms(body), at)).toEqual(expected)
+  })
+
+  it('잔액과 거래 예정은 확정 지출로 읽지 않는다', () => {
+    expect(parsePasted('[우리은행]\n거래내역\n출금 알림\n잔액\n98,200원', at)).toMatchObject({ kind: 'unknown', amount: 0 })
+    expect(parsePasted('[롯데카드]12/09출금예정450000원', at)?.kind).toBe('unknown')
+    expect(parsePasted('[KB] 송금 요청 32,000원', at)).toBeNull()
+    expect(parsePasted('[Web발신] (광고) 카드 결제 23,000원 할인 이벤트', at)).toBeNull()
+    expect(parsePasted('승인 7,800원 / 승인 15,000원', at)).toMatchObject({ kind: 'unknown', amount: 0 })
+  })
+})
+
 describe('단축어가 가려서 보낸 문자 (0.40.0)', () => {
   const pick = (r: ReturnType<typeof parsePasted>) => r && [r.kind, r.amount, r.party, r.date, r.time, r.dateFromText]
   it.each([...EXPENSES, ...DEPOSITS])('가려도 읽는 값은 같음: %s %s', (_t, body) => {

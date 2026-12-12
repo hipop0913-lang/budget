@@ -77,6 +77,7 @@ svg { display: block; flex: none; }
 
 /* 요약 */
 .hero { margin: 12px 10px 0; padding: 6px 12px; border-radius: 18px; display: block; width: calc(100% - 20px); }
+.hero-main { display: block; width: 100%; }
 .hero .lbl { font-size: 13px; color: var(--sub); }
 .big { display: flex; align-items: baseline; margin-top: 2px; color: var(--pri); font-weight: 900; }
 .big .n { font-size: 34px; letter-spacing: -0.01em; white-space: nowrap; }
@@ -87,6 +88,17 @@ svg { display: block; flex: none; }
 .meter > div { height: 100%; border-radius: 3px; background: var(--pri); }
 .hero .meter { margin-top: 14px; }
 .hero .foot { display: flex; font-size: 12px; color: var(--sub); margin-top: 7px; }
+.budget-progress { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 14px; }
+.hero .budget-progress .meter, .budget-progress .meter > div { border-radius: 6px; }
+.hero .budget-progress .meter { height: 12px; margin-top: 0; background: var(--card2); }
+.budget-disclosure { border-top: 1px solid var(--line); margin-top: 14px; }
+.budget-total { width: 100%; min-height: 48px; gap: 8px; }
+.budget-total strong { font-size: 20px; font-weight: 800; white-space: nowrap; }
+.budget-positive { color: var(--t4f); }
+.budget-details { color: var(--sub); font-size: 14px; }
+.budget-details .row { min-height: 30px; gap: 8px; }
+.budget-details .available { color: var(--ink); }
+.budget-details p { margin: 6px 0 4px; font-size: 13px; }
 .notice { background: var(--warn-bg); color: var(--warn-ink); border-radius: 16px; padding: 12px 14px; font-size: 13px; font-weight: 700; margin: 10px 16px 0; }
 .empty { margin: 10px 16px 0; padding: 24px; text-align: center; }
 .empty .h { font-size: 16px; font-weight: 700; }
@@ -528,6 +540,10 @@ svg { display: block; flex: none; }
 .ibx .amt.exp { color: var(--pri); } .ibx .amt.inc { color: var(--inc); } .ibx .amt.trn { color: var(--transfer); }
 .ibx .hint { font-size: 12px; color: var(--mut); margin-top: 8px; line-height: 1.45; }
 .ibx .hint.warn { color: var(--warn-ink); }
+.ibx-recur { display: grid; gap: 5px; margin-top: 12px; padding: 12px; border-radius: 14px; background: var(--card2); }
+.ibx-recur-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.ibx .ibx-recur .pill { background: var(--card); }
+.ibx-recur .btn { height: 44px; font-size: 15px; color: var(--on-pri); }
 .ibx .acts { display: flex; gap: 8px; margin-top: 12px; }
 .ibx .acts button { display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 14px; background: var(--card2); color: var(--ink); font-size: 14px; font-weight: 800; min-width: 0; }
 .ibx .acts button.solid { background: var(--pri); color: var(--on-pri); }

@@ -7,7 +7,7 @@ import {
 } from 'firebase/auth'
 import {
   Firestore, Unsubscribe, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocFromServer, initializeFirestore,
-  onSnapshot, persistentLocalCache, persistentMultipleTabManager, serverTimestamp, setDoc, updateDoc, writeBatch,
+  onSnapshot, persistentLocalCache, persistentMultipleTabManager, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore'
 import {
   Asset, AssetGroup, Budget, Category, Entry, Favorite, Member, Note, assetFromDoc, categoryFromDoc, entryFromDoc, entryToDoc, favoriteFromDoc,
@@ -16,6 +16,8 @@ import {
 import {
   Installment, Part, Recur, Run, Schedule, installmentFromDoc, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
 } from './recur'
+import { RecurringInboxMatch, recurringCandidates, recurringEntry } from './recurring-inbox'
+import { duplicate } from './suggest'
 
 export interface User { uid: string; name: string; email: string }
 export interface Household { id: string; name: string; ownerUid: string; members: Member[] }
@@ -59,6 +61,7 @@ export interface State {
   favorites: Favorite[]
   notes: Note[]
   schedules: Schedule[]
+  scheduleAssignees: Map<string, string>
   runs: Run[]
   installments: Installment[]
   parts: Part[]
@@ -80,7 +83,7 @@ export interface State {
 
 const initial: State = {
   configured: false, loading: true, user: null, hid: undefined, household: null, entries: [], categories: [], assets: [], budgets: [],
-  groups: [], favorites: [], notes: [], schedules: [], runs: [], installments: [], parts: [], inbox: [], monthStart: 1, pending: 0, loaded: false, removed: false, dropKey: undefined, drops: [], error: '',
+  groups: [], favorites: [], notes: [], schedules: [], scheduleAssignees: new Map(), runs: [], installments: [], parts: [], inbox: [], monthStart: 1, pending: 0, loaded: false, removed: false, dropKey: undefined, drops: [], error: '',
 }
 
 let state: State = initial
@@ -88,7 +91,7 @@ const listeners = new Set<() => void>()
 export const getState = () => state
 export function subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn) } }
 function set(p: Partial<State>) {
-  if ('hid' in p && p.hid !== state.hid) p = { ...p, inbox: inboxOf(p.hid) }
+  if ('hid' in p && p.hid !== state.hid) p = { ...p, inbox: inboxOf(p.hid), scheduleAssignees: new Map() }
   state = { ...state, ...p }
   listeners.forEach(f => f())
 }
@@ -253,6 +256,14 @@ function listen(hid: string) {
     q.forEach(d => { if (d.get('deleted') !== true) list.push(runFromDoc(d.id, d.data())) })
     set({ runs: list })
   }, fail))
+  unsubs.push(onSnapshot(collection(db!, 'households', hid, 'schedule_assignments'), q => {
+    const scheduleAssignees = new Map<string, string>()
+    q.forEach(d => {
+      const uid = d.get('assigneeUid')
+      if (d.get('deleted') !== true && typeof uid === 'string' && uid) scheduleAssignees.set(d.id, uid)
+    })
+    set({ scheduleAssignees })
+  }, () => { /* 담당자 조회가 안 되면 배지를 생략 */ }))
   unsubs.push(onSnapshot(collection(db!, 'households', hid, 'installments'), q => {
     const list: Installment[] = []
     q.forEach(d => { if (d.get('deleted') !== true && d.get('startDate')) list.push(installmentFromDoc(d.id, d.data())) })
@@ -274,6 +285,35 @@ function listen(hid: string) {
 
 const inboxCol = (uid: string) => collection(db!, 'users', uid, 'inbox')
 const inboxOf = (hid: string | null | undefined) => inboxAll.filter(x => !x.hid || x.hid === hid)
+
+export async function linkRecurringInbox(item: InboxItem, match: RecurringInboxMatch): Promise<boolean> {
+  const me = state.user?.uid, hid = state.hid
+  if (!db || !me || !hid || (item.hid && item.hid !== hid)) return false
+  const row = doc(inboxCol(me), item.id)
+  const schedule = doc(db, 'households', hid, 'schedules', match.schedule.id)
+  const run = doc(db, 'households', hid, 'schedule_runs', runId(match.schedule.id, match.due))
+  const target = doc(db, 'households', hid, 'entries', Recur.scheduleEntryUid(match.schedule.id, match.due))
+  return runTransaction(db, async tx => {
+    const [alert, plan, occurrence, existing] = await Promise.all([tx.get(row), tx.get(schedule), tx.get(run), tx.get(target)])
+    const today = todaySeoul()
+    if (!alert.exists() || !plan.exists() || plan.get('deleted') === true || (existing.exists() && existing.get('deleted') !== true)) return false
+    if (alert.get('hid') && alert.get('hid') !== hid) return false
+    if (['kind', 'amount', 'party', 'date', 'time', 'dateFromText', 'account'].some(k => alert.get(k) !== item[k as keyof InboxItem])) return false
+    if (occurrence.exists() && (occurrence.get('deleted') === true || ['done', 'skipped'].includes(occurrence.get('state')))) return false
+    const current = scheduleFromDoc(plan.id, plan.data(), today)
+    const others = state.schedules.filter(s => s.id !== current.id)
+    const candidates = recurringCandidates(item, [current, ...others], today)
+    const live = candidates.length === 1 ? candidates[0] : undefined
+    if (!live || live.schedule.id !== current.id || live.due !== match.due) return false
+    const entry = recurringEntry(item, live)
+    if (duplicate(entry, state.entries)) return false
+    const audit = { updatedBy: me, updatedAt: serverTimestamp(), deleted: false }
+    tx.set(target, { ...entryToDoc(entry, me), ...audit })
+    tx.set(run, { schedule: current.id, date: live.due, state: 'done', entry: entry.id, ...audit })
+    tx.delete(row)
+    return true
+  })
+}
 
 function listenInbox(uid: string) {
   inboxUnsub = onSnapshot(inboxCol(uid), q => {

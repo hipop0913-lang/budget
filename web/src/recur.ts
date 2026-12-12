@@ -207,6 +207,14 @@ export const PlanCalc = {
     return { items: [...overdue, ...items], total, paid, installmentLeft: left }
   },
 
+  /** 아직 내역이 안 된 이번 기간 지출. 지난달 미확인 건 · 수입 · 이체는 제외한다. */
+  upcomingExpenses(r: RecurData, from: string, to: string, today: string): number {
+    if (to < today) return 0
+    return PlanCalc.plan(r, from, to, today).items
+      .filter(i => i.kind === Kind.EXPENSE && i.date >= from && i.date <= to && !isPaid(i) && i.status !== 'SKIPPED')
+      .reduce((sum, i) => sum + i.amount, 0)
+  },
+
   /** 정기지출: 정기 일정에 등록한 지출만. 완료는 실제 입력된 내역 금액 */
   fixed(r: RecurData, entries: Entry[], from: string, to: string, today: string): Fixed {
     const runs = new Map(r.runs.map(x => [runId(x.schedule, x.date), x]))

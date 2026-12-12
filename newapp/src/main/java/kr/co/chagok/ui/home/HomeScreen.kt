@@ -36,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -258,16 +260,25 @@ internal fun DayGroup(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEn
                       total: Pair<Long, Long>? = null, high: Boolean = false) {
     val c = LocalAppColors.current
     val selecting = pick.selected.isNotEmpty()
+    val highlight = total == null && date == LocalDate.now()
+    val inset = if (highlight) 10.dp else 16.dp
+    val accent = if (highlight) Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        .clip(RoundedCornerShape(12.dp)).background(c.pri.copy(alpha = .08f))
+        .drawBehind { drawRect(c.pri, size = Size(4.dp.toPx(), size.height)) }
+    else Modifier
     val r = 22.dp
     val shape = RoundedCornerShape(topStart = if (first) r else 0.dp, topEnd = if (first) r else 0.dp, bottomStart = if (last) r else 0.dp, bottomEnd = if (last) r else 0.dp)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape).background(c.card).padding(top = if (first) 6.dp else 0.dp, bottom = if (last) 6.dp else 0.dp)) {
-        if (!first) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).height(1.dp).background(c.line))
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape).background(c.card).padding(top = if (first) 6.dp else 0.dp, bottom = if (last) 6.dp else 0.dp).then(accent)) {
+        if (!first && !highlight) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).height(1.dp).background(c.line))
         Row(Modifier.fillMaxWidth().then(if (selecting) Modifier.clickable { pick.onGroup(list.map { it.id }) } else Modifier)
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 0.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${date.monthValue}.${date.dayOfMonth}", color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(" " + date.format(DateTimeFormatter.ofPattern("E", Locale.KOREAN)), fontSize = 12.sp,
+            .padding(horizontal = inset).then(if (highlight) Modifier.heightIn(min = 35.dp) else Modifier.padding(top = 6.dp)), verticalAlignment = Alignment.CenterVertically) {
+            Text("${date.monthValue}.${date.dayOfMonth}", color = c.ink, fontSize = if (highlight) 16.sp else 12.sp, fontWeight = if (highlight) FontWeight.ExtraBold else FontWeight.Bold)
+            Text(" " + date.format(DateTimeFormatter.ofPattern("E", Locale.KOREAN)), fontSize = if (highlight) 13.sp else 12.sp,
                 color = when (date.dayOfWeek) { DayOfWeek.SUNDAY -> c.sunday; DayOfWeek.SATURDAY -> c.saturday; else -> c.sub })
-            if (date == LocalDate.now()) Text(" · 오늘", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            if (highlight) {
+                Spacer(Modifier.weight(1f))
+                Text("오늘", color = c.expInk, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            } else if (date == LocalDate.now()) Text(" · 오늘", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             if (high) Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).background(c.pri).padding(horizontal = 6.dp, vertical = 1.dp)) {
                 Text("많이 씀", color = c.onPri, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
             }
@@ -278,7 +289,7 @@ internal fun DayGroup(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEn
                 if (total.second > 0) Text(num(total.second), color = c.inc, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
             }
         }
-        list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e), pick) }
+        list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e), pick, highlight) }
     }
 }
 
@@ -303,7 +314,7 @@ fun DayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> S
 }
 
 @Composable
-private fun EntryRow(e: EntryEntity, icon: String, pick: Pick) {
+private fun EntryRow(e: EntryEntity, icon: String, pick: Pick, highlight: Boolean = false) {
     val c = LocalAppColors.current
     val selecting = pick.selected.isNotEmpty()
     val on = e.id in pick.selected
@@ -317,7 +328,7 @@ private fun EntryRow(e: EntryEntity, icon: String, pick: Pick) {
                 onClick = { if (selecting) pick.onToggle(e) else pick.onEdit(e) },
                 onLongClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); pick.onToggle(e) },
                 onLongClickLabel = "여러 건 선택",
-            ).padding(horizontal = 16.dp, vertical = 5.dp)
+            ).padding(horizontal = if (highlight) 10.dp else 16.dp, vertical = 5.dp)
             .semantics { contentDescription = "$title ${won(e.amount)}" + (if (e.photoUri.isNotBlank()) ", 사진 있음" else "") + if (selecting) (if (on) ", 선택됨" else ", 선택 안 됨") else ", 수정" },
         verticalAlignment = Alignment.CenterVertically,
     ) {

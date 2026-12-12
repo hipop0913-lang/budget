@@ -1,21 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 
-/*
- * 시작 화면 "집게 판" (안드로이드 newapp/.../ui/Intro.kt 와 같은 장면 · 같은 시간).
- *  크림 바탕에 코랄 집게 판이 톡 내려앉고, 줄만 남긴 영수증 네 장이 양옆에서 날아와 한 장씩 집게 밑으로 끼워진다.
- *  판이 작아지며 사라지면 맨 앞 영수증 합계 자리의 코랄 점이 통 튀어 올라, 획 순서대로 그려지는 moa. 의 마침표가 된다.
- *  약 2.3초 + 사라지기 0.3초. 누르면 바로 끝 장면으로. 화면 움직임 줄이기를 켜 두었거나 단축어로 열었으면 보여 주지 않음.
- *  좌표는 CSS px, 원점은 로고 가운데(화면 가로 가운데, 세로 47.5%). 로고 글자 단위 1 = 0.5px.
- */
-
-const END = 2300, TOTAL = 2600
-const CORAL = '#F25B50', CORAL_DARK = '#D2463C', CORAL_SHADE = '#B8352C'
-// 밝은 화면 / 다크 모드 (다크 모드는 앱 바탕과 같은 색에서 시작해 그대로 이어짐)
-const night = () => document.documentElement.dataset.theme === 'dark'
-const pal = () => night()
-  ? { bg: '#1C1E23', ink: '#F2F3F5', clip: '#3A3C44', tag: '#9AA1AC' }
-  : { bg: '#F4F1EA', ink: '#1C1C1E', clip: '#2A2A2E', tag: '#9A9184' }
-const S = 0.5, CXU = 191, CYU = 50
+// 장부가 펼쳐지고 동전이 들어가면 꼬리에서 튄 점이 moa.의 마침표가 된다.
+const END = 1970, TOTAL = END + 300
+const CORAL = '#F25B50', PAPER = '#FFFAF3', GOLD = '#FFC32E'
+const S = 0.36, CXU = 191, CYU = 50
 const DX = (380 - CXU) * S, DY = (85 - CYU) * S, DR = 15 * S
 
 /* 로고 획: [모양, 길이(글자 단위), 시작 ms, 끝 ms] */
@@ -27,122 +15,140 @@ const STROKES: [string, number, number, number][] = [
   ['M332 13V87', 74, 320, 460],
 ]
 
-/* 집게 판 (아이콘을 키운 모양). 판 묶음 원점은 로고 가운데에서 BY 아래 */
-const BY = 6, BW = 150, BH = 188, BT = -100, RW = 113, RH = 140, RT = -76.7
-const CLIP_D = 'M-33 -85A11.7 11.7 0 0 1 -21.3 -96.7H-11.7A11.7 11.7 0 0 1 11.7 -96.7H21.3A11.7 11.7 0 0 1 33 -85V-68.3A5 5 0 0 1 28 -63.3H-28A5 5 0 0 1 -33 -68.3Z'
-const TOT: [number, number] = [RW / 2 - 22, RT + RH - 22]
-/* 영수증 네 장: 날아오는 자리 x, y · 처음/끼운 뒤 기울기(도) · 옆으로 비낌 · 출발 ms · 줄 길이 */
-const RCS: [number, number, number, number, number, number, number[]][] = [
-  [-330, -250, -42, -4.5, -4, 240, [52, 22, 38, 18, 46, 26]],
-  [330, -170, 38, 3.5, 4, 420, [44, 18, 54, 24, 36, 20]],
-  [-330, 150, -30, -2, -1.5, 600, [58, 20, 40, 26, 48, 16]],
-  [330, 260, 26, 0, 0, 780, [48, 22, 36, 18, 54, 24]],
-]
-const FLY = 300
+const phase = (t: number, from: number, to: number) => Math.min(1, Math.max(0, (t - from) / (to - from)))
+const out = (x: number) => 1 - (1 - x) ** 3
+const spring = (x: number) => 1 + 2.25 * (x - 1) ** 3 + 1.25 * (x - 1) ** 2
 
-const cl = (x: number) => Math.min(1, Math.max(0, x))
-const k = (t: number, a: number, b: number) => cl((t - a) / (b - a))
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-const eOC = (x: number) => 1 - (1 - x) ** 3
-const eIQ = (x: number) => x * x
-const eIOC = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2)
-const eOB = (x: number, s = 1.7) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 + (s + 1) * (x - 1) ** 3 + s * (x - 1) ** 2)
-const bez = (a: number, c: number, b: number, e: number) => (1 - e) * (1 - e) * a + 2 * (1 - e) * e * c + e * e * b
-
-let paths: { clip: Path2D; strokes: Path2D[] } | null = null
-const P = () => (paths ??= { clip: new Path2D(CLIP_D), strokes: STROKES.map(s => new Path2D(s[0])) })
-
-function rr(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, col: string, a = 1) {
-  c.globalAlpha = a; c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); c.globalAlpha = 1
-}
-function disc(c: CanvasRenderingContext2D, x: number, y: number, r: number, col: string) {
-  c.fillStyle = col; c.beginPath(); c.arc(x, y, Math.max(0, r), 0, Math.PI * 2); c.fill()
-}
-function receiptPath(c: CanvasRenderingContext2D) {
-  const x0 = -RW / 2, x1 = RW / 2, y1 = RT + RH, n = 7, tw = RW / n
-  c.beginPath(); c.moveTo(x0 + 6, RT); c.lineTo(x1 - 6, RT); c.quadraticCurveTo(x1, RT, x1, RT + 6); c.lineTo(x1, y1)
-  for (let i = 0; i < n; i++) { c.lineTo(x1 - tw * (i + 0.5), y1 - 8); c.lineTo(x1 - tw * (i + 1), y1) }
-  c.lineTo(x0, RT + 6); c.quadraticCurveTo(x0, RT, x0 + 6, RT); c.closePath()
-}
-function receipt(c: CanvasRenderingContext2D, rows: number[]) {
-  c.save(); c.translate(1.5, 4); c.globalAlpha = 0.35; receiptPath(c); c.fillStyle = CORAL_SHADE; c.fill(); c.restore()
-  receiptPath(c); c.fillStyle = '#fff'; c.fill()
-  const x0 = -RW / 2 + 12, x1 = RW / 2 - 12
-  rr(c, -24, RT + 20, 48, 8, 4, '#CFCFD6'); rr(c, -14, RT + 33, 28, 5, 2.5, '#E6E6EA')
-  for (let i = 0; i < 3; i++) {
-    const y = RT + 52 + i * 15
-    rr(c, x0, y, rows[i * 2], 6, 3, '#DADAE0'); rr(c, x1 - rows[i * 2 + 1], y, rows[i * 2 + 1], 6, 3, '#DADAE0')
+// 아이콘 좌표. 발바닥 (640,1065)을 기준으로 동전을 받을 때만 살짝 눌린다.
+function makePaths() {
+  return {
+    body: new Path2D(`M223 627 Q237 571 273 521 V479 Q273 451 302 451
+      C430 451 525 490 606 565 Q636 591 665 565
+      C750 484 847 451 964 451 Q993 451 993 479 V521
+      C1097 659 1052 852 914 942 L912 1024 Q912 1065 871 1065
+      H779 Q738 1065 737 1025 L735 980 Q623 998 509 980 L506 1024
+      Q504 1065 465 1065 H376 Q336 1065 336 1024 L335 942
+      Q262 894 230 815 H154 Q111 815 111 772 V670 Q111 627 154 627 Z`),
+    tail: new Path2D('M1015 671 C1152 716 1197 557 1109 574 C1065 583 1100 646 1134 649'),
+    page: new Path2D('M0 0 C0 -130 152 -184 309 -175 C352 -173 354 -115 309 -117 Q111 -125 0 0Z'),
+    strokes: STROKES.map(([d]) => new Path2D(d)),
   }
-  c.fillStyle = '#E2E2E7'; c.fillRect(x0, RT + RH - 36, x1 - x0, 1.4)
-  rr(c, x0, TOT[1] - 3.5, 26, 7, 3.5, '#BEBEC6'); disc(c, TOT[0], TOT[1], 4.6, CORAL)
 }
-/** 판 · 영수증 · 집게 (판 묶음 좌표) */
-function boardGroup(c: CanvasRenderingContext2D, t: number) {
-  rr(c, -BW / 2, BT + 5, BW, BH, 20, CORAL_DARK); rr(c, -BW / 2, BT, BW, BH, 20, CORAL)
-  let lift = 0
-  for (const [sx, sy, r0, r1, dx, t0, rows] of RCS) {
-    const arr = t0 + FLY, q = k(t, t0, arr - 10)
-    if (q <= 0) continue
-    const e = eOC(q)
-    const x = bez(sx, lerp(sx, dx, 0.55), dx, e)
-    const y = bez(sy, Math.min(sy, 22) - 120, 22, e) - 22 * eOC(k(t, arr - 10, arr + 70))
-    lift += 8 * eOC(k(t, arr - 120, arr - 20)) * (1 - eIQ(k(t, arr - 10, arr + 50)))
-    c.save(); c.translate(x, y); c.rotate((lerp(r0, r1, eOB(q, 1.2)) * Math.PI) / 180); receipt(c, rows); c.restore()
-  }
-  c.save(); c.translate(0, -lift); c.fillStyle = pal().clip; c.fill(P().clip); disc(c, 0, -96.7, 5, CORAL); rr(c, -26, -71, 52, 4, 2, '#fff', 0.25); c.restore()
+let paths: ReturnType<typeof makePaths> | undefined
+
+function disc(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  c.beginPath()
+  c.arc(x, y, r, 0, 2 * Math.PI)
+  c.fill()
 }
 
-/** 한 장면 그리기. w, h 는 CSS px, dpr 은 화면 배율, off 는 판 묶음을 한 겹으로 흐리게 할 때 쓰는 캔버스 */
-export function drawSplash(c: CanvasRenderingContext2D, t: number, w: number, h: number, dpr: number, off: HTMLCanvasElement) {
-  const cy = h * 0.475
-  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.globalAlpha = 1
-  c.fillStyle = pal().bg; c.fillRect(0, 0, w, h)
-  c.translate(w / 2, cy)
-  // 1) 집게 판 묶음: 톡 내려앉음 → 영수증 끼우기 → 작아지며 사라짐 (사라질 땐 한 겹으로)
-  const ap = k(t, 0, 220), ex = k(t, 1280, 1500), fade = ap * (1 - ex)
-  if (fade > 0) {
-    const bs = lerp(0.86, 1, eOB(k(t, 0, 360))) * lerp(1, 0.72, eIQ(ex))
-    const ty = BY + (1 - eOC(ap)) * -26 + eIQ(ex) * 18
-    if (fade >= 1) { c.save(); c.translate(0, ty); c.scale(bs, bs); boardGroup(c, t); c.restore() }
-    else {
-      if (off.width !== c.canvas.width || off.height !== c.canvas.height) { off.width = c.canvas.width; off.height = c.canvas.height }
-      const o = off.getContext('2d')!
-      o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, off.width, off.height)
-      o.setTransform(dpr, 0, 0, dpr, 0, 0); o.translate(w / 2, cy + ty); o.scale(bs, bs); boardGroup(o, t)
-      c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = fade; c.drawImage(off, 0, 0); c.restore()
-    }
+function ledger(c: CanvasRenderingContext2D, t: number, bg: string, art: ReturnType<typeof makePaths>) {
+  const appear = spring(phase(t, 0, 340))
+  const impact = phase(t, 825, 1185)
+  const press = Math.sin(impact * Math.PI * 2) * (1 - impact) ** 2
+  const scale = 0.16 * (0.76 + 0.24 * appear)
+  c.save()
+  c.globalAlpha = out(phase(t, 0, 155))
+  c.translate(0, 15 * (1 - appear))
+  c.scale(scale * (1 + press * 0.1), scale * (1 - press * 0.18))
+  c.translate(-640, -1065)
+
+  // 동전이 펼쳐진 장부 뒤로 들어간다.
+  if (t > 145 && t < 890) {
+    const rise = out(phase(t, 145, 445))
+    const drop = phase(t, 590, 890) ** 2
+    c.fillStyle = GOLD
+    disc(c, 640, 420 - 165 * rise - 48 * Math.sin(phase(t, 145, 445) * Math.PI) + 470 * drop, 124 * rise)
   }
-  // 2) 합계 자리 코랄 점 → 커지며 떠올라 → moa. 마침표로 통
-  const sx0 = TOT[0], sy0 = TOT[1] + BY
-  if (t >= 1100 && t < 1700) {
-    if (t < 1480) disc(c, sx0, sy0, lerp(4.6, DR * 1.45, eOB(k(t, 1260, 1460))), CORAL)
-    else {
-      const q = eIOC(k(t, 1480, 1700))
-      disc(c, bez(sx0, lerp(sx0, DX, 0.5), DX, q), bez(sy0, Math.min(sy0, DY) - 74, DY, q), lerp(DR * 1.45, DR, q), CORAL)
-    }
-  } else if (t >= 1700) {
-    const d = (t - 1700) / 1000, b = Math.abs(Math.sin((d * Math.PI) / 0.15)) * 8 * Math.exp(-d * 13), sq = Math.exp(-(t - 1700) / 50) * 0.45
-    c.save(); c.translate(DX, DY - b + DR); c.scale(1 + sq, 1 - sq * 0.75); disc(c, 0, -DR, DR, CORAL); c.restore()
+
+  c.strokeStyle = c.fillStyle = PAPER
+  c.lineCap = 'round'
+  c.lineWidth = 43
+  c.save()
+  c.translate(1020, 668)
+  c.rotate(0.3 * press - 0.24 * Math.sin(Math.PI * phase(t, 942, 1130)))
+  c.translate(-1020, -668)
+  c.stroke(art.tail)
+  c.restore()
+  c.fill(art.body)
+
+  for (const side of [-1, 1]) {
+    const open = spring(phase(t, side < 0 ? 55 : 90, 440))
+    c.save()
+    c.translate(636 + side * 14, 530)
+    c.scale(side * open, open)
+    c.rotate((open - 1) * 0.85)
+    c.fill(art.page)
+    c.restore()
   }
-  // 3) moa. 글자: 획 순서대로
-  const t0 = 1400
-  if (t > t0) {
-    c.save(); c.scale(S, S); c.translate(-CXU, -CYU)
-    c.strokeStyle = pal().ink; c.lineWidth = 26; c.lineCap = 'round'; c.lineJoin = 'round'
-    STROKES.forEach(([, len, a, b], i) => {
-      const f = eOC(k(t, t0 + a, t0 + b))
-      if (f <= 0) return
-      c.setLineDash(f >= 1 ? [] : [len * f, len + 40]); c.stroke(P().strokes[i])
-    })
-    c.setLineDash([]); c.restore()
+
+  c.fillStyle = c.strokeStyle = bg
+  c.lineWidth = 25
+  c.beginPath()
+  c.moveTo(163, 697)
+  c.lineTo(163, 732)
+  c.stroke()
+  // 동전이 닿을 때 웃는 눈
+  const wink = phase(t, 810, 865) - phase(t, 1040, 1110)
+  if (wink === 0) {
+    disc(c, 352, 664, 29)
+  } else {
+    c.lineWidth = 58 - 33 * wink
+    c.beginPath()
+    c.moveTo(352 - 32 * wink, 664 + 9 * wink)
+    c.quadraticCurveTo(352, 664 - 49 * wink, 352 + 32 * wink, 664 + 9 * wink)
+    c.stroke()
   }
-  // 4) 우리 집 가계부
-  const a = eOC(k(t, 1880, 2200))
-  if (a > 0) {
-    c.globalAlpha = a; c.fillStyle = pal().tag; c.font = '600 13px Pretendard, -apple-system, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'
-    try { (c as unknown as { letterSpacing: string }).letterSpacing = '1px' } catch { /* 옛 사파리 */ }
-    c.fillText('우리 집 가계부', 0, 53 + (1 - a) * 6); c.globalAlpha = 1
-  }
+  c.restore()
+}
+
+function wordmark(c: CanvasRenderingContext2D, t: number, art: ReturnType<typeof makePaths>) {
+  c.save()
+  c.translate(0, 47)
+  c.save()
+  c.scale(S, S)
+  c.translate(-CXU, -CYU)
+  c.strokeStyle = PAPER
+  c.lineWidth = 26
+  c.lineCap = c.lineJoin = 'round'
+  STROKES.forEach(([, len, a, b], i) => {
+    const f = out(phase(t - 935, a, b))
+    if (f <= 0) return
+    c.setLineDash(f >= 1 ? [] : [len * f, len + 40])
+    c.stroke(art.strokes[i])
+  })
+  c.restore()
+
+  // 꼬리에서 포물선을 그리며 날아와 한 번 튕긴다.
+  const flight = phase(t, 1000, 1410)
+  const bounce = Math.sin(Math.PI * phase(t, 1410, 1560))
+  const x = 78 + (DX - 78) * flight + 28 * Math.sin(Math.PI * flight)
+  const y = -125 + (DY + 125) * flight ** 2 - 22 * Math.sin(Math.PI * flight) - 7 * bounce
+  c.fillStyle = GOLD
+  disc(c, x, y, DR * spring(phase(t, 1000, 1150)))
+
+  const tag = out(phase(t, 1340, 1610))
+  c.globalAlpha = tag
+  c.fillStyle = PAPER
+  c.font = '600 14px Pretendard, -apple-system, sans-serif'
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.fillText('우리 집 가계부', 0, 44 + (1 - tag) * 7)
+  c.restore()
+}
+
+export function drawSplash(c: CanvasRenderingContext2D, t: number, w: number, h: number, dpr: number) {
+  const bg = document.documentElement.dataset.theme === 'dark' ? '#1C1E23' : CORAL
+  const size = Math.min(1, w / 290, h / 350)
+  c.setTransform(dpr, 0, 0, dpr, 0, 0)
+  c.fillStyle = bg
+  c.fillRect(0, 0, w, h)
+  c.translate(w / 2, h * 0.48)
+  c.scale(size, size)
+  c.translate(0, 64 - 39 * out(phase(t, 745, 1040)))
+  paths ??= makePaths()
+  ledger(c, t, bg, paths)
+  if (t > 935) wordmark(c, t, paths)
 }
 
 /** 앱을 열 때 한 번. 끝나면 onDone */
@@ -151,7 +157,7 @@ export function Splash({ onDone }: { onDone: () => void }) {
   const [fadeAt, setFadeAt] = useState<number | null>(null)
   const clock = useRef({ start: 0, skip: false })
   useEffect(() => {
-    const cv = ref.current!, c = cv.getContext('2d')!, off = document.createElement('canvas')
+    const cv = ref.current!, c = cv.getContext('2d')!
     let raf = 0
     clock.current.start = performance.now()
     const frame = (now: number) => {
@@ -160,7 +166,7 @@ export function Splash({ onDone }: { onDone: () => void }) {
       const t = now - st.start
       const dpr = Math.min(3, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight
       if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr) }
-      drawSplash(c, Math.min(t, END), w, h, dpr, off)
+      drawSplash(c, Math.min(t, END), w, h, dpr)
       if (t >= END) setFadeAt(f => f ?? now)
       if (t >= TOTAL) { onDone(); return }
       raf = requestAnimationFrame(frame)

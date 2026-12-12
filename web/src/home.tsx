@@ -206,7 +206,7 @@ export function EntryRow({ e, icon, author, onEdit, selectable, showExpenseSign 
 
 const byTime = (a: Entry, b: Entry) => (b.time > a.time ? 1 : b.time < a.time ? -1 : b.createdAt - a.createdAt)
 
-function DayHead({ date, total, high, ids }: { date: string; total?: [number, number]; high?: boolean; ids?: string[] }) {
+function DayHead({ date, isToday, total, high, ids }: { date: string; isToday: boolean; total?: [number, number]; high?: boolean; ids?: string[] }) {
   const wd = weekday(date)
   const sel = useSelection()
   const Tag = sel.size > 0 && ids ? 'button' : 'div'
@@ -214,7 +214,7 @@ function DayHead({ date, total, high, ids }: { date: string; total?: [number, nu
     <Tag class="dhead" style={Tag === 'button' ? { width: '100%', textAlign: 'left' } : undefined} onClick={Tag === 'button' ? () => toggleMany(ids!) : undefined}
       aria-label={Tag === 'button' ? `${+date.slice(5, 7)}월 ${+date.slice(8, 10)}일 내역 전부 고르기` : undefined}>
       {+date.slice(5, 7)}.{+date.slice(8, 10)}&nbsp;<span class={wd === 0 ? 'sun' : wd === 6 ? 'sat' : 'wd'}>{WEEKDAYS[wd]}</span>
-      {date === todaySeoul() && <span class="tdy">&nbsp;· 오늘</span>}
+      {isToday && <span class="tdy">{total && ' · '}오늘</span>}
       {high && <span class="high">많이 씀</span>}
       {total && <>
         <span class="grow" />
@@ -232,14 +232,15 @@ function groupByDay(list: Entry[]): [string, Entry[]][] {
 }
 
 function DayList({ list, iconOf, authors, onEdit }: { list: Entry[]; iconOf: (e: Entry) => string; authors: Map<string, Author>; onEdit: (e: Entry) => void }) {
+  const today = todaySeoul()
   const groups = groupByDay(list)
   if (!groups.length) return <div class="empty card"><div class="h">아직 기록이 없어요</div><div class="t">아래 + 버튼으로 첫 내역을 남겨보세요.</div></div>
   return (
     <div class="card days">
       {groups.map(([d, l], i) => (
-        <div key={d}>
-          {i > 0 && <div class="dsep" />}
-          <DayHead date={d} ids={l.map(e => e.id)} />
+        <div key={d} class={d === today ? 'today-group' : undefined}>
+          {i > 0 && d !== today && groups[i - 1][0] !== today && <div class="dsep" />}
+          <DayHead date={d} isToday={d === today} ids={l.map(e => e.id)} />
           {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable showExpenseSign />)}
         </div>
       ))}
@@ -330,7 +331,7 @@ function CalendarPane({ month, selected, periodEntries, budget, expense, iconOf,
         return (
           <div key={d} style={{ margin: `${i > 0 && prevEmpty ? 10 : 0}px 16px 0`, background: 'var(--card)', borderRadius: `${prevEmpty ? 22 : 0}px ${prevEmpty ? 22 : 0}px ${last ? 22 : 0}px ${last ? 22 : 0}px`, padding: `${prevEmpty ? 6 : 0}px 0 ${last ? 6 : 0}px` }}>
             {!prevEmpty && <div class="dsep" />}
-            <DayHead date={d} total={[l.reduce((a, e) => a + expenseAmount(e), 0), l.reduce((a, e) => a + incomeAmount(e), 0)]} high={high.has(d)} ids={l.map(e => e.id)} />
+            <DayHead date={d} isToday={d === today} total={[l.reduce((a, e) => a + expenseAmount(e), 0), l.reduce((a, e) => a + incomeAmount(e), 0)]} high={high.has(d)} ids={l.map(e => e.id)} />
             {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable />)}
           </div>
         )

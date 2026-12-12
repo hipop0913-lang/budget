@@ -3,6 +3,8 @@
 name: 아이폰 웹 배포
 on:
   workflow_dispatch:
+  push:
+    branches: ['codex/moa-web-0.43.2']
 permissions:
   contents: read
 concurrency: web-deploy

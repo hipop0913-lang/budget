@@ -1,9 +1,11 @@
+import { Editor } from './editor'
+import { Original } from './original'
 import { useMemo, useState } from 'preact/hooks'
 import { Entry, numFmt } from './model'
-import { SHORTCUT_MASK, parsePasted, splitMessages } from './parser'
+import { Parsed, SHORTCUT_MASK, parsePasted, splitMessages } from './parser'
 import { Avatar, Badge, Icon, Sheet, useStore } from './parts'
 import { Invite, clearError, dropUrl, findInvite, join, makeDropKey, normalizeCode, reason, saveEntry, signIn, signOut } from './store'
-import { duplicate, suggest } from './suggest'
+import { Suggestion, duplicate, suggest } from './suggest'
 
 const Back = ({ title, onBack }: { title: string; onBack: () => void }) => (
   <div class="top">
@@ -137,7 +139,13 @@ export function Guide({ onBack }: { onBack: () => void }) {
   return (
     <div class="screen">
       <Back title="문자 오면 모아 두기" onBack={onBack} />
-      <p class="sub small" style={{ margin: '4px 6px 12px' }}>카드·은행 문자가 오면 단축어가 뒤에서 보내요. 사파리는 열리지 않아요. 잔액·계좌번호·이름은 단축어가 지우고 보내고, moa.를 열면 폰에서 읽어 '확인할 거래 알림'에 담은 뒤 바로 지워요.</p>
+      <p class="sub small" style={{ margin: '4px 6px 12px' }}>카드·은행 문자가 오면 단축어가 뒤에서 보내요. 사파리는 열리지 않아요. 기본 설정은 잔액과 계좌번호 등을 일부 지워요. 앱을 열면 개인 우편함에서 본문을 가져와 암호화하고, 알림을 저장하거나 제외하면 본문도 지워요.</p>
+      <details class="old">
+        <summary>가린 내용까지 원문으로 받으려면</summary>
+        <p class="sub small">먼저 자동화의 보낸 사람을 은행·카드사로 제한하세요. ‘원’만 조건으로 쓰면 개인 대화도 전송될 수 있어요.</p>
+        <p class="sub small">기존 자동화의 ‘URL 내용 가져오기’ › fields › text › stringValue에서 ‘바뀐 텍스트’를 ‘단축어 입력’의 메시지 본문으로 바꾸세요. 주소와 현재 날짜는 그대로 둬요.</p>
+        <p class="sub small">이 경우 전체 문자가 본인 계정의 서버 우편함에 전송돼 앱을 열 때까지 별도 암호화 없이 남아요. 민감한 문자라면 기본 설정을 유지하거나 직접 붙여넣으세요. 이미 지운 내용은 복원되지 않아요.</p>
+      </details>
       {key === undefined ? <div class="card empty">불러오는 중…</div> : !key ? (
         <div class="card" style={{ padding: 18 }}>
           <div class="b" style={{ fontSize: 16, marginBottom: 6 }}>먼저 내 주소를 만들어요</div>
@@ -179,59 +187,92 @@ export function Guide({ onBack }: { onBack: () => void }) {
   )
 }
 
-/** 문자 여러 개를 한 번에 붙여넣기 → 골라 저장 */
-export function Paste({ onBack }: { onBack: () => void }) {
-  const s = useStore()
-  const [text, setText] = useState('')
-  const [found, setFound] = useState<{ e: Entry; dupe: boolean }[] | null>(null)
-  const [on, setOn] = useState<boolean[]>([])
-  const [picking, setPicking] = useState<number | null>(null)
-  const icons = useMemo(() => new Map(s.categories.map(c => [c.name, c.icon])), [s.categories])
+type Pasted = { e: Entry; dupe: boolean; text: string; item: Parsed; suggestion: Suggestion }
 
-  function find() {
-    const now = Date.now()
-    const items: { e: Entry; dupe: boolean }[] = []
-    for (const m of splitMessages(text, now)) {
+export function Paste({ onBack, initial }: { onBack: () => void; initial?: string }) {
+  const s = useStore()
+  function analyze(value: string) {
+    const now = Date.now(), items: Pasted[] = []
+    for (const m of splitMessages(value, now)) {
       const p = parsePasted(m, now)
       if (!p || p.amount <= 0 || p.kind === 'unknown') continue
-      const e = suggest(p, m, s.entries, s.categories, s.assets).entry
+      const suggestion = suggest(p, m, s.entries, s.categories, s.assets)
+      const e = suggestion.entry
       const dupe = !!duplicate(e, s.entries) || items.some(x => x.e.amount === e.amount && x.e.date === e.date && x.e.kind === e.kind)
-      items.push({ e, dupe })
+      items.push({ e, dupe, text: m, item: p, suggestion })
     }
-    setFound(items); setOn(items.map(x => !x.dupe && (x.e.category !== '' || x.e.kind === 2)))
+    return items
+  }
+  const checked = (items: Pasted[]) => items.map(x => !x.dupe && x.suggestion.quick)
+  const [text, setText] = useState(initial ?? '')
+  const [found, setFound] = useState(() => initial?.trim() ? analyze(initial) : null)
+  const [on, setOn] = useState(() => checked(found ?? []))
+  const [picking, setPicking] = useState<number | null>(null)
+  const [source, setSource] = useState<Pasted | null>(null)
+  const [manual, setManual] = useState(false)
+  const icons = useMemo(() => new Map(s.categories.map(c => [c.name, c.icon])), [s.categories])
+
+  function find(value: string) {
+    setText(value)
+    const items = analyze(value)
+    setFound(items); setOn(checked(items)); setManual(false)
+  }
+  async function paste() {
+    const clip = await navigator.clipboard?.readText?.().catch(() => '')
+    if (clip?.trim()) find(text.trim() ? text + '\n\n' + clip : clip)
+    else setManual(true)
+  }
+  const original = source && <Original source={source} onClose={() => setSource(null)} />
+  if (found?.length === 1) {
+    const row = found[0]
+    return <>
+      <Editor start={row.e} onClose={onBack} fromSms={{ reason: row.suggestion.reason, note: row.suggestion.note, onOriginal: () => setSource(row) }} />
+      {original}
+    </>
   }
   const count = on.filter(Boolean).length
 
   return (
     <div class="screen" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 110px)' }}>
-      <Back title="문자 붙여넣기" onBack={onBack} />
-      <textarea class="textbox" placeholder="메시지 앱에서 카드·은행 문자를 복사해 붙여넣어 주세요. 여러 개를 이어 붙여도 돼요."
-        value={text} onInput={e => { setText((e.target as HTMLTextAreaElement).value); setFound(null) }} />
+      <Back title="문자·카톡 붙여넣기" onBack={onBack} />
+      <p class="sub small">메시지나 카카오톡에서 거래 알림을 길게 눌러 복사하세요. 여러 건은 빈 줄로 나눠 주세요.</p>
+      <button class="btn clip-paste" onClick={paste}><Icon name="copy" size={18} /> {text.trim() ? '추가로 붙여넣기' : '복사한 알림 붙여넣기'}</button>
+      {manual && <p role="status" class="sub small">아래 칸을 길게 눌러 ‘붙여넣기’를 선택하세요.</p>}
+      <textarea class="textbox msg-input" aria-label="거래 알림 입력" placeholder="이곳에 직접 붙여넣어도 돼요"
+        value={text} onInput={e => {
+          const value = (e.target as HTMLTextAreaElement).value
+          if ((e as InputEvent).inputType === 'insertFromPaste') find(value)
+          else { setText(value); setFound(null) }
+        }} />
+      {original}
       {found === null ? (
-        <div style={{ marginTop: 12 }}><button class="btn ghost" disabled={!text.trim()} onClick={find}>찾기</button></div>
+        <div style={{ marginTop: 12 }}><button class="btn ghost" disabled={!text.trim()} onClick={() => find(text)}>찾기</button></div>
       ) : found.length === 0 ? (
-        <div class="card empty" style={{ marginTop: 12 }}>거래 문자를 찾지 못했어요</div>
+        <div class="card empty" style={{ marginTop: 12 }}>거래를 찾지 못했어요. 금액과 입금·결제 등 거래 내용이 포함됐는지 확인하세요.</div>
       ) : <>
         <div class="sect">{found.length}건 찾았어요{found.some(x => x.dupe) && ' · 이미 있는 건 빼 뒀어요'}</div>
         <div class="card plist">
           {found.map(({ e, dupe }, i) => (
-            <button class="erow" key={i} aria-pressed={on[i]}
+            <div class="msg-row" key={i}>
+            <button class="erow" aria-pressed={on[i]}
               onClick={() => (e.category === '' && e.kind !== 2 && !on[i] ? setPicking(i) : setOn(on.map((v, j) => (j === i ? !v : v))))}>
               <span class={`check ${on[i] ? 'on' : ''}`}>{on[i] && <Icon name="check" size={16} />}</span>
               <Badge category={e.category} icon={icons.get(e.category.split(' › ')[0]) ?? ''} kind={e.kind} size={32} />
               <div class="grow">
                 <div class="t ell" style={{ textAlign: 'left' }}>{e.counterparty || e.note || '내용 없음'}</div>
-                <div class="m ell">{+e.date.slice(5, 7)}.{+e.date.slice(8)} · {e.account} · {e.category || (e.kind === 2 ? '이체' : '분류 없음 · 눌러서 고르기')}{dupe && ' · 이미 있음'}</div>
+                <div class="m ell">{+e.date.slice(5, 7)}.{+e.date.slice(8)} {e.time} · {e.account} · {e.category || (e.kind === 2 ? '이체' : '분류 없음 · 눌러서 고르기')}{dupe && ' · 이미 있음'}</div>
               </div>
               <div class={`a ${e.kind === 1 ? 'inc' : e.kind === 2 ? 'trn' : 'exp'}`}>{numFmt(e.amount)}</div>
             </button>
+            <button class="msg-action" onClick={() => setSource(found[i])}>원문 <Icon name="right" size={14} /></button>
+            </div>
           ))}
         </div>
       </>}
       {found && found.length > 0 && (
         <div class="savefix"><button class="btn" disabled={count === 0} onClick={() => { found.forEach((x, i) => { if (on[i]) saveEntry(x.e) }); onBack() }}>{count}건 저장</button></div>
       )}
-      <p class="sub small" style={{ margin: '14px 6px' }}>문자 원문은 저장하지 않고 이 화면 안에서만 읽어요.</p>
+      <p class="sub small" style={{ margin: '14px 6px' }}>붙여넣은 원문은 이 화면에서만 읽어요. 선택한 거래 정보만 가계부에 저장돼요.</p>
       {picking !== null && found && (
         <Sheet title={`${found[picking].e.counterparty || numFmt(found[picking].e.amount) + '원'} 분류`} onClose={() => setPicking(null)}>
           <div class="chips" style={{ marginTop: 14 }}>

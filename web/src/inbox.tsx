@@ -1,5 +1,5 @@
 // 확인할 거래 알림 (안드로이드 알림함과 같은 흐름): 단축어가 담은 문자 → 바로 저장 · 고쳐서 저장 · 제외
-// 문자 원문은 담지 않음. 읽은 값(금액 · 거래처 · 날짜 · 시각 · 종류)만 본인 계정에 둠
+import { Original } from './original'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { EditorProps } from './editor'
 import { Entry, Kind, SEP, assetLabel, numFmt, todaySeoul, addDays } from './model'
@@ -53,6 +53,8 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
   const s = useStore()
   const act = useInboxActions(onEdit)
   const [undo, setUndo] = useState<InboxItem | null>(null)
+  const [sourceId, setSourceId] = useState('')
+  const source = s.inbox.find(x => x.id === sourceId)
   const [linking, setLinking] = useState('')
   useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 6000); return () => clearTimeout(t) }, [undo])
   const icons = useMemo(() => new Map(s.categories.map(c => [`${c.income ? 1 : 0}:${c.name}`, c.icon])), [s.categories])
@@ -84,7 +86,7 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
   return (
     <div class="screen ibx-page">
       <TopBar title="확인할 거래 알림" onBack={onBack} />
-      <p class="sub small" style={{ margin: '2px 8px 12px' }}>단축어로 받은 카드·은행 문자예요. 문자 원문은 저장하지 않고, 읽은 금액·가게·날짜만 담아 둬요.</p>
+      <p class="sub small" style={{ margin: '2px 8px 12px' }}>단축어로 받은 카드·은행 문자예요. 원문은 내 계정에서만 볼 수 있고 저장하거나 제외하면 사라져요.</p>
       {quick.length > 0 && <>
         <button class="btn" onClick={() => { quick.forEach(r => { saveEntry(r.g.entry); removeInbox(r.it.id) }); toast(`${quick.length}건을 저장했어요`) }}>
           확실한 내역만 한 번에 저장 ({quick.length}건)
@@ -107,7 +109,9 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
         const assignee = match && s.household?.members.find(m => m.uid === s.scheduleAssignees.get(match.schedule.id))?.name
         return (
           <div class="card ibx" key={it.id}>
-            <div class="hd"><span class="pill">문자</span><span class="when">{whenLabel(it.receivedAt)}</span></div>
+            <div class="hd"><span class="pill">문자</span><span class="when">{whenLabel(it.receivedAt)}</span>
+              {it.sealed && <button class="msg-action" onClick={() => setSourceId(it.id)}>원문 <Icon name="right" size={14} /></button>}
+            </div>
             <div class="row">
               <Badge category={root} icon={icons.get(`${e.kind === Kind.INCOME ? 1 : 0}:${root}`) ?? ''} kind={e.kind} size={42} />
               <div class="grow">
@@ -140,6 +144,7 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
           </div>
         )
       })}
+      {source && <Original key={source.id} source={{ item: source }} onClose={() => setSourceId('')} />}
       {undo && (
         <div class="undobar" role="status" style={{ bottom: 'calc(env(safe-area-inset-bottom) + 20px)' }}>
           <span>알림 1건을 제외했어요</span>

@@ -32,7 +32,7 @@ export function useAssetNames() {
   }, [s.assets])
 }
 
-export function MonthHeader({ label, unit, showToday, todayText = '오늘', onSearch }: { label: string; unit: '달' | '해'; showToday: boolean; todayText?: string; onSearch?: () => void }) {
+export function MonthHeader({ label, unit, showToday, todayText = '오늘', onSearch, onPaste }: { label: string; unit: '달' | '해'; showToday: boolean; todayText?: string; onSearch?: () => void; onPaste?: () => void }) {
   const step = unit === '해' ? 12 : 1
   return (
     <div class="hdr">
@@ -41,12 +41,13 @@ export function MonthHeader({ label, unit, showToday, todayText = '오늘', onSe
       <button class="round" aria-label={`다음 ${unit}`} onClick={() => moveMonth(step)}><Icon name="right" size={20} /></button>
       <div class="grow" />
       {showToday && <button class="pill-btn" onClick={goToday}>{todayText}</button>}
+      {onPaste && <button class="icon-btn bg paste-icon" aria-label="문자·카톡 붙여넣기" onClick={onPaste}><Icon name="copy" size={20} /></button>}
       {onSearch && <button class="icon-btn bg" aria-label="내역 찾기" onClick={onSearch}><Icon name="search" /></button>}
     </div>
   )
 }
 
-export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e: Entry) => void; onSearch: () => void; onBudget: () => void; onInbox: () => void }) {
+export function HomeScreen({ onEdit, onSearch, onBudget, onInbox, onPaste }: { onPaste: () => void; onEdit: (e: Entry) => void; onSearch: () => void; onBudget: () => void; onInbox: () => void }) {
   const s = useStore()
   const v = useView()
   const today = todaySeoul()
@@ -70,7 +71,8 @@ export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e
   const iconOf = useIcons()
   const authors = useMemo(() => authorsOf(s.household?.members ?? []), [s.household])
   const label = yearly ? `${month.y}년` : monthLabel(month, today)
-  const header = <MonthHeader label={label} unit={yearly ? '해' : '달'} showToday={ymKey(month) !== ymKey(periodOf(today, ms))} onSearch={onSearch} />
+  const { pasteButton } = usePrefs()
+  const header = <MonthHeader onPaste={pasteButton ? onPaste : undefined} label={label} unit={yearly ? '해' : '달'} showToday={ymKey(month) !== ymKey(periodOf(today, ms))} onSearch={onSearch} />
   const tabs = <TabPills items={['목록', '달력', '월별', '결산']} selected={v.tab} onSelect={setTab} />
   const sel = useSelection()
   const visible = v.tab === 0 ? list : v.tab === 1 ? list.filter(e => e.date === v.selected) : []

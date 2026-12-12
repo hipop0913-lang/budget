@@ -8,7 +8,7 @@ import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
 import { leave, rename, signOut } from './store'
 
-export const VERSION = '0.43.1'
+export const VERSION = '0.43.2'
 
 const Back = TopBar
 
@@ -180,6 +180,7 @@ export function SettingsPage({ onBack, onIntro }: { onBack: () => void; onIntro:
       </div>
       <div class="sect">앱</div>
       <div class="card grp">
+        <Line icon="copy" tone={null} title="홈에 문자·카톡 붙여넣기 표시" status={p.pasteButton ? '켬' : '끔'} onClick={() => setPrefs({ pasteButton: !p.pasteButton })} />
         <Line icon="phone" tone={null} title="홈 화면에 추가하는 법" onClick={onIntro} />
       </div>
       <p class="sub small" style={{ margin: '12px 22px' }}>화면 설정은 이 기기에만 저장돼요. 가계부 내용은 가족 모두와 같이 써요.</p>
@@ -198,11 +199,11 @@ export function SmsPage({ onBack, onGuide, onPaste, onInbox }: { onBack: () => v
   return (
     <div class="page">
       <Back title="문자로 넣기" onBack={onBack} />
-      <p class="sub small" style={{ margin: '4px 22px 12px' }}>아이폰은 은행·카드 알림을 앱이 읽을 수 없어요. 대신 카드·은행 문자가 오면 단축어가 금액·가게·카드를 읽어 '확인할 거래 알림'에 모아 둬요. 붙여넣어도 돼요. 문자 원문은 저장하지 않아요.</p>
+      <p class="sub small" style={{ margin: '4px 22px 12px' }}>아이폰은 은행·카드 알림을 앱이 읽을 수 없어요. 대신 카드·은행 문자가 오면 단축어가 금액·가게·카드를 읽어 '확인할 거래 알림'에 모아 둬요. 카톡 알림은 복사해서 붙여넣어 주세요. 단축어로 받은 원문은 처리할 때까지 내 계정에 암호화해 둬요.</p>
       <div class="card grp">
         <Line icon="inbox" tone={0} title="확인할 거래 알림" status={s.inbox.length ? `${s.inbox.length}건` : '없음'} onClick={onInbox} />
         <Line icon="bell" tone={4} title="문자 오면 모아 두기" status="단축어" onClick={onGuide} />
-        <Line icon="copy" tone={2} title="문자 붙여넣기" onClick={onPaste} />
+        <Line icon="copy" tone={2} title="문자·카톡 붙여넣기" onClick={onPaste} />
       </div>
     </div>
   )

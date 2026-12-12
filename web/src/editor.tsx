@@ -13,7 +13,7 @@ import { duplicate } from './suggest'
 export interface EditorProps {
   start: Entry
   /** 문자에서 읽었을 때 위에 보일 줄 */
-  fromSms?: { reason: string; note: string; onSaved?: (e: Entry) => void }
+  fromSms?: { onOriginal?: () => void; reason: string; note: string; onSaved?: (e: Entry) => void }
   /** 미리 채운 새 내역 (정기 일정 '확인하고 입력'): 저장은 onSaved 가 함 */
   draft?: { title: string; onSaved: (e: Entry) => void }
   onClose: () => void
@@ -128,7 +128,9 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
           onSelect={k => { if (k !== kind) { setKind(k); setCategory(''); setFee('') } }} />
         {fromSms && (
           <div class="smsbox">
-            <div class="h">문자에서 읽었어요</div>
+            <div class="h msg-head">{fromSms.onOriginal ? '붙여넣은 거래예요' : '문자에서 읽었어요'}
+              {fromSms.onOriginal && <button class="msg-action" onClick={fromSms.onOriginal}>원문 <Icon name="right" size={14} /></button>}
+            </div>
             <div class="sub">{fromSms.reason || '분류를 골라 주세요'}</div>
             {fromSms.note && <div class="warn">{fromSms.note}</div>}
           </div>

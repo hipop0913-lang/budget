@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useState, useRef } from 'preact/hooks'
 import { AssetsScreen } from './assets'
 import { BudgetPage } from './budget'
 import { Editor, EditorProps } from './editor'
@@ -23,7 +23,7 @@ import { getView, goToday } from './view'
 /** 탭 위에 겹쳐 여는 화면 (뒤로 가기 · 밀기로 닫힘) */
 type Route =
   | { name: 'edit'; props: Omit<EditorProps, 'onClose'> }
-  | { name: 'paste' } | { name: 'guide' } | { name: 'intro' } | { name: 'search' }
+  | { name: 'paste'; initial?: string } | { name: 'guide' } | { name: 'intro' } | { name: 'search' }
   | { name: 'family' } | { name: 'settings' } | { name: 'sms' } | { name: 'inbox' }
   | { name: 'budget' } | { name: 'recur' } | { name: 'categories' } | { name: 'assets' }
   | { name: 'schedule'; schedule: Schedule | null } | { name: 'installment'; id: string } | { name: 'asset'; asset: Asset | null }
@@ -66,7 +66,7 @@ function Main() {
   const [undo, setUndo] = useState<Entry[] | null>(null)
   const [collected, setCollected] = useState<Collected | null>(null)
   const [introSeen, setIntroSeen] = useState(() => standalone() || kv.get('chagok.intro') === '1')
-  // 로그인하러 다녀와도 문자를 잃지 않게 세션에 잠깐 둠 (원문은 서버에 안 보냄)
+  // 로그인하러 다녀와도 문자를 잃지 않게 세션에 잠깐 둠
   const [sms, setSms] = useState<string | null>(() => { const t = takeSmsFromUrl(); if (t) kv.sset(SMS_KEY, t); return t ?? kv.sget(SMS_KEY) })
 
   const push = (r: Route) => { endSelect(); history.pushState({ depth: stack.length + 1 }, ''); setStack(st => [...st, r]) }
@@ -79,27 +79,43 @@ function Main() {
   useEffect(() => { goToday() }, [s.monthStart])
   useEffect(() => { const f = () => { const t = takeSmsFromUrl(); if (t) { kv.sset(SMS_KEY, t); setSms(t) } }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
 
-  // 가족 가계부를 받은 뒤 문자 → 읽은 값만 '확인할 거래 알림'에 담음 (바로 입력하지 않고 모아 뒀다가 홈 화면 앱에서 확인)
+  // 가족 가계부를 받은 뒤 문자 → 읽은 값과 암호화한 본문을 '확인할 거래 알림'에 담음 (바로 입력하지 않고 모아 뒀다가 홈 화면 앱에서 확인)
   useEffect(() => {
     if (!sms || !s.hid || !s.loaded) return
     kv.sset(SMS_KEY, null); setSms(null)
-    const p = parsePasted(sms, Date.now())
+    const receivedAt = Date.now()
+    const p = parsePasted(maskSms(sms), receivedAt)
     if (!p || (p.amount <= 0 && p.kind === 'unknown')) { setCollected({ status: 'none' }); return }
     const v = inboxValues(p, sms, s.assets)
     setCollected({ status: 'later', item: v })
-    addInbox(v).then(status => setCollected(c => (c && c.status !== 'none' ? { status, item: v } : c)))
+    addInbox(v, sms, receivedAt).then(status => setCollected(c => (c && c.status !== 'none' ? { status, item: v } : c)))
+      .catch(() => { kv.sset(SMS_KEY, sms); setCollected(null); toast('문자를 담지 못했어요. 연결 후 새로고침해 주세요') })
   }, [sms, s.hid, s.loaded])
 
-  // 단축어가 사파리 없이 우편함에 넣은 문자 → 폰에서 읽어 '확인할 거래 알림'에 담고 우편함에서 지움 (원문은 남기지 않음)
+  // 같은 우편함을 여러 화면에서 열어도 한 번만 처리한다.
+  const importing = useRef(false)
+  const [retry, setRetry] = useState(0)
   useEffect(() => {
-    if (!s.drops.length || !s.hid || !s.loaded) return
-    for (const d of s.drops) {
-      const text = maskSms(d.text)
-      const p = parsePasted(text, shortcutTime(d.at, Date.now()))
-      if (p && !(p.amount <= 0 && p.kind === 'unknown')) addInbox(inboxValues(p, text, s.assets)).catch(() => {})
-      removeDrop(d.id)
-    }
-  }, [s.drops, s.hid, s.loaded])
+    if (importing.current || !s.drops.length || !s.hid || !s.loaded) return
+    const d = s.drops[0]
+    const text = maskSms(d.text)
+    const at = shortcutTime(d.at, Date.now())
+    const p = parsePasted(text, at)
+    if (!p || (p.amount <= 0 && p.kind === 'unknown')) { removeDrop(d.id); return }
+    importing.current = true
+    addInbox(inboxValues(p, text, s.assets), d.text, at, d)
+      .then(() => { importing.current = false; setRetry(n => n + 1) })
+      .catch(() => {
+        setTimeout(() => { importing.current = false; setRetry(n => n + 1) }, 15000)
+      })
+  }, [s.drops, s.hid, s.loaded, retry])
+
+  async function pasteClipboard() {
+    const route = location.href, depth = history.state?.depth
+    let initial = ''
+    try { initial = await navigator.clipboard.readText() } catch { /* iOS에서 거부하면 수동 입력 */ }
+    if (location.href === route && history.state?.depth === depth) push({ name: 'paste', initial })
+  }
 
   /** 새 내역: 날짜는 달력에서 고른 날 > 오늘 적은 마지막 날짜 > 오늘, 자산은 최근 지출 자산 */
   function newEntry(): Entry {
@@ -133,7 +149,7 @@ function Main() {
   let body
   switch (top?.name) {
     case 'edit': body = <Editor key={top.props.start.id || 'new' + stack.length} {...top.props} onClose={back} />; break
-    case 'paste': body = <Paste onBack={back} />; break
+    case 'paste': body = <Paste initial={top.initial} onBack={back} />; break
     case 'guide': body = <Guide onBack={back} />; break
     case 'search': body = <SearchPage onBack={back} onEdit={edit} />; break
     case 'family': body = <FamilyPage onBack={back} />; break
@@ -149,7 +165,7 @@ function Main() {
     case 'inbox': body = <InboxPage onBack={back} onEdit={p => push({ name: 'edit', props: p })} onGuide={() => push({ name: 'guide' })} />; break
     case 'sms': body = <SmsPage onBack={back} onGuide={() => push({ name: 'guide' })} onPaste={() => push({ name: 'paste' })} onInbox={() => push({ name: 'inbox' })} />; break
     default: body = <>
-      {tab === 0 && <HomeScreen onEdit={edit} onSearch={() => push({ name: 'search' })} onBudget={() => push({ name: 'budget' })} onInbox={() => push({ name: 'inbox' })} />}
+      {tab === 0 && <HomeScreen onPaste={pasteClipboard} onEdit={edit} onSearch={() => push({ name: 'search' })} onBudget={() => push({ name: 'budget' })} onInbox={() => push({ name: 'inbox' })} />}
       {tab === 1 && <StatsScreen onEdit={edit} onRecur={() => push({ name: 'recur' })} />}
       {tab === 2 && <AssetsScreen onEditAsset={a => push({ name: 'asset', asset: a })} />}
       {tab === 3 && <MoreScreen open={p => push({ name: p })} />}

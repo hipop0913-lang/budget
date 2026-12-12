@@ -6,7 +6,7 @@ import {
   indexedDBLocalPersistence, initializeAuth, onAuthStateChanged, signInWithCredential, signInWithRedirect, signOut as fbSignOut,
 } from 'firebase/auth'
 import {
-  Firestore, Unsubscribe, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocFromServer, initializeFirestore,
+  Firestore, Unsubscribe, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocFromCache, getDocFromServer, initializeFirestore,
   onSnapshot, persistentLocalCache, persistentMultipleTabManager, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore'
 import {
@@ -17,12 +17,14 @@ import {
   Installment, Part, Recur, Run, Schedule, installmentFromDoc, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
 } from './recur'
 import { RecurringInboxMatch, recurringCandidates, recurringEntry } from './recurring-inbox'
+import { newMessageKey, openMessage, sealMessage } from './message'
 import { duplicate } from './suggest'
 
 export interface User { uid: string; name: string; email: string }
 export interface Household { id: string; name: string; ownerUid: string; members: Member[] }
-/** 단축어로 받은 문자에서 읽은 값만 (원문은 서버에 안 올림). users/{uid}/inbox/{id} · 본인만 읽고 씀 */
+/** 거래 정보와 암호화된 본문. users/{uid}/inbox/{id} · 본인만 읽고 씀 */
 export interface InboxItem {
+  sealed?: string
   id: string
   /** expense · income · transfer · cancel · card_bill · unknown */
   kind: string
@@ -76,7 +78,7 @@ export interface State {
   removed: boolean
   /** 문자 우편함 주소 (undefined = 아직 모름, null = 없음) */
   dropKey: string | null | undefined
-  /** 우편함에 들어온 문자 (가린 글 · 단축어의 시각 글). 읽어서 알림에 담고 지움 */
+  /** 우편함에 들어온 문자 (단축어가 보낸 본문 · 시각). 읽어서 알림에 담고 지움 */
   drops: Drop[]
   error: string
 }
@@ -133,7 +135,7 @@ export function start() {
     inboxUnsub?.(); inboxUnsub = null; inboxAll = []
     dropUnsub?.(); dropUnsub = null
     if (!u) { set({ ...initial, configured: true, loading: false }); return }
-    set({ loading: false, user: { uid: u.uid, name: u.displayName ?? '', email: u.email ?? '' }, hid: undefined, error: '' })
+    set({ drops: [], dropKey: undefined, inbox: [], loading: false, user: { uid: u.uid, name: u.displayName ?? '', email: u.email ?? '' }, hid: undefined, error: '' })
     findFamily(u.uid)
     listenInbox(u.uid)
     loadDropKey(u.uid)
@@ -321,6 +323,7 @@ function listenInbox(uid: string) {
     q.forEach(d => {
       const v = d.data()
       list.push({
+        ...(typeof v.sealed === 'string' ? { sealed: v.sealed } : {}),
         id: d.id, kind: String(v.kind ?? 'unknown'), amount: Number(v.amount ?? 0), party: String(v.party ?? ''), date: String(v.date ?? ''),
         time: String(v.time ?? ''), dateFromText: v.dateFromText === true, account: String(v.account ?? ''), salary: v.salary === true,
         receivedAt: Number(v.receivedAt ?? 0), hid: String(v.hid ?? ''),
@@ -336,12 +339,50 @@ function listenInbox(uid: string) {
 const sameItem = (a: Omit<InboxItem, 'id' | 'receivedAt' | 'hid'>, b: InboxItem) =>
   a.kind === b.kind && a.amount === b.amount && a.party === b.party && a.date === b.date && a.time === b.time
 
-/** 담기. 서버에 올라가면 'saved', 이미 있으면 'same', 인터넷이 없어 기기에만 있으면 'later' */
-export async function addInbox(v: Omit<InboxItem, 'id' | 'receivedAt' | 'hid'>): Promise<'saved' | 'same' | 'later'> {
-  if (inboxOf(state.hid).some(x => sameItem(v, x))) return 'same'
-  const ref = doc(inboxCol(state.user!.uid))
-  const p = setDoc(ref, { ...v, receivedAt: Date.now(), hid: state.hid ?? '' })
-  try { await withTimeout(p, 8000); return 'saved' } catch { return 'later' }
+// Safari와 홈 화면 앱은 저장소가 다르므로 본인 전용 문서에서 같은 키를 사용한다.
+async function messageKey(uid: string, create: boolean): Promise<string> {
+  const ref = doc(db!, 'users', uid, 'meta', 'messageKey')
+  const cached = await getDocFromCache(ref).catch(() => null)
+  if (cached?.exists()) return cached.get('key')
+  return runTransaction(db!, async tx => {
+    const snap = await tx.get(ref)
+    if (snap.exists()) return snap.get('key')
+    if (!create) throw new Error('Missing message key')
+    const key = newMessageKey()
+    tx.set(ref, { key })
+    return key
+  })
+}
+
+export async function readOriginal(item: InboxItem) {
+  const uid = state.user?.uid
+  if (!uid || !item.sealed) throw new Error('Missing original')
+  return openMessage(await messageKey(uid, false), uid + '/' + item.id, item.sealed)
+}
+
+type Values = Omit<InboxItem, 'id' | 'receivedAt' | 'hid' | 'sealed'>
+export async function addInbox(v: Values, text: string, receivedAt: number, drop?: Drop): Promise<'saved' | 'same' | 'later'> {
+  const uid = state.user!.uid, hid = state.hid!, key = state.dropKey
+  const same = inboxOf(hid).some(x => sameItem(v, x))
+  if (same && !drop) return 'same'
+  const ref = doc(inboxCol(uid))
+  const sealed = same ? '' : await sealMessage(await messageKey(uid, true), uid + '/' + ref.id, text)
+  if (state.user?.uid !== uid || state.hid !== hid) throw new Error('Account changed')
+  const data = { ...v, receivedAt, hid, sealed }
+  if (drop) {
+    if (!key || key !== state.dropKey) throw new Error('Mailbox changed')
+    const src = doc(db!, 'drops', key, 'items', drop.id)
+    // Only one client can consume a drop. Never delete it if writing the alert fails.
+    return runTransaction(db!, async tx => {
+      const snap = await tx.get(src)
+      if (!snap.exists() || snap.get('text') !== drop.text) return 'same' as const
+      if (!same) tx.set(ref, data)
+      tx.delete(src)
+      return same ? 'same' as const : 'saved' as const
+    })
+  }
+  const pending = setDoc(ref, data)
+  try { await withTimeout(pending, 8000); return 'saved' } catch { return 'later' }
 }
 
 // ───── 문자 우편함 (0.40.0): 단축어가 사파리 없이 '쓰기만' 하는 주소. 앱이 읽어 알림에 담고 바로 지움 ─────
@@ -362,7 +403,7 @@ function listenDrops(key: string) {
   dropUnsub = onSnapshot(collection(db!, 'drops', key, 'items'), q => {
     const list: Drop[] = []
     q.forEach(d => { if (!d.metadata.hasPendingWrites) list.push({ id: d.id, text: String(d.get('text') ?? ''), at: String(d.get('at') ?? '') }) })
-    set({ drops: list })
+    if (key === state.dropKey) set({ drops: list })
   }, () => { /* 주소가 바뀌었거나 아직 규칙이 없으면 조용히 */ })
 }
 

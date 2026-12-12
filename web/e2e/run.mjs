@@ -90,6 +90,16 @@ try {
     await page.getByText('저녁 모임').first().waitFor()
     await page.waitForTimeout(400)
     await shot('4-list')
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.evaluate(() => navigator.clipboard.writeText('[카카오페이] [오후 8:12] 결제 완료\n\n■ 결제 금액 : 12,300원\n■ 결제처 : 초록카페'))
+    await page.getByRole('button', { name: '문자·카톡 붙여넣기' }).click()
+    await page.getByText('붙여넣은 거래예요', { exact: false }).first().waitFor()
+    check((await page.locator('.money .mv').first().textContent()).includes('12,300'), scheme + ': 카톡 붙여넣기')
+    await page.getByRole('button', { name: '원문' }).click()
+    await page.locator('.msg-body').filter({ hasText: '초록카페' }).waitFor()
+    await shot('4-kakao')
+    await page.getByRole('button', { name: '닫기', exact: true }).click()
+    await page.getByRole('button', { name: '입력 닫기' }).click()
     check(await page.locator('.adot').count() >= 5, `${scheme}: 쓴 사람 동그라미 (2명이 되면 보임)`)
 
     const key = async ks => { for (const k of ks) await page.getByRole('button', { name: k === '00' ? '숫자 00' : `숫자 ${k}`, exact: true }).click() }
@@ -174,6 +184,16 @@ try {
     check(await page.locator('.ibx').filter({ hasText: '스타벅스강남점' }).filter({ hasText: '생활 신용카드' }).count() === 1, `${scheme}: 알림함에서 카드 끝 4자리 → 생활 신용카드`)
     check((await page.evaluate(() => JSON.stringify(window.__state().inbox))).indexOf('누적') < 0, `${scheme}: 담은 알림에 원문 없음`)
     await shot('6b-inbox')
+    const showOriginal = page.locator('.ibx').filter({ hasText: '스타벅스강남점' }).getByRole('button', { name: '원문' })
+    await showOriginal.click()
+    await page.getByText('가린 번호 보기').click()
+    check(await page.locator('.msg-body').textContent() === sms, scheme + ': 원문 복호화')
+    await page.getByRole('button', { name: '닫기', exact: true }).click()
+    await showOriginal.click()
+    await page.getByText('가린 번호 보기').waitFor()
+    check(!(await page.locator('.msg-body').textContent()).includes('1234'), scheme + ': 다시 열면 번호 숨김')
+    await shot('6c-original')
+    await page.getByRole('button', { name: '닫기', exact: true }).click()
     // 제외 → 되돌리기 → 제외
     const emart = page.locator('.ibx').filter({ hasText: '이마트성수' })
     await emart.getByRole('button', { name: '제외' }).click()
@@ -204,7 +224,7 @@ try {
     await page.getByText('정기·할부').waitFor()
     await shot('8-more')
     await page.getByText('문자로 넣기').click()
-    await page.getByText('문자 붙여넣기').click()
+    await page.getByText('문자·카톡 붙여넣기').click()
     const md = today.slice(5).replace('-', '/')
     await page.locator('textarea').fill([
       `[Web발신]\n신한카드(1234)승인\n김*곡 12,000원 일시불\n${md} 12:31 스타벅스강남점\n누적1,284,500원`,

@@ -53,7 +53,17 @@ const LINES = /\n|\|/
 export function parse(title: string, body: string, postedAt: number): Parsed | null { return run(title, body, postedAt, true) }
 
 /** 붙여넣은 문자 */
-export function parsePasted(text: string, now: number): Parsed | null { return run('', text, now, false) }
+export function parsePasted(text: string, now: number): Parsed | null {
+  // 카톡에서 복사한 발신자·수신 시각은 거래 시각보다 우선하지 않는다.
+  const header = /^\s*\[[^\]\n]{1,40}\]\s*\[((?:오전|오후)?\s*\d{1,2}:\d{2})\]\s*/.exec(text)
+  const body = text.slice(header?.[0].length ?? 0)
+    .replace(/^[ \t]*[■▪●▶ㆍ•·◦-][ \t]*/gm, '')
+    .replace(/^(결제처|구매처|상호명|결제\s*가맹점)\s*[:：]/gm, '가맹점: ')
+    .replace(/^(결제|승인|입금|출금)\s+금액\s*[:：]/gm, '$1금액: ')
+  const p = run('', body, now, false)
+  if (p && !p.time && header) p.time = clock(header[1])
+  return p
+}
 
 function validDate(y: number, m: number, d: number): string | null {
   if (m < 1 || m > 12 || d < 1) return null
@@ -239,7 +249,13 @@ function party(body: string, title: string, kind: string): string {
 
 /** 여러 문자를 한 번에 붙여넣었을 때 문자 하나씩으로 나눔 (빈 줄 · [Web발신] 기준, 한 줄에 하나씩 쓴 경우도) */
 export function splitMessages(text: string, now: number): string[] {
-  const chunks = text.split(/\n\s*\n|(?=\[Web발신\])/).map(s => s.trim()).filter(Boolean)
+  const chunks = text.replace(/\r\n?/g, '\n')
+    .split(/\n(?=\[[^\]\n]{1,40}\][ \t]*\[(?:오전|오후)?\s*\d{1,2}:\d{2}\])|(?=\[Web발신\])/)
+    .flatMap(block => {
+      // 알림톡 한 건 안의 빈 줄은 보존하고 거래가 여러 건일 때만 나눈다.
+      const parts = block.split(/\n\s*\n/)
+      return parts.filter(t => (parsePasted(t, now)?.amount ?? 0) > 0).length > 1 ? parts : [block]
+    }).map(s => s.trim()).filter(Boolean)
   const out: string[] = []
   for (const c of chunks) {
     const lines = c.split('\n').map(s => s.trim()).filter(Boolean)

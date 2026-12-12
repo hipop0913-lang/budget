@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'preact/hooks'
 
 export interface Prefs {
+  pasteButton: boolean
   theme: 'light' | 'dark' | 'system'
   weekStart: number // 0 일요일, 1 월요일
   calendarView: 'month' | 'week'
@@ -11,7 +12,7 @@ export interface Prefs {
   homeBudgetOpen: boolean
   statsFixedOpen: boolean
 }
-const DEFAULTS: Prefs = { theme: 'system', weekStart: 0, calendarView: 'month', assetView: 'list', lastEntryDate: '', lastEntrySavedOn: '', homeBudgetOpen: false, statsFixedOpen: false }
+const DEFAULTS: Prefs = { pasteButton: true, theme: 'system', weekStart: 0, calendarView: 'month', assetView: 'list', lastEntryDate: '', lastEntrySavedOn: '', homeBudgetOpen: false, statsFixedOpen: false }
 const KEY = 'chagok.prefs'
 
 function load(): Prefs {

@@ -587,3 +587,25 @@ svg { display: block; flex: none; }
 .shortcut.tree { white-space: pre; word-break: normal; overflow-x: auto; line-height: 1.6; }
 details.old { margin: 18px 6px 8px; }
 details.old summary { cursor: pointer; padding: 6px 0; }
+
+/* 문자 및 알림톡 */
+.hdr .paste-icon { margin-right: 5px; color: var(--pri-ink); background: var(--pri-soft); }
+@media (max-width: 370px) {
+  .hdr h1 { font-size: 17px; }
+  .hdr .round { width: 30px; }
+  .hdr .icon-btn { width: 36px; }
+}
+.msg-head, .msg-action { display: flex; align-items: center; gap: 6px; }
+.msg-head { margin: 12px 0 8px; color: var(--sub); font-size: 13px; flex-wrap: wrap; }
+.msg-tag { background: var(--pri); color: var(--on-pri); font-size: 12px; font-weight: 800; border-radius: 30px; padding: 5px 10px; }
+.msg-action { font-size: 13px; font-weight: 700; color: var(--sub); min-height: 44px; margin-left: auto; gap: 1px; }
+.ibx .msg-action, .smsbox .msg-action { margin-block: -10px; padding-left: 10px; }
+.msg-body { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card2); border-radius: 16px; padding: 16px; font-size: 16px; line-height: 1.6; }
+.clip-paste { display: flex; gap: 7px; justify-content: center; align-items: center; }
+.msg-input { margin-top: 12px; font-size: 16px; }
+.msg-row { display: flex; align-items: center; padding-right: 12px; }
+.msg-row + .msg-row { border-top: 1px solid var(--line); }
+.msg-row .erow { flex: 1; min-width: 0; padding-right: 10px; gap: 7px; }
+.msg-row .m { white-space: normal; text-align: left; word-break: keep-all; overflow-wrap: anywhere; }
+.msg-row .check, .msg-row .msg-action { flex-shrink: 0; }
+.smsbox .msg-head { margin-top: 0; color: var(--ink); }

@@ -3,8 +3,6 @@
 name: 아이폰 웹 배포
 on:
   workflow_dispatch:
-  push:
-    branches: ['codex/moa-web-0.43.0']
 permissions:
   contents: read
 concurrency: web-deploy
@@ -42,4 +40,3 @@ jobs:
           npx -y firebase-tools@13.29.1 deploy --only hosting:chagok --project "$PROJECT" --non-interactive
           rm -f "$RUNNER_TEMP/sa.json" .firebaserc
           echo "올림: https://$SITE.web.app"
-

@@ -710,13 +710,14 @@ try {
     const mine = all.docs.filter(d => uids.has(d.get('createdBy')))
     const web = mine.filter(d => !/^(sch|ins)_/.test(d.id))
     check(web.length === 9, `웹 내역: 화면마다 4건 (입력 · 문자 · 붙여넣기 · 인터넷 끊김) + 오늘로 복사 1  실제 ${web.length}`)
-    check(mine.length - web.length === 3, `정기 2건 + 할부 1회차  실제 ${mine.length - web.length}`)
+    const occ = +today.slice(8, 10) >= 3 ? 1 : 0 // 회차 창에서 연결한 정수기 구독료 (시험용 일정 id 's0')
+    check(mine.length - web.length === 3 + occ, `정기 2건 + 할부 1회차${occ ? ' + 회차 창 1건' : ''}  실제 ${mine.length - web.length}`)
     for (const d of mine) {
       const keys = Object.keys(d.data()).sort()
       check(JSON.stringify(keys) === JSON.stringify(ANDROID_KEYS), `칸 이름이 안드로이드와 같음: ${d.get('note') || d.get('counterparty')}`)
       check(Number.isInteger(d.get('amount')) && Number.isInteger(d.get('createdAt')) && typeof d.get('kind') === 'number', '숫자 칸은 정수')
       check(d.get('updatedBy') === d.get('createdBy') && d.get('deleted') === false && !('photoUri' in d.data()), 'updatedBy = 나 · deleted false · 사진 칸 없음')
-      check(/^[0-9a-f]{32}$/.test(d.id) || /^(sch|ins)_[0-9a-f]{32}_\d+$/.test(d.id), 'id 는 안드로이드와 같은 32자 (정기 · 할부는 sch_ · ins_)')
+      check(/^[0-9a-f]{32}$/.test(d.id) || /^(sch|ins)_([0-9a-f]{32}|s0)_\d+$/.test(d.id), 'id 는 안드로이드와 같은 32자 (정기 · 할부는 sch_ · ins_)')
     }
     const notes = (await getDocs(collection(fs, `households/${HID}/notes`))).docs
     check(notes.length === 1 && JSON.stringify(Object.keys(notes[0].data()).sort()) === JSON.stringify(['body', 'deleted', 'month', 'updatedAt', 'updatedBy']) && notes[0].get('month') === ym,

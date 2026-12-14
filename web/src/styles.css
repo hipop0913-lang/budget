@@ -190,7 +190,7 @@ svg { display: block; flex: none; }
 .sheet .sh { display: flex; align-items: center; gap: 8px; }
 .sheet .sh h2 { margin: 0; flex: 1; font-size: 20px; font-weight: 800; }
 .sheet .x { width: 34px; height: 34px; border-radius: 50%; background: var(--card2); display: grid; place-items: center; color: var(--sub); }
-.sheet .st { color: var(--sub); font-size: 14.5px; line-height: 22px; margin-top: 8px; }
+.sheet .st { color: var(--sub); font-size: 14.5px; line-height: 22px; margin-top: 8px; white-space: pre-line; }
 @keyframes up { from { transform: translateY(40%); opacity: .4 } to { transform: none; opacity: 1 } }
 @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
 .btns { display: flex; gap: 8px; margin-top: 22px; }
@@ -753,3 +753,33 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .ibx-cancel .mut { font-size: 12px; color: var(--mut); line-height: 1.45; margin: 6px 0 8px; }
 .ibx-cancel .list { max-height: 420px; overflow-y: auto; }
 .ibx-cancel .list button { display: block; width: 100%; margin: 4px 0; padding: 12px; border-radius: 14px; background: var(--card2); }
+
+/* 자산: 편집 · 뒤집는 카드 · 내역 줄 (0.50.0, 앱과 같게) */
+.as-editbtn { height: 38px; padding: 0 12px; border-radius: 19px; font-size: 14px; font-weight: 800; color: var(--sub); margin-right: 4px; }
+.as-editbtn.on { color: var(--pri-ink); }
+.as-elist { margin: 0 16px; padding: 4px 0; border-radius: 22px; }
+.as-er { display: flex; align-items: center; height: 60px; padding-left: 4px; gap: 6px; }
+.as-er .minus { width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; flex: none; }
+.as-er .minus i { width: 24px; height: 24px; border-radius: 12px; background: var(--pri); position: relative; display: block; }
+.as-er .minus i::after { content: ''; position: absolute; left: 6.5px; top: 10.75px; width: 11px; height: 2.5px; background: #fff; border-radius: 1px; }
+.as-add { display: flex; align-items: center; justify-content: center; gap: 6px; width: calc(100% - 32px); margin: 14px 16px 0; height: 52px; border-radius: 16px; border: 2px solid var(--pri); color: var(--pri-ink); font-size: 15px; font-weight: 800; }
+.as-slot { flex: 0 0 calc(100% - 52px); scroll-snap-align: start; padding: 6px 0; }
+.as-flip { display: block; width: 100%; perspective: 1200px; text-align: left; }
+.as-flip .in { position: relative; transition: transform .45s ease; transform-style: preserve-3d; }
+.as-flip.on .in { transform: rotateY(180deg); }
+.as-flip .f, .as-flip .b { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.as-flip .b { position: absolute; inset: 0; transform: rotateY(180deg); }
+.as-back { justify-content: flex-end; }
+.as-back .strip { position: absolute; left: 0; right: 0; top: 22px; height: 34px; background: rgba(0,0,0,.55); }
+.as-back small { display: block; font-size: 11px; font-weight: 700; }
+.as-back b { display: block; font-weight: 800; }
+.as-usage { display: flex; align-items: center; width: 100%; margin-top: 12px; border-radius: 16px; background: var(--card2); padding: 12px 16px; text-align: left; }
+.as-usage b { display: block; font-size: 14px; font-weight: 700; color: var(--ink); }
+.as-usage small { display: block; font-size: 12px; color: var(--sub); margin-top: 2px; }
+.as-usage .go { color: var(--pri-ink); font-size: 13px; font-weight: 700; }
+.pillbtn { flex: none; border-radius: 20px; }
+.frow .sfx { color: var(--ink); font-size: 15px; font-weight: 600; margin-left: 2px; }
+.as-typed { display: flex; align-items: center; margin-top: 12px; border-radius: 14px; background: var(--card2); padding: 12px 14px; }
+.as-typed span { width: 70px; flex: none; color: var(--sub); font-size: 13px; }
+.as-typed input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; outline: none; }
+.as-typed input::placeholder { color: var(--mut); font-weight: 400; }

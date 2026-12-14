@@ -1,15 +1,16 @@
 // 분류 관리 · 자산 관리 (안드로이드 ui/more/CategoryManager · ui/assets/AssetEditor · AssetDeleteFlow)
 import { useState } from 'preact/hooks'
+import { AssetHistorySheet, FlipCard, UsageRow } from './assets'
 import { Asset, AssetKind, Category, Kind, SEP, assetKind, numFmt } from './model'
-import { AddPill, AmountSheet, AssetMark, Badge, BankPill, CardFront, Choice, ConfirmSheet, Icon, SWATCHES, Segmented, Sheet, TopBar, toast, useOwnership, useStore } from './parts'
+import { AddPill, AssetMark, Badge, BankPill, Choice, MiniCard, ConfirmSheet, Icon, SWATCHES, Segmented, Sheet, TopBar, toast, useOwnership, useStore } from './parts'
 import { assetEntries, categoryUsage, deleteAsset, deleteAssetWithEntries, deleteCategory, reorderAssets, reorderCategories, saveAsset, saveCategory, setAssetHidden } from './store'
 
 export const CATEGORY_ICONS = ['🍜', '☕', '🛒', '🚕', '🏠', '🎬', '💊', '👔', '🎁', '📙', '💵', '👶', '✈️', '🐶', '💡', '⛽', '📱', '💄', '🏋️', '🎮', '🍺', '🧾', '🏦', '💳', '📈', '🎓', '🚌', '🌱', '💰', '🍰', '🧸']
 
-const swap = <T,>(l: T[], i: number, j: number) => { const c = l.slice(); [c[i], c[j]] = [c[j], c[i]]; return c }
+export const swap = <T,>(l: T[], i: number, j: number) => { const c = l.slice(); [c[i], c[j]] = [c[j], c[i]]; return c }
 const byPos = <T extends { position: number }>(l: T[]) => l.slice().sort((a, b) => a.position - b.position)
 
-function Moves({ name, up, down }: { name: string; up?: () => void; down?: () => void }) {
+export function Moves({ name, up, down }: { name: string; up?: () => void; down?: () => void }) {
   return <>
     <button class="mvbtn" aria-label={`${name} 위로`} disabled={!up} onClick={e => { e.stopPropagation(); up?.() }}><Icon name="up" size={16} /></button>
     <button class="mvbtn" aria-label={`${name} 아래로`} disabled={!down} onClick={e => { e.stopPropagation(); down?.() }}><Icon name="down" size={16} /></button>
@@ -190,13 +191,13 @@ const blankAsset = (): Asset => ({ id: '', name: '', groupName: '', kind: AssetK
 export function AssetEditorPage({ original, onClose }: { original: Asset | null; onClose: () => void }) {
   const s = useStore()
   const [a, setA] = useState<Asset>(() => original ? { ...original, kind: assetKind(original) } : blankAsset())
-  const [sheet, setSheet] = useState<'' | 'bank' | 'pay' | 'payday' | 'delete'>('')
+  const [sheet, setSheet] = useState<'' | 'bank' | 'pay' | 'delete' | 'history'>('')
+  const [flipped, setFlipped] = useState(false)
   const [error, setError] = useState('')
   const own = useOwnership()
   const up = (p: Partial<Asset>) => { setA({ ...a, ...p }); setError('') }
   const k = a.kind
   const used = original ? assetEntries(original.name).length : 0
-  const bs = borderStyle(a.border), bc = borderColor(a.border)
   const pay = s.assets.find(x => x.name === a.payAccount)
 
   function save() {
@@ -208,132 +209,147 @@ export function AssetEditorPage({ original, onClose }: { original: Asset | null;
     <div class="page" style={{ paddingBottom: 0 }}>
       <TopBar title={original ? '자산 수정' : '자산 추가'} onBack={onClose} />
       <div style={{ padding: '4px 16px 0' }}>
-        {original ? <Segmented items={KINDS.map(x => x[1])} selected={KINDS.findIndex(x => x[0] === k)} onSelect={i => up({ kind: KINDS[i][0] })} />
-          : <div class="kinds" role="radiogroup" aria-label="자산 종류">
-            {KINDS.map(([v, t, d]) => (
-              <button key={v} role="radio" aria-checked={k === v} class={k === v ? 'on' : ''} onClick={() => up({ kind: v })}>
-                <Icon name={v === AssetKind.CARD ? 'card' : v === AssetKind.BANK ? 'bank' : 'wallet'} size={24} /><b>{t}</b><small>{d}</small>
-              </button>
-            ))}
-          </div>}
-      </div>
-      {k === AssetKind.CARD && <div style={{ padding: '16px 44px 0' }} aria-hidden="true"><CardFront a={a} /></div>}
-      <div class="card namecard">
-        {k !== AssetKind.CARD && <BankPill a={a} height={36} />}
-        <input value={a.name} aria-label="자산 이름" maxLength={20} placeholder={k === AssetKind.CARD ? '예: 생활비 카드' : k === AssetKind.BANK ? '예: 월급 통장' : '예: 지갑'} onInput={e => up({ name: (e.target as HTMLInputElement).value })} />
-        {k !== AssetKind.CASH && <button class="bankbtn" aria-label={k === AssetKind.CARD ? '카드사 고르기' : '은행 고르기'} onClick={() => setSheet('bank')}>{a.bankName || (k === AssetKind.CARD ? '카드사' : '은행')} ▾</button>}
-      </div>
-      {k !== AssetKind.CASH && (
-        <div class="card box">
-          <div class="k" style={{ marginBottom: 10 }}>색</div>
-          <div class="swatches" role="radiogroup" aria-label="색">
-            {SWATCHES.map(([n, from, to], i) => <button key={n} role="radio" aria-checked={a.color === i} aria-label={n} class={a.color === i ? 'on' : ''}
-              style={{ background: `linear-gradient(135deg, ${from}, ${to})`, boxShadow: a.color === i ? undefined : n === '화이트' ? 'inset 0 0 0 1px var(--line)' : undefined }} onClick={() => up({ color: i })} />)}
-          </div>
-          {k === AssetKind.CARD && <>
-            <div class="k" style={{ margin: '16px 0 8px' }}>테두리</div>
-            <div class="presets" role="radiogroup" aria-label="테두리 굵기">
-              {BORDER_STYLES.map((t, i) => <button key={t} role="radio" aria-checked={bs === i} class={bs === i ? 'on' : ''} onClick={() => up({ border: encodeBorder(i, bc) })}>{t}</button>)}
+        {original ? <Segmented items={KINDS.map(x => x[1])} selected={KINDS.findIndex(x => x[0] === k)} onSelect={i => { up({ kind: KINDS[i][0] }); setFlipped(false) }} />
+          : <>
+            <div class="sub" style={{ fontSize: 14, margin: '4px 4px 10px' }}>어떤 자산을 추가할까요?</div>
+            <div class="kinds" role="radiogroup" aria-label="자산 종류">
+              {KINDS.map(([v, t, d]) => (
+                <button key={v} role="radio" aria-checked={k === v} class={k === v ? 'on' : ''} onClick={() => { up({ kind: v }); setFlipped(false) }}>
+                  <Icon name={v === AssetKind.CARD ? 'card' : v === AssetKind.BANK ? 'bank' : 'wallet'} size={24} /><b>{t}</b><small>{d}</small>
+                </button>
+              ))}
             </div>
-            {bs > 0 && <div class="presets" role="radiogroup" aria-label="테두리 색" style={{ marginTop: 8 }}>
-              {BORDER_COLORS.map(([t, c], i) => <button key={t} role="radio" aria-checked={bc === i} class={bc === i ? 'on' : ''} onClick={() => up({ border: encodeBorder(bs, i) })}>
-                <i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 5, background: c, marginRight: 6, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,.15)' }} />{t}
-              </button>)}
-            </div>}
           </>}
-        </div>
-      )}
-      <div class="card fcard">
-        {k === AssetKind.CARD ? <>
-          <label class="frow"><span class="l">뒤 4자리</span>
-            <input inputMode="numeric" aria-label="카드 뒤 4자리" placeholder="1234" maxLength={4} value={a.last4} onInput={e => { const v = (e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 4); (e.target as HTMLInputElement).value = v; up({ last4: v }) }} />
-          </label>
-          <button class="frow" aria-label="결제일" onClick={() => setSheet('payday')}><span class="l">결제일</span><span class={`v ${a.payDay ? '' : 'mut'}`}>{a.payDay ? `매달 ${a.payDay}일` : '정하지 않음'}</span><span class="mut"><Icon name="right" size={16} /></span></button>
-          <button class="frow" aria-label="출금 계좌" onClick={() => setSheet('pay')}><span class="l">출금 계좌</span><span class={`v ell ${a.payAccount ? '' : 'mut'}`}>{a.payAccount ? (pay?.bankName ? `(${pay.bankName}) ${a.payAccount}` : a.payAccount) : '정하지 않음'}</span><span class="mut"><Icon name="right" size={16} /></span></button>
-        </> : null}
-        <label class="frow"><span class="l">메모</span><input aria-label="메모" placeholder="없음" maxLength={60} value={a.memo} onInput={e => up({ memo: (e.target as HTMLInputElement).value })} /></label>
       </div>
-      {own.inFamily && <div class="card box">
-        <div class="k" style={{ marginBottom: 8, fontWeight: 700 }}>누구 것</div>
+      {k === AssetKind.CARD && <div style={{ padding: '14px 34px 0' }}><FlipCard a={a} flipped={flipped} onFlip={() => setFlipped(!flipped)} /></div>}
+      {/* 이름 줄: [은행·카드사 (누르면 고르기)] [이름 바로 입력] */}
+      <div class="card namecard">
+        {k !== AssetKind.CASH && (a.bankName
+          ? <button class="pillbtn" aria-label={k === AssetKind.CARD ? '카드사 고르기' : '은행 고르기'} onClick={() => setSheet('bank')}><BankPill a={a} height={36} /></button>
+          : <button class="bankbtn" aria-label={k === AssetKind.CARD ? '카드사 고르기' : '은행 고르기'} onClick={() => setSheet('bank')}>{k === AssetKind.CARD ? '카드사' : '은행'} ▾</button>)}
+        <input value={a.name} aria-label="자산 이름" maxLength={30}
+          placeholder={k === AssetKind.CARD ? '카드 이름 (예: 생활 신용카드)' : k === AssetKind.BANK ? '통장 이름 (예: 월급통장)' : '이름 (예: 지갑)'} onInput={e => up({ name: (e.target as HTMLInputElement).value })} />
+      </div>
+      {k === AssetKind.CARD && <div class="card fcard">
+        <label class="frow"><span class="l">뒤 4자리</span>
+          <input inputMode="numeric" aria-label="카드 뒤 4자리" placeholder="선택" maxLength={4} value={a.last4} onInput={e => { const v = (e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 4); (e.target as HTMLInputElement).value = v; up({ last4: v }) }} />
+        </label>
+        <label class="frow"><span class="l">결제일</span>
+          <input inputMode="numeric" aria-label="결제일" placeholder="매월 며칠" maxLength={2} value={a.payDay ? String(a.payDay) : ''}
+            onInput={e => { const el = e.target as HTMLInputElement; let v = el.value.replace(/\D/g, '').slice(0, 2); if (+v > 31) v = '31'; el.value = v; up({ payDay: +v || 0 }) }} />
+          {a.payDay > 0 && <span class="sfx">일</span>}
+        </label>
+        <button class="frow" aria-label="출금 계좌" onClick={() => setSheet('pay')}><span class="l">출금 계좌</span><span class={`v ell ${a.payAccount ? '' : 'mut'}`}>{a.payAccount ? (pay?.bankName ? `(${pay.bankName}) ${a.payAccount}` : a.payAccount) : '선택'}</span><span class="mut"><Icon name="right" size={16} /></span></button>
+      </div>}
+      {original?.memo && <div class="card fcard">
+        <label class="frow"><span class="l">메모</span><input aria-label="메모" placeholder="없음" maxLength={60} value={a.memo} onInput={e => up({ memo: (e.target as HTMLInputElement).value })} /></label>
+      </div>}
+      {own.inFamily && <div style={{ padding: '0 16px' }}>
+        <div class="sub" style={{ fontSize: 13, fontWeight: 700, margin: '16px 4px 8px' }}>누구 것</div>
         <Segmented items={['가족 공통', '나만']} selected={a.owner === own.me ? 1 : 0} onSelect={i => up({ owner: i === 1 ? own.me : '' })} />
       </div>}
-      {original && <>
-        <div class="sub" style={{ fontSize: 13, padding: '14px 22px 0' }}>{used ? `이 자산을 쓴 내역 ${numFmt(used)}건` : '아직 이 자산을 쓴 내역이 없어요'}</div>
-        <div class="btn2">
-          <button onClick={() => { setAssetHidden(original, !original.hidden); toast(original.hidden ? '다시 보여요' : '자산을 숨겼어요'); onClose() }}>{original.hidden ? '숨김 해제' : '숨기기'}</button>
-          <button class="danger" onClick={() => setSheet('delete')}>삭제</button>
-        </div>
-      </>}
+      {original && <div style={{ padding: '0 16px' }}><UsageRow title="내역" count={used} onHistory={() => setSheet('history')} /></div>}
       {error && <div class="errline" role="alert">{error}</div>}
+      {original && <div class="btn2">
+        <button onClick={() => { setAssetHidden(original, !original.hidden); toast(original.hidden ? '다시 보이게 했어요' : '숨겼어요. 자산 화면 맨 아래에서 다시 볼 수 있어요'); onClose() }}><Icon name="eye" size={16} />{original.hidden ? '숨김 해제' : '숨기기'}</button>
+        <button class="danger" aria-label="자산 삭제" onClick={() => setSheet('delete')}><Icon name="trash" size={16} />삭제</button>
+      </div>}
       <button class="bigbtn" onClick={save}>저장하기</button>
 
-      {sheet === 'bank' && <BankSheet card={k === AssetKind.CARD} current={a.bankName} onClose={() => setSheet('')} onPick={b => { up({ bankName: b }); setSheet('') }} />}
+      {sheet === 'bank' && <BankSheet a={a} onPick={b => up({ bankName: b })} onColor={color => up({ color })} onBorder={border => up({ border })} onClose={() => setSheet('')} />}
       {sheet === 'pay' && (
         <Sheet title="카드 대금 출금 계좌" onClose={() => setSheet('')}>
           <div class="sheetlist" style={{ marginTop: 10 }}>
-            <button class={`pickrow ${!a.payAccount ? 'on' : ''}`} onClick={() => { up({ payAccount: '' }); setSheet('') }}>정하지 않음</button>
+            <button class={`pickrow ${!a.payAccount ? 'on' : ''}`} onClick={() => { up({ payAccount: '' }); setSheet('') }}>없음</button>
             {s.assets.filter(x => !x.archived && assetKind(x) !== AssetKind.CARD && x.id !== a.id && (own.mine(x) || x.name === a.payAccount)).map(x => (
-              <button key={x.id} class={`pickrow ${a.payAccount === x.name ? 'on' : ''}`} onClick={() => { up({ payAccount: x.name }); setSheet('') }}><AssetMark a={x} /><span class="ell">{x.name}</span></button>
+              <button key={x.id} class={`pickrow ${a.payAccount === x.name ? 'on' : ''}`} onClick={() => { up({ payAccount: x.name }); setSheet('') }}><BankPill a={x} height={26} /><span class="ell">{x.bankName ? `(${x.bankName}) ${x.name}` : x.name}</span></button>
             ))}
           </div>
         </Sheet>
       )}
-      {sheet === 'payday' && <AmountSheet title="결제일" hint="매달 며칠에 카드값이 나가요? (1~31)" initial={a.payDay} money={false} suffix="일" maxDigits={2}
-        check={v => (v < 1 || v > 31 ? '1~31 사이로 넣어 주세요' : null)} extra={a.payDay ? { label: '결제일 없애기', onClick: () => { up({ payDay: 0 }); setSheet('') } } : undefined}
-        onSave={v => { up({ payDay: v }); setSheet('') }} onClose={() => setSheet('')} />}
+      {sheet === 'history' && original && <AssetHistorySheet a={original} onClose={() => setSheet('')} />}
       {sheet === 'delete' && original && <AssetDeleteFlow a={original} onClose={() => setSheet('')} onDone={onClose} />}
     </div>
   )
 }
 
-function BankSheet({ card, current, onClose, onPick }: { card: boolean; current: string; onClose: () => void; onPick: (b: string) => void }) {
+/** 은행 · 카드사 + 색 (카드는 테두리까지): 표시를 누르면 이 창에서 */
+function BankSheet({ a, onPick, onColor, onBorder, onClose }: { a: Asset; onPick: (b: string) => void; onColor: (c: number) => void; onBorder: (b: number) => void; onClose: () => void }) {
+  const card = assetKind(a) === AssetKind.CARD
   const list = card ? CARDS : BANKS
+  const current = a.bankName
   const [typed, setTyped] = useState(list.includes(current) ? '' : current)
+  const bs = borderStyle(a.border), bc = borderColor(a.border)
   return (
-    <Sheet title={card ? '카드사' : '은행'} onClose={onClose}>
+    <Sheet onClose={onClose}>
+      <div class="row" style={{ gap: 12 }}>
+        {card ? <div style={{ width: 60 }}><MiniCard a={a} /></div> : <BankPill a={a} height={34} />}
+        <b style={{ fontSize: 17, fontWeight: 800 }}>{card ? '카드사 · 꾸미기' : '은행 · 색 고르기'}</b>
+      </div>
       <div class="presets" style={{ marginTop: 14 }}>
-        <button class={!current ? 'on' : ''} onClick={() => onPick('')}>없음</button>
-        {list.map(b => <button key={b} class={b === current ? 'on' : ''} onClick={() => onPick(b)}>{b}</button>)}
+        {list.map(b => <button key={b} class={b === current ? 'on' : ''} onClick={() => { setTyped(''); onPick(b) }}>{b}</button>)}
       </div>
-      <div class="sub" style={{ fontSize: 13, margin: '16px 0 6px' }}>직접 입력</div>
-      <div class="row" style={{ gap: 8 }}>
-        <div class="underline grow"><input value={typed} aria-label={card ? '카드사 직접 입력' : '은행 직접 입력'} maxLength={10} placeholder={card ? '예: 씨티' : '예: 광주'} style={{ fontSize: 17 }} onInput={e => setTyped((e.target as HTMLInputElement).value)} /></div>
-        <button class="minibtn" disabled={!typed.trim()} onClick={() => onPick(typed.trim())}>넣기</button>
+      <label class="as-typed">
+        <span>직접 입력</span>
+        <input value={typed} aria-label={card ? '카드사 직접 입력' : '은행 직접 입력'} maxLength={10} placeholder="목록에 없으면 여기에"
+          onInput={e => { const v = (e.target as HTMLInputElement).value.replace(/[()]/g, ''); setTyped(v); onPick(v.trim()) }} />
+      </label>
+      <div class="k" style={{ margin: '16px 0 10px', fontSize: 13, fontWeight: 700, color: 'var(--sub)' }}>{card ? '카드 색' : '표시 색'}</div>
+      <div class="swatches" role="radiogroup" aria-label="색">
+        {SWATCHES.map(([n, from, to], i) => <button key={n} role="radio" aria-checked={a.color === i} aria-label={n} class={a.color === i ? 'on' : ''}
+          style={{ background: `linear-gradient(135deg, ${from}, ${to})`, boxShadow: a.color === i ? undefined : n === '화이트' ? 'inset 0 0 0 1px var(--line)' : undefined }} onClick={() => onColor(i)} />)}
       </div>
+      {card && <>
+        <div class="k" style={{ margin: '16px 0 10px', fontSize: 13, fontWeight: 700, color: 'var(--sub)' }}>테두리</div>
+        <div class="presets" role="radiogroup" aria-label="테두리 굵기">
+          {BORDER_STYLES.map((t, i) => <button key={t} role="radio" aria-checked={bs === i} class={bs === i ? 'on' : ''} onClick={() => onBorder(encodeBorder(i, bc))}>{t}</button>)}
+        </div>
+        {bs > 0 && <>
+          <div class="k" style={{ margin: '16px 0 10px', fontSize: 13, fontWeight: 700, color: 'var(--sub)' }}>테두리 색</div>
+          <div class="presets" role="radiogroup" aria-label="테두리 색">
+            {BORDER_COLORS.map(([t, c], i) => <button key={t} role="radio" aria-checked={bc === i} class={bc === i ? 'on' : ''} onClick={() => onBorder(encodeBorder(bs, i))}>
+              <i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 5, background: c, marginRight: 6, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,.15)' }} />{t}
+            </button>)}
+          </div>
+        </>}
+      </>}
+      <button class="bigbtn" style={{ margin: '18px 0 4px', width: '100%' }} onClick={onClose}>완료</button>
     </Sheet>
   )
 }
 
-/** 자산 삭제: 내역이 없으면 바로, 있으면 숨기기 · 옮기고 삭제 · 내역도 함께 삭제 */
+/** 자산 삭제 (앱 AssetDeleteFlow): 내역이 없으면 바로, 있으면 숨기기 · 옮기고 삭제 · 내역도 함께 삭제 */
 export function AssetDeleteFlow({ a, onClose, onDone }: { a: Asset; onClose: () => void; onDone: () => void }) {
   const s = useStore()
   const own = useOwnership()
   const used = assetEntries(a.name).length
   const [step, setStep] = useState<'pick' | 'move' | 'wipe'>('pick')
   const [opt, setOpt] = useState(0)
-  if (!used) return <ConfirmSheet title={`${a.name} 자산을 삭제할까요?`} text="쓴 내역이 없어서 바로 지워져요." confirm="삭제"
+  const display = a.bankName ? `(${a.bankName}) ${a.name}` : a.name
+  const n = numFmt(used)
+  if (!used) return <ConfirmSheet title={`${display} 삭제`} text="이 자산을 쓴 내역이 없어요. 삭제할까요?" confirm="삭제"
     onConfirm={() => { deleteAsset(a, null); toast('자산을 지웠어요'); onDone() }} onClose={onClose} />
   if (step === 'move') return (
-    <Sheet title="내역을 어느 자산으로 옮길까요?" text={`${numFmt(used)}건을 옮기고 ${a.name}을(를) 지워요.`} onClose={onClose}>
+    <Sheet title={`${n}건을 옮길 자산`} onClose={() => setStep('pick')}>
       <div class="sheetlist" style={{ marginTop: 10 }}>
-        {s.assets.filter(x => !x.archived && x.id !== a.id && own.mine(x)).map(x => (
-          <button key={x.id} class="pickrow" onClick={() => { deleteAsset(a, x.name); toast(`${numFmt(used)}건을 ${x.name}(으)로 옮기고 지웠어요`); onDone() }}><AssetMark a={x} /><span class="ell">{x.name}</span></button>
+        {s.assets.filter(x => !x.archived && x.id !== a.id && own.mine(x)).sort((x, y) => x.position - y.position).map(x => (
+          <button key={x.id} class="pickrow" onClick={() => { deleteAsset(a, x.name); toast(`${n}건을 ${x.name}(으)로 옮기고 지웠어요`); onDone() }}><AssetMark a={x} /><span class="ell">{x.bankName ? `(${x.bankName}) ${x.name}` : x.name}</span></button>
         ))}
       </div>
     </Sheet>
   )
-  if (step === 'wipe') return <ConfirmSheet title="정말 내역까지 지울까요?" text={`${a.name} 자산과 내역 ${numFmt(used)}건이 함께 지워져요. 되돌릴 수 없어요.`} confirm="모두 삭제"
-    onConfirm={() => { deleteAssetWithEntries(a); toast('자산과 내역을 지웠어요'); onDone() }} onClose={onClose} />
+  if (step === 'wipe') return <ConfirmSheet title="정말 내역까지 지울까요?" text={`${display}와 이 자산으로 쓴 내역 ${n}건(이체 포함)이 모두 지워져요.\n지운 뒤에는 되돌릴 수 없어요.`} confirm={`${n}건과 함께 삭제`} cancel="뒤로"
+    onConfirm={() => { deleteAssetWithEntries(a); toast('자산과 내역을 지웠어요'); onDone() }} onClose={() => setStep('pick')} />
   return (
-    <Sheet title={`${a.name}에 내역 ${numFmt(used)}건이 있어요`} onClose={onClose}>
-      <Choice title="숨기기" desc="내역은 그대로, 목록에서만 숨겨요" on={opt === 0} onClick={() => setOpt(0)} />
-      <Choice title="다른 자산으로 옮기고 삭제" desc="내역을 고른 자산으로 옮긴 뒤 지워요" on={opt === 1} onClick={() => setOpt(1)} />
-      <Choice title="내역도 함께 삭제" desc={`${numFmt(used)}건을 모두 지워요`} on={opt === 2} onClick={() => setOpt(2)} />
+    <Sheet title={`${display} 삭제`} text={`이 자산으로 쓴 내역이 ${n}건 있어요. 어떻게 할까요?`} onClose={onClose}>
+      <Choice title="숨기기" desc="내역은 그대로, 목록에서만 빼요 (추천)" on={opt === 0} onClick={() => setOpt(0)} />
+      <Choice title="다른 자산으로 옮기고 삭제" desc={`${n}건을 고른 자산으로 옮겨요`} on={opt === 1} onClick={() => setOpt(1)} />
+      <Choice title="내역도 함께 삭제" desc={`${n}건이 지워져요 · 되돌릴 수 없어요`} on={opt === 2} onClick={() => setOpt(2)} />
       <div class="btns">
         <button class="sbtn gray" onClick={onClose}>취소</button>
         <button class="sbtn" onClick={() => {
-          if (opt === 0) { setAssetHidden(a, true); toast('자산을 숨겼어요'); onDone() } else setStep(opt === 1 ? 'move' : 'wipe')
-        }}>{opt === 0 ? '숨기기' : '다음'}</button>
+          if (opt === 0) { setAssetHidden(a, true); toast('숨겼어요. 자산 화면 맨 아래에서 다시 볼 수 있어요'); onDone() } else setStep(opt === 1 ? 'move' : 'wipe')
+        }}>{['숨기기', '옮길 자산 고르기', '다음'][opt]}</button>
       </div>
     </Sheet>
   )

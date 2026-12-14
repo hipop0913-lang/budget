@@ -659,7 +659,7 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 /* 통계 (안드로이드 StatsScreen, 0.47.0) */
 .st-title { padding-bottom: 0; }
 .st-mode { display: flex; background: var(--card2); border-radius: 14px; padding: 3px; }
-.st-mode button { flex: 1; min-height: 44px; border-radius: 11px; color: var(--sub); font-size: 13px; font-weight: 700; }
+.st-mode button { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; text-align: center; border-radius: 11px; color: var(--sub); font-size: 13px; font-weight: 700; }
 .st-mode button.on { background: var(--pri); color: var(--on-pri); font-weight: 800; }
 .st-two { display: flex; margin-top: 14px; }
 .st-two > div { flex: 1; min-width: 0; }

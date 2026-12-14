@@ -329,6 +329,12 @@ try {
     // 통계 · 자산
     await nav('통계')
     await page.getByText('최근 6달').waitFor()
+    // 0.47.0 통계 = 안드로이드: 소비 분석 · 비교 방식 · 분류별 지출 비교(이번 달 / 평균 막대)
+    check(await page.getByRole('heading', { name: '소비 분석' }).count() === 1 && await page.getByText('분류별 지출 비교').count() === 1, `${scheme}: 통계 제목 · 분류별 지출 비교`)
+    check(await page.locator('.st-mode button.on').textContent() === '달 전체 비교', `${scheme}: 비교 기본은 달 전체`)
+    await page.locator('.st-mode button', { hasText: '오늘 날짜까지 비교' }).click()
+    check(await page.evaluate(() => JSON.parse(localStorage.getItem('chagok.prefs') || '{}').statsSameDay === true), `${scheme}: 오늘 날짜까지 비교로 바꾸면 기억`)
+    await page.locator('.st-mode button', { hasText: '달 전체 비교' }).click()
     await shot('12-stats')
     await page.locator('.mrow').first().click()
     await page.getByText('하위 분류').or(page.getByText(/^내역 \d+건$/)).first().waitFor()
@@ -573,8 +579,8 @@ try {
     await shot('r-recur')
     await page.getByLabel('뒤로').click()
     await nav('통계')
-    await page.locator('button[aria-expanded]', { hasText: '고정지출' }).click()
-    await page.getByText('정기·할부에서 관리').waitFor()
+    await page.locator('button[aria-expanded]', { hasText: '정기지출' }).click()
+    await page.getByText('정기 일정 관리').waitFor()
     await shot('s-fixed')
     if (scheme === 'dark') {
       // 내 이름 바꾸기 (구성원은 내 이름만)

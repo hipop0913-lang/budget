@@ -1,7 +1,8 @@
 // 통계 탭 (안드로이드 ui/stats/StatsScreen: 한 장 요약)
 import { useMemo, useState } from 'preact/hooks'
-import { MonthHeader, monthLabel } from './home'
-import { Entry, Kind, Stats, YM, addMonths, expenseAmount, inRange, leafOf, numFmt, periodEnd, periodOf, periodStart, pointsOf, todaySeoul, ymKey } from './model'
+import { MonthHeader, monthLabel, useIcons } from './home'
+import { CompareRow, compare, pctLabel, rowIsNew, rowPct } from './insights'
+import { Entry, Kind, Stats, YM, addMonths, expenseAmount, inRange, leafOf, numFmt, periodEnd, periodOf, periodStart, pointsOf, rootOf, todaySeoul, ymKey } from './model'
 import { recurOf } from './budget'
 import { Badge, Icon, Sheet, Tag, useStore } from './parts'
 import { setPrefs, usePrefs } from './prefs'
@@ -14,6 +15,7 @@ const short = (v: number) => (v >= 100_000_000 ? `${(Math.round(v / 10_000_000) 
 export function StatsScreen({ onEdit, onRecur }: { onEdit: (e: Entry) => void; onRecur: () => void }) {
   const s = useStore()
   const v = useView()
+  const p = usePrefs()
   const month = v.month
   const ms = s.monthStart
   const today = todaySeoul()
@@ -21,32 +23,47 @@ export function StatsScreen({ onEdit, onRecur }: { onEdit: (e: Entry) => void; o
   const now = useMemo(() => range(month), [s.entries, month, ms])
   const before = useMemo(() => range(addMonths(month, -1)), [s.entries, month, ms])
   const rows = Stats.byRoot(now)
-  const prevRows = new Map(Stats.byRoot(before))
   const total = rows.reduce((a, r) => a + r[1], 0)
-  const prevTotal = [...prevRows.values()].reduce((a, b) => a + b, 0)
   const icons = new Map(s.categories.filter(c => !c.income && !c.name.includes(' › ')).map(c => [c.name, c.icon]))
   const [open, setOpen] = useState<string | null>(null)
   const top = Stats.topWithOther(rows)
   const colorOf = (i: number, name: string) => (name === Stats.OTHER && i === top.length - 1 && rows.length > top.length ? 'var(--s-other)' : SERIES[i] ?? 'var(--s-other)')
   const current = ymKey(month) === ymKey(periodOf(today, ms))
-  const d = total - prevTotal
-  const compare = prevTotal === 0 ? '지난달 기록 없음' : d > 0 ? `지난달보다 ${numFmt(d)}원 더 씀` : d < 0 ? `지난달보다 ${numFmt(-d)}원 덜 씀` : '지난달과 같음'
+  const sameDay = p.statsSameDay
+  // 지금 달 vs 이전 완료 달 평균 (안드로이드 Insights.compare). 기본은 달 전체, '같은 날짜까지'는 월 중간 비교
+  const cmp = useMemo(() => compare(s.entries, month, m => [periodStart(m, ms), periodEnd(m, ms)], e => Stats.rootOf(e), today, sameDay),
+    [s.entries, ymKey(month), ms, today, sameDay])
   const saved = now.reduce((a, e) => a + pointsOf(e), 0)
-  const amount = numFmt(total)
   const pctTop = Stats.percents(top.map(r => r[1]))
   const months = [5, 4, 3, 2, 1, 0].map(i => addMonths(month, -i))
   const sums = months.map(m => range(m).reduce((a, e) => a + expenseAmount(e), 0))
   const maxSum = Math.max(1, ...sums)
+  const diff = cmp.now - cmp.avg
+  const pct = cmp.avg > 0 ? (diff * 100) / cmp.avg : null
+  const tone = diff > 0 ? 'var(--pri)' : diff < 0 ? 'var(--save)' : 'var(--sub)'
+  const scale = Math.max(1, ...cmp.rows.map(r => Math.max(r.now, r.avg)))
 
   return (
     <div class="page">
+      <h1 class="title st-title">소비 분석</h1>
       <MonthHeader label={monthLabel(month, today)} unit="달" showToday={!current} todayText="이번 달" />
-      <div class="card sc" style={{ marginTop: 12 }}>
-        <div class="sub" style={{ fontSize: 13 }}>{current ? '이번 달 지출' : `${month.m}월 지출`}</div>
-        <div class="big"><span class={`n ${amount.length > 11 ? 's' : ''}`}>{amount}</span><span class="u">원</span></div>
-        {(prevTotal > 0 || total > 0) && <div class="sub" style={{ fontSize: 13, marginTop: 4 }}>{compare}</div>}
-        {saved > 0 && <div class="sub" style={{ fontSize: 13, marginTop: 2 }}>포인트 · 할인으로 {numFmt(saved)}원 아꼈어요</div>}
-        {total === 0 ? <div class="mut" style={{ fontSize: 13, marginTop: 10 }}>이 달에는 지출이 없어요</div> : <>
+      <div class="card sc">
+        <div class="st-mode" role="tablist">
+          {([[false, '달 전체 비교'], [true, current ? '오늘 날짜까지 비교' : '같은 날짜까지 비교']] as const).map(([val, label]) => (
+            <button key={label} role="tab" aria-selected={val === sameDay} class={val === sameDay ? 'on' : ''} onClick={() => setPrefs({ statsSameDay: val })}>{label}</button>
+          ))}
+        </div>
+        <div class="st-two">
+          <div><div class="l">{current ? '이번 달 지출' : `${month.m}월 지출`}</div><div class="v">{numFmt(cmp.now)}원</div></div>
+          <i />
+          <div><div class="l">{cmp.months > 0 ? `이전 ${cmp.months}개월 평균` : '이전 평균'}</div><div class={`v ${cmp.months > 0 ? '' : 'none'}`}>{cmp.months > 0 ? `${numFmt(cmp.avg)}원` : '기록 없음'}</div></div>
+        </div>
+        {cmp.months > 0 ? <>
+          <div class="st-diff" style={{ color: tone }}>{diff > 0 ? '↗ ' : diff < 0 ? '↘ ' : ''}{pctLabel(pct, cmp.now > 0 && cmp.avg === 0)}  ({diff > 0 ? '+' : diff < 0 ? '-' : ''}{numFmt(Math.abs(diff))}원)</div>
+          <div class="st-basis">{cmp.used.length ? `${cmp.used[0].m}월~${cmp.used[cmp.used.length - 1].m}월 ` : ''}{cmp.sameDays !== null ? `각 달 ${cmp.sameDays}일째까지` : '달 전체'} 기준 · 기록 시작 전 달은 빼고 평균</div>
+        </> : <div class="sub" style={{ fontSize: 13, marginTop: 10 }}>비교할 지난 기록이 없어요</div>}
+        {saved > 0 && <div class="sub" style={{ fontSize: 12, marginTop: 6 }}>포인트 · 할인으로 {numFmt(saved)}원 아꼈어요</div>}
+        {total > 0 && <>
           <div class="share" role="img" aria-label={'분류 비율 ' + top.map((r, i) => `${r[0]} ${pctTop[i]}%`).join(', ')}>
             {top.map(([n, val], i) => <div key={n} style={{ flex: Math.max(val / total, 0.004), background: colorOf(i, n) }} />)}
           </div>
@@ -55,26 +72,14 @@ export function StatsScreen({ onEdit, onRecur }: { onEdit: (e: Entry) => void; o
           </div>
         </>}
       </div>
-      {rows.length > 0 && (
-        <div class="card sc" style={{ paddingBottom: 8, paddingTop: 14 }}>
-          <h3>분류별</h3>
-          {rows.map(([name, val], i) => {
-            const pct = Stats.percents(rows.map(r => r[1]))[i]
-            const ch = Stats.change(val, prevRows.get(name) ?? 0)
-            const chText = ch === null ? '지난달 없음' : ch > 0 ? `지난달 +${ch}%` : `지난달 ${ch}%`
-            return (
-              <button key={name} class="mrow" onClick={() => setOpen(name)} aria-label={`${name} ${numFmt(val)}원, ${pct}%, ${chText}, 눌러서 자세히`}>
-                <Badge category={name} icon={icons.get(name) ?? ''} kind={name === Stats.FEE ? Kind.TRANSFER : Kind.EXPENSE} size={38} />
-                <div class="grow">
-                  <div class="row"><b class="grow ell" style={{ fontSize: 15, fontWeight: 700 }}>{name}</b><b style={{ fontSize: 15, fontWeight: 800 }}>{numFmt(val)}원</b></div>
-                  <div class="row" style={{ marginTop: 6, gap: 8 }}>
-                    <div class="mtrack"><div style={{ width: `${Math.min(100, Math.max(2, (val * 100) / rows[0][1]))}%` }} /></div>
-                    <span class="sub" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{pct}% · {chText}</span>
-                  </div>
-                </div>
-              </button>
-            )
-          })}
+      {cmp.rows.length > 0 && (
+        <div class="card sc" style={{ paddingBottom: 8, paddingTop: 14, paddingRight: 12 }}>
+          <div class="row">
+            <h3 class="grow">분류별 지출 비교</h3>
+            <span class="st-lg"><i style={{ background: 'var(--pri)' }} />이번 달</span>
+            <span class="st-lg"><i style={{ background: 'var(--compare)' }} />{cmp.months > 0 ? `${cmp.months}개월 평균` : '평균'}</span>
+          </div>
+          {cmp.rows.map(r => <CompareLine key={r.name} r={r} icon={icons.get(r.name) ?? ''} scale={scale} hasAvg={cmp.months > 0} onClick={() => setOpen(r.name)} />)}
         </div>
       )}
       <FixedCard month={month} onRecur={onRecur} />
@@ -95,6 +100,30 @@ export function StatsScreen({ onEdit, onRecur }: { onEdit: (e: Entry) => void; o
       </div>
       {open && <CategorySheet root={open} icon={icons.get(open) ?? ''} now={now} before={before} onClose={() => setOpen(null)} onEdit={e => { setOpen(null); onEdit(e) }} />}
     </div>
+  )
+}
+
+/** 분류 한 줄: 아이콘 · 이름 | 지금 막대 + 금액 / 평균 막대 + 금액 | 증감 (+는 코랄, -는 녹색, 늘 부호) */
+function CompareLine({ r, icon, scale, hasAvg, onClick }: { r: CompareRow; icon: string; scale: number; hasAvg: boolean; onClick: () => void }) {
+  const diff = r.now - r.avg
+  const isNew = rowIsNew(r)
+  const label = hasAvg ? pctLabel(rowPct(r), isNew) : '비교 없음'
+  const tone = !hasAvg ? 'var(--sub)' : isNew || diff > 0 ? 'var(--pri)' : diff < 0 ? 'var(--save)' : 'var(--sub)'
+  const arrow = !hasAvg || isNew ? '' : diff > 0 ? ' ↑' : diff < 0 ? ' ↓' : ''
+  const diffText = !hasAvg ? '' : diff > 0 ? `, 평균보다 ${numFmt(diff)}원 많음` : diff < 0 ? `, 평균보다 ${numFmt(-diff)}원 적음` : ', 평균과 같음'
+  const bar = (val: number, color: string, ink: string) => (
+    <div class="st-bar">
+      <div class="tr">{val > 0 && <div style={{ width: `${Math.min(100, Math.max(3, (val * 100) / scale))}%`, background: color }} />}</div>
+      <span style={{ color: ink }}>{numFmt(val)}</span>
+    </div>
+  )
+  return (
+    <button class="mrow st-row" onClick={onClick} aria-label={`${r.name} 이번 달 ${numFmt(r.now)}원` + (hasAvg ? `, 평균 ${numFmt(r.avg)}원, ${label}` : '') + diffText + ', 눌러서 자세히'}>
+      <Badge category={r.name} icon={icon} kind={r.name === Stats.FEE ? Kind.TRANSFER : Kind.EXPENSE} size={34} />
+      <span class="nm">{r.name}</span>
+      <div class="grow">{bar(r.now, 'var(--pri)', 'var(--ink)')}{hasAvg && bar(r.avg, 'var(--compare)', 'var(--sub)')}</div>
+      <span class="pc" style={{ color: tone, background: tone === 'var(--sub)' ? 'var(--card2)' : `color-mix(in srgb, ${tone} 16%, transparent)` }}>{label}{arrow}</span>
+    </button>
   )
 }
 
@@ -139,39 +168,50 @@ function CategorySheet({ root, icon, now, before, onClose, onEdit }: { root: str
   )
 }
 
-/** 고정지출: 정기 일정에 넣은 지출만 (안드로이드 StatsScreen FixedCard) */
+/** 정기지출 카드 (안드로이드 StatsScreen FixedCard): 머리(이름 · 지난달 비교 · 펴기/접기)와 금액 · 막대는 늘 보이고, 항목 목록만 펴고 접음 */
 function FixedCard({ month, onRecur }: { month: YM; onRecur: () => void }) {
   const s = useStore()
   const p = usePrefs()
   const today = todaySeoul()
+  const icons = useIcons()
   const r = useMemo(() => recurOf(s), [s.schedules, s.runs, s.installments, s.parts])
   const f = useMemo(() => PlanCalc.fixed(r, s.entries, periodStart(month, s.monthStart), periodEnd(month, s.monthStart), today), [r, s.entries, month, s.monthStart, today])
-  if (!r.schedules.some(x => x.kind === Kind.EXPENSE)) return null
+  const prev = addMonths(month, -1)
+  const fb = useMemo(() => PlanCalc.fixed(r, s.entries, periodStart(prev, s.monthStart), periodEnd(prev, s.monthStart), today), [r, s.entries, ymKey(prev), s.monthStart, today])
   const open = p.statsFixedOpen
+  const d = f.total - fb.total
+  const cmpText = !f.items.length ? '' : fb.total === 0 ? '지난달 없음' : d > 0 ? `지난달보다 ${numFmt(d)}원 많음` : d < 0 ? `지난달보다 ${numFmt(-d)}원 적음` : '지난달과 동일'
   return (
-    <div class="card sc" style={{ paddingTop: 14, paddingBottom: open ? 8 : 14 }}>
-      <button class="row" style={{ width: '100%', textAlign: 'left' }} aria-expanded={open} onClick={() => setPrefs({ statsFixedOpen: !open })}>
-        <div class="grow">
-          <h3 style={{ margin: 0 }}>고정지출</h3>
-          <div class="sub" style={{ fontSize: 12, marginTop: 2 }}>완료 {numFmt(f.done)} · 예정 {numFmt(f.planned)}</div>
-        </div>
-        <b style={{ fontSize: 17, fontWeight: 800, marginRight: 6 }}>{numFmt(f.total)}원</b>
-        <span class="mut">{open ? '︿' : '﹀'}</span>
+    <div class="card sc st-fixed">
+      <button class="hd" aria-expanded={open} onClick={() => setPrefs({ statsFixedOpen: !open })}
+        aria-label={`정기지출 ${numFmt(f.total)}원, 완료 ${numFmt(f.done)}원, 예정 ${numFmt(f.planned)}원` + (cmpText ? `, ${cmpText}` : '')}>
+        <span class="row">
+          <h3 class="grow">정기지출</h3>
+          {cmpText && <span class="sub" style={{ fontSize: 12, marginRight: 6 }}>{cmpText}</span>}
+          <span class="mut"><Icon name={open ? 'up' : 'down'} size={16} /></span>
+        </span>
+        {!f.items.length ? <span class="sub" style={{ fontSize: 13, display: 'block', marginTop: 6 }}>정기지출이 없어요</span> : <>
+          <span class="row" style={{ marginTop: 6, alignItems: 'flex-end' }}>
+            <b style={{ fontSize: 24, fontWeight: 900 }}>{numFmt(f.total)}원</b>
+            <span class="sub" style={{ fontSize: 12, marginLeft: 8, paddingBottom: 4 }}>완료 {numFmt(f.done)} · 예정 {numFmt(f.planned)}</span>
+          </span>
+          <span class="ftrack"><span style={{ width: `${f.total > 0 ? Math.min(100, (f.done * 100) / f.total) : 0}%` }} /></span>
+        </>}
       </button>
-      {open && <>
-        {f.items.length === 0 && <div class="mut" style={{ fontSize: 13, padding: '10px 0' }}>이 달에는 고정지출이 없어요</div>}
+      {open && <div class="bd">
         {f.items.map(x => (
-          <div key={x.schedule.id + x.date} class="row" style={{ padding: '9px 0', gap: 10 }}>
-            <span class="sub" style={{ width: 34, fontSize: 13, flex: 'none' }}>{+x.date.slice(8)}일</span>
-            <div class="grow" style={{ minWidth: 0 }}><div class="ell" style={{ fontSize: 14.5, fontWeight: 700 }}>{x.name}</div><div class="sub ell" style={{ fontSize: 12 }}>{x.category}</div></div>
-            <b style={{ fontSize: 14.5, fontWeight: 800, marginRight: 8 }}>{x.approx ? '약 ' : ''}{numFmt(x.amount)}</b>
-            <Tag text={x.state === 'DONE' ? '완료' : x.state === 'CONFIRM' ? '확인 필요' : '예정'} tone={x.state === 'DONE' ? 'inc' : x.state === 'CONFIRM' ? 'pri' : 'gray'} />
+          <div key={x.schedule.id + x.date} class="fi">
+            <span class="dd"><b>{+x.date.slice(8)}</b><small>일</small></span>
+            <Badge category={rootOf(x.category)} icon={icons({ kind: Kind.EXPENSE, category: x.category })} kind={Kind.EXPENSE} size={34} />
+            <div class="grow" style={{ minWidth: 0 }}><div class="ell" style={{ fontSize: 15, fontWeight: 700 }}>{x.name}</div>{x.category && <div class="mut ell" style={{ fontSize: 12 }}>{x.category}</div>}</div>
+            <div style={{ textAlign: 'right' }}>
+              <b style={{ fontSize: 15, fontWeight: 800 }}>{x.approx ? '약 ' : ''}{numFmt(x.amount)}</b>
+              <div style={{ marginTop: 3 }}><Tag text={x.state === 'DONE' ? '완료' : x.state === 'CONFIRM' ? '확인 필요' : '예정'} tone={x.state === 'DONE' ? 'inc' : x.state === 'CONFIRM' ? 'pri' : 'gray'} /></div>
+            </div>
           </div>
         ))}
-        <button class="row" style={{ width: '100%', padding: '10px 0 6px', color: 'var(--pri-ink)', fontSize: 13, fontWeight: 700 }} onClick={onRecur}>
-          <span class="grow" style={{ textAlign: 'left' }}>정기·할부에서 관리</span><Icon name="right" size={14} />
-        </button>
-      </>}
+        <button class="go" onClick={onRecur}>정기 일정 관리 <Icon name="right" size={14} /></button>
+      </div>}
     </div>
   )
 }

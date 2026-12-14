@@ -11,8 +11,10 @@ export interface Prefs {
   statsFixedOpen: boolean
   /** 홈 '쓸 수 있는 돈' 아래 남은 예산 · 지출 예정 펼침 */
   homeSpendOpen: boolean
+  /** 통계: 같은 날짜까지 비교 */
+  statsSameDay: boolean
 }
-const DEFAULTS: Prefs = { theme: 'system', weekStart: 0, calendarView: 'month', assetView: 'list', lastEntryDate: '', lastEntrySavedOn: '', statsFixedOpen: false, homeSpendOpen: false }
+const DEFAULTS: Prefs = { theme: 'system', weekStart: 0, calendarView: 'month', assetView: 'list', lastEntryDate: '', lastEntrySavedOn: '', statsFixedOpen: false, homeSpendOpen: false, statsSameDay: false }
 const KEY = 'chagok.prefs'
 
 function load(): Prefs {

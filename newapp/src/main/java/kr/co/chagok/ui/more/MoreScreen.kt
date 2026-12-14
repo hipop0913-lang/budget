@@ -198,6 +198,7 @@ fun SettingsScreen(
     var assetView by remember { mutableStateOf(vm.settings.assetView) }
     var startScreen by remember { mutableStateOf(vm.settings.startScreen) }
     var monthStart by remember { mutableStateOf(vm.settings.monthStart) }
+    var weekStart by remember { mutableStateOf(vm.settings.weekStart) }
     var backupPhotos by remember { mutableStateOf(vm.settings.backupPhotos) }
     var exportedAt by remember { mutableStateOf(vm.settings.exportedAt) }
     val ledger by vm.data.collectAsStateWithLifecycle()
@@ -225,6 +226,13 @@ fun SettingsScreen(
             }) { page = "" }
             return
         }
+        "week" -> {
+            WeekStartPage(weekStart, { d ->
+                weekStart = d; s.weekStart = d; vm.refreshPeriods()
+                (context.applicationContext as kr.co.chagok.ChagokApp).family.syncSoon()
+            }) { page = "" }
+            return
+        }
         "photos" -> {
             val bytes = remember(photos) { photos.sumOf { name -> java.io.File(kr.co.chagok.data.Receipts.dir(context), name).length() } }
             PhotosPage(backupPhotos, photoCount, bytes, { backupPhotos = it; s.backupPhotos = it }) { page = "" }
@@ -249,7 +257,8 @@ fun SettingsScreen(
                 startScreen = if (startScreen == "calendar") "home" else "calendar"; s.startScreen = startScreen
             })
             Line(Icons.Rows, null, "자산 화면", if (assetView == "cards") "카드 넘기기" else "목록형", { page = "assets" })
-            Line(Icons.Calendar, null, "한 달 시작일", "${monthStart}일", { page = "month" }, last = true)
+            Line(Icons.Calendar, null, "한 달 시작일", "${monthStart}일", { page = "month" })
+            Line(Icons.Calendar, null, "한 주 시작", if (weekStart == 1) "월요일" else "일요일", { page = "week" }, last = true)
         }
         Section("백업")
         Group {

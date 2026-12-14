@@ -61,7 +61,7 @@ export function App() {
 
 function Main() {
   const s = useStore()
-  const [tab, setTab] = useState(0)
+  const [tab, setTab] = useState(() => (getPrefs().startTab === 'calendar' ? 1 : 0))
   const [stack, setStack] = useState<Route[]>([])
   const sel = useSelection()
   const [undo, setUndo] = useState<Entry[] | null>(null)

@@ -13,8 +13,10 @@ export interface Prefs {
   homeSpendOpen: boolean
   /** 통계: 같은 날짜까지 비교 */
   statsSameDay: boolean
+  /** 앱을 열면 먼저: 홈 · 달력 */
+  startTab: 'home' | 'calendar'
 }
-const DEFAULTS: Prefs = { theme: 'system', weekStart: 0, calendarView: 'month', assetView: 'list', lastEntryDate: '', lastEntrySavedOn: '', statsFixedOpen: false, homeSpendOpen: false, statsSameDay: false }
+const DEFAULTS: Prefs = { theme: 'system', weekStart: 0, calendarView: 'month', assetView: 'list', lastEntryDate: '', lastEntrySavedOn: '', statsFixedOpen: false, homeSpendOpen: false, statsSameDay: false, startTab: 'home' }
 const KEY = 'chagok.prefs'
 
 function load(): Prefs {

@@ -68,12 +68,6 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
     <div class="screen ibx-page">
       <TopBar title="확인할 거래 알림" onBack={onBack} />
       <p class="sub small" style={{ margin: '2px 8px 12px' }}>단축어로 받은 카드·은행 문자예요. 문자 원문은 저장하지 않고, 읽은 금액·가게·날짜만 담아 둬요.</p>
-      {quick.length > 0 && <>
-        <button class="btn" onClick={() => { quick.forEach(r => { if (r.rm) mergeRecurring(r.rm, r.g.entry, r.it.id); else { saveEntry(r.g.entry); removeInbox(r.it.id) } }); toast(`${quick.length}건을 저장했어요`) }}>
-          확실한 내역만 한 번에 저장 ({quick.length}건)
-        </button>
-        {rows.length > quick.length && <p class="sub small" style={{ margin: '8px 8px 0' }}>확인이 필요한 {rows.length - quick.length}건은 남겨요 (취소·이체·이미 있는 내역·분류 없음)</p>}
-      </>}
       {rows.length === 0 ? (
         <div class="card empty" style={{ margin: '10px 0 0' }}>
           <div class="h">확인할 거래 알림이 없어요</div>
@@ -102,7 +96,7 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
             </div>
             {rm && <div class="ibx-recur"><span aria-hidden="true">🔁</span><div><b>정기지출 '{rm.schedule.name}'와 같아요</b><small>{describeMatch(rm, it.amount)}</small></div></div>}
             {dupe && <div class="hint warn">ⓘ 같은 금액 내역이 이미 있어요 · {+dupe.date.slice(5, 7)}.{+dupe.date.slice(8)} {dupe.counterparty || dupe.note || dupe.category || ''}</div>}
-            {g.note ? <div class="hint warn">ⓘ {g.note}</div> : g.reason ? <div class="hint">추천 근거: {g.reason}</div> : null}
+            {g.note ? <div class="hint warn">ⓘ {g.note}</div> : g.reason ? <div class="hint">✨ 추천 근거: {g.reason}</div> : null}
             <div class="acts">
               {it.kind === 'transfer' ? <>
                 <button class="solid" style={{ flex: 1.1 }} onClick={() => act.edit(it, g, Kind.EXPENSE)}>지출로 저장</button>
@@ -119,6 +113,12 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
           </div>
         )
       })}
+      {quick.length > 0 && <>
+        <button class="btn" style={{ marginTop: 14 }} onClick={() => { quick.forEach(r => { if (r.rm) mergeRecurring(r.rm, r.g.entry, r.it.id); else { saveEntry(r.g.entry); removeInbox(r.it.id) } }); toast(`${quick.length}건을 저장했어요`) }}>
+          확실한 내역만 일괄 저장 ({quick.length}건)
+        </button>
+        {rows.length > quick.length && <p class="sub small" style={{ margin: '8px 8px 0' }}>확인이 필요한 {rows.length - quick.length}건은 남겨요 (취소·이체·이미 있는 내역·분류 없음)</p>}
+      </>}
       {undo && (
         <div class="undobar" role="status" style={{ bottom: 'calc(env(safe-area-inset-bottom) + 20px)' }}>
           <span>알림 1건을 제외했어요</span>

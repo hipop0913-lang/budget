@@ -690,3 +690,34 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .st-fixed .dd b { font-size: 15px; font-weight: 800; }
 .st-fixed .dd small { color: var(--mut); font-size: 11px; }
 .st-fixed .go { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; padding: 12px 0; border-top: 1px solid var(--line); color: var(--sub); font-size: 14px; font-weight: 700; }
+
+/* 설정 (0.48.0) */
+.setnote { color: var(--mut); font-size: 12px; margin: 10px 22px; }
+.ms-now { margin: 8px 16px; padding: 18px; }
+.ms-grid { margin: 4px 16px; padding: 10px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.ms-grid button { height: 42px; border-radius: 12px; font-size: 15px; color: var(--ink); }
+.ms-grid button.on { background: var(--pri); color: var(--on-pri); font-weight: 800; }
+.srch-card { margin: 8px 16px 0; padding: 16px; }
+.srch-recent { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.srch-recent .rc { display: inline-flex; align-items: center; height: 36px; border-radius: 18px; background: var(--card2); }
+.srch-recent .t { padding: 0 4px 0 14px; height: 100%; font-size: 14px; font-weight: 600; color: var(--ink); }
+.srch-recent .x { width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center; color: var(--mut); }
+.srch-ex { display: flex; align-items: center; width: 100%; padding: 9px 0; border-radius: 12px; text-align: left; }
+.srch-ex b { width: 132px; flex: none; font-size: 15px; font-weight: 700; color: var(--ink); }
+.srch-ex span { font-size: 13px; }
+.amt-tile { flex: 1; display: flex; flex-direction: column; align-items: flex-start; padding: 10px 14px; border-radius: 16px; background: var(--card2); border: 2px solid transparent; }
+.amt-tile.on { border-color: var(--pri); }
+.amt-tile .sub { font-size: 12px; }
+.amt-tile b { font-size: 20px; font-weight: 800; white-space: nowrap; }
+.fam-head { padding: 8px 12px 0 22px; align-items: flex-end; }
+.fam-head .nm { font-size: 26px; font-weight: 800; }
+.fam-list { margin: 12px 16px 0; padding: 6px 16px; }
+.fam-m { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 0; text-align: left; color: var(--ink); }
+.fam-m + .fam-m { border-top: 1px solid var(--line); }
+.fam-m .grow { display: flex; flex-direction: column; }
+.fam-m b { font-size: 16px; font-weight: 700; }
+.fam-m small { font-size: 13px; }
+.fam-inv { margin: 12px 16px 0; padding: 18px; }
+.fam-inv b { font-size: 15px; font-weight: 800; }
+.fam-inv .code { font-size: 34px; font-weight: 900; letter-spacing: 4px; margin-top: 8px; }
+.fam-kick { display: block; width: 100%; text-align: left; margin-top: 18px; padding: 14px 0; color: var(--pri-ink); font-size: 17px; font-weight: 800; }

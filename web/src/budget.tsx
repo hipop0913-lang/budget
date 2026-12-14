@@ -89,7 +89,7 @@ export function BudgetPage({ onBack, onRecur }: { onBack: () => void; onRecur: (
           <span class="mut" style={{ marginLeft: 2 }}><Icon name="right" size={14} /></span>
         </button>
         {fixed.items.length === 0
-          ? <div class="sub" style={{ fontSize: 13, lineHeight: 1.45, padding: '2px 16px 8px' }}>관리비 · 보험료처럼 매달 나가는 돈을 정기 일정으로 넣어 두면 여기 모여요.</div>
+          ? <div class="sub" style={{ fontSize: 13, lineHeight: 1.45, padding: '2px 16px 8px' }}>정기지출이 없어요</div>
           : fixed.items.map(it => {
             const tone = it.state === 'DONE' ? ['var(--inc-soft)', 'var(--inc-ink)'] : it.state === 'CONFIRM' ? ['var(--pri-soft)', 'var(--pri-ink)'] : ['var(--card2)', 'var(--mut)']
             return (
@@ -111,7 +111,7 @@ export function BudgetPage({ onBack, onRecur }: { onBack: () => void; onRecur: (
           <b class="grow" style={{ fontSize: 15, fontWeight: 800 }}>분류별 예산</b>
           <button class="minibtn" aria-label="분류 예산 추가" onClick={() => setPicking(true)}>+ 추가</button>
         </div>
-        {rows.length === 0 && free.length === 0 && <div class="sub" style={{ fontSize: 13, lineHeight: 1.45, padding: '8px 16px' }}>식비 · 생활비처럼 분류마다 쓸 돈을 정해 두면 넘을 때 바로 보여요.</div>}
+        {rows.length === 0 && free.length === 0 && <div class="sub" style={{ fontSize: 13, lineHeight: 1.45, padding: '8px 16px' }}>분류별 예산이 없어요</div>}
         {rows.map(([b, spent]) => {
           const l = b.amount - spent
           return (

@@ -95,6 +95,15 @@ fun AssetViewPage(current: String, onPick: (String) -> Unit, onBack: () -> Unit)
     Note("카드 넘기기에서는 카드를 눌러 뒷면을, 꾹 눌러 자세한 내용을 봐요.")
 }
 
+/** 한 주 시작: 일요일 · 월요일 (가족 가계부면 가족 모두 같이, 웹과 같은 값) */
+@Composable
+fun WeekStartPage(current: Int, onPick: (Int) -> Unit, onBack: () -> Unit) = SettingPage("한 주 시작", onBack) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        ChoiceRow("일요일", "달력 · 주간 보기가 일요일부터", current == 0) { onPick(0) }
+        ChoiceRow("월요일", "달력 · 주간 보기가 월요일부터", current == 1) { onPick(1) }
+    }
+}
+
 /** 한 달 시작일: 위에 지금 한 달 기간, 아래 날짜 */
 @Composable
 fun MonthStartPage(current: Int, onPick: (Int) -> Unit, today: LocalDate = LocalDate.now(), onBack: () -> Unit) = SettingPage("한 달 시작일", onBack) {

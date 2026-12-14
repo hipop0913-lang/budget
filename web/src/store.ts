@@ -1,5 +1,6 @@
 // Firebase(같은 프로젝트) 연결 · 가족 가계부 읽고 쓰기.
 // 문서 형식 · 규칙은 안드로이드 차곡과 같음 (docs/family-sync.md): 쓸 때 updatedBy = 나, 지울 때 deleted: true
+import { getPrefs, setPrefs } from './prefs'
 import { FirebaseApp, initializeApp } from 'firebase/app'
 import {
   Auth, GoogleAuthProvider, browserLocalPersistence, browserPopupRedirectResolver, connectAuthEmulator, getRedirectResult,
@@ -7,7 +8,7 @@ import {
 } from 'firebase/auth'
 import {
   Firestore, Unsubscribe, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocFromServer, initializeFirestore,
-  onSnapshot, persistentLocalCache, persistentMultipleTabManager, serverTimestamp, setDoc, updateDoc, writeBatch,
+  onSnapshot, persistentLocalCache, persistentMultipleTabManager, serverTimestamp, setDoc, updateDoc, writeBatch, Timestamp, getDocs, limit, query,
 } from 'firebase/firestore'
 import {
   Asset, AssetGroup, Budget, Category, Entry, Favorite, Member, Note, assetFromDoc, categoryFromDoc, entryFromDoc, entryToDoc, favoriteFromDoc,
@@ -267,6 +268,9 @@ function listen(hid: string) {
   unsubs.push(onSnapshot(doc(db!, 'households', hid, 'config', 'ledger'), d => {
     const ms = d.get('monthStart')
     if (typeof ms === 'number' && ms >= 1 && ms <= 31) set({ monthStart: ms })
+    // 한 주 시작도 가족이 같이 씀 (안드로이드 FamilySync config/ledger)
+    const ws = d.get('weekStart')
+    if (typeof ws === 'number' && ws >= 0 && ws <= 6 && ws !== getPrefs().weekStart) setPrefs({ weekStart: ws })
   }, fail))
 }
 
@@ -444,6 +448,64 @@ export async function leave() {
   set({ hid: null, household: null, entries: [], loaded: false })
 }
 
+// ───── 관리자: 초대 코드 · 내보내기 · 가족 삭제 (안드로이드 Family.makeInvite · removeMember · deleteFamily 와 같은 문서) ─────
+const INVITE_MS = 24 * 3600_000
+const INVITE_KEY = 'chagok.invite'
+export interface MyInvite { code: string; hid: string; expiresAt: number }
+export function myInvite(): MyInvite | null {
+  try { const v = JSON.parse(localStorage.getItem(INVITE_KEY) ?? 'null') as MyInvite | null; return v && v.hid === state.hid && v.expiresAt > Date.now() ? v : null } catch { return null }
+}
+const keepInvite = (v: MyInvite | null) => { try { if (v) localStorage.setItem(INVITE_KEY, JSON.stringify(v)); else localStorage.removeItem(INVITE_KEY) } catch { /* */ } }
+export const showCode = (c: string) => (c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : c)
+
+export async function makeInvite(): Promise<MyInvite> {
+  const u = state.user!, h = state.household!
+  const old = myInvite()
+  if (old) await deleteDoc(doc(db!, 'invites', old.code)).catch(() => {})
+  const me = h.members.find(m => m.uid === u.uid)?.name || u.name
+  let last: unknown = null
+  for (let i = 0; i < 5; i++) {
+    const r = crypto.getRandomValues(new Uint32Array(8))
+    const code = [...r].map(x => CODE_CHARS[x % CODE_CHARS.length]).join('')
+    const exp = Date.now() + INVITE_MS
+    try {
+      // 같은 코드가 이미 있으면 규칙이 덮어쓰기를 막음 → 다른 코드로 다시
+      await withTimeout(setDoc(doc(db!, 'invites', code), { hid: h.id, createdBy: u.uid, expiresAt: Timestamp.fromMillis(exp), householdName: h.name, inviterName: me, memberCount: h.members.length }), 15000)
+      const v = { code, hid: h.id, expiresAt: exp }
+      keepInvite(v)
+      return v
+    } catch (e) { last = e }
+  }
+  throw last ?? new Error('invite')
+}
+export async function deleteInvite() {
+  const v = myInvite()
+  if (v) await deleteDoc(doc(db!, 'invites', v.code)).catch(() => {})
+  keepInvite(null)
+}
+export async function removeMember(uid: string) {
+  await updateDoc(houseRef(state.hid!), { [`members.${uid}`]: deleteField(), updatedAt: serverTimestamp() })
+}
+const FAMILY_COLLECTIONS = ['entries', 'categories', 'assets', 'asset_groups', 'budgets', 'favorites', 'notes', 'schedules', 'schedule_runs', 'installments', 'installment_parts', 'config']
+/** 가족 가계부 삭제 (관리자): 모두의 연결이 끊기고, 휴대폰 moa. 에 있는 자료는 각자 남음 */
+export async function deleteFamily() {
+  const u = state.user!, hid = state.hid!
+  await deleteInvite()
+  for (const c of FAMILY_COLLECTIONS) {
+    for (;;) {
+      const q = await getDocs(query(collection(db!, 'households', hid, c), limit(400)))
+      if (q.empty) break
+      const b = writeBatch(db!)
+      q.docs.forEach(d => b.delete(d.ref))
+      await b.commit()
+    }
+  }
+  await deleteDoc(houseRef(hid))
+  await deleteDoc(metaRef(u.uid)).catch(() => {})
+  stopListening()
+  set({ hid: null, household: null, entries: [], loaded: false })
+}
+
 /** 이름 바꾸기 (안드로이드 Family.rename): 내 이름은 누구나, 가족 이름은 관리자만. 실패하면 까닭 */
 export async function rename(familyName: string | null, myName: string): Promise<string | null> {
   const u = state.user!, h = state.household!
@@ -532,6 +594,14 @@ function commit(ws: Write[], failText: string) {
 const entryWrite = (e: Entry): Write => {
   const me = state.user!.uid
   return put('entries', e.id, entryToDoc({ ...e, createdAt: e.createdAt || Date.now(), createdBy: e.createdBy || me }, me))
+}
+
+/** 한 달 시작일 · 한 주 시작 (가족 모두 같이: households/{hid}/config/ledger, 안드로이드와 같은 칸) */
+export function saveLedgerConfig(c: { monthStart?: number; weekStart?: number }) {
+  const monthStart = c.monthStart ?? state.monthStart, weekStart = c.weekStart ?? getPrefs().weekStart
+  if (c.weekStart !== undefined) setPrefs({ weekStart })
+  if (c.monthStart !== undefined) set({ monthStart })
+  commit([patch('config', 'ledger', { monthStart, weekStart, deleted: false })], '설정을 올리지 못했어요')
 }
 
 // ───── 예산 (BudgetTable: {달}_{분류 UTF-8 16진수 대문자}) ─────

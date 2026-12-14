@@ -2,13 +2,13 @@
 import { useMemo, useState } from 'preact/hooks'
 import { AssetPicker, CategoryPicker } from './editor'
 import { EntryRow, useAssetNames, useIcons } from './home'
-import { Entry, Kind, YM, inRange, numFmt, periodEnd, periodOf, periodStart, todaySeoul, ymKey } from './model'
-import { Avatar, Choice, ConfirmSheet, Icon, IconName, Segmented, Sheet, TopBar, authorsOf, colorOf, toast, useStore } from './parts'
+import { Entry, Kind, YM, addMonths, daysBetween, inRange, numFmt, periodEnd, periodOf, periodStart, todaySeoul, ymKey } from './model'
+import { Avatar, Choice, ConfirmSheet, Icon, IconName, NumberPad, Segmented, Sheet, TopBar, authorsOf, colorOf, toast, useStore } from './parts'
 import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
-import { leave, rename, signOut } from './store'
+import { deleteFamily, deleteInvite, leave, makeInvite, myInvite, reason, removeMember, rename, saveLedgerConfig, showCode, signOut } from './store'
 
-export const VERSION = '0.47.0'
+export const VERSION = '0.48.0'
 
 const Back = TopBar
 
@@ -32,6 +32,7 @@ export function MoreScreen({ open, onBack }: { open: (p: MorePage) => void; onBa
   const ms = s.monthStart
   const month = periodOf(todaySeoul(), ms)
   const budget = s.budgets.find(b => b.month === ymKey(month) && b.category === '')?.amount ?? 0
+  const running = s.schedules.filter(x => x.enabled).length + s.installments.filter(i => !i.closed).length
   const spent = inRange(s.entries, periodStart(month, ms), periodEnd(month, ms)).reduce((a, e) => a + (e.kind === Kind.TRANSFER ? e.fee : e.kind === Kind.INCOME ? 0 : e.amount), 0)
   return (
     <div class="page">
@@ -51,7 +52,7 @@ export function MoreScreen({ open, onBack }: { open: (p: MorePage) => void; onBa
       <div style={{ height: 12 }} />
       <div class="card grp">
         <Line icon="pie" tone={0} title="예산" status={budget > 0 ? `${Math.trunc((spent * 100) / budget)}% 사용` : '정하지 않음'} onClick={() => open('budget')} />
-        <Line icon="repeat" tone={3} title="정기·할부" onClick={() => open('recur')} />
+        <Line icon="repeat" tone={3} title="정기·할부" status={running > 0 ? `${running}개` : undefined} onClick={() => open('recur')} />
         <Line icon="tag" tone={1} title="분류 관리" onClick={() => open('categories')} />
         <Line icon="card" tone={5} title="자산 관리" onClick={() => open('assets')} />
         <SmsLine onClick={() => open('sms')} />
@@ -94,70 +95,121 @@ function RenameSheet({ owner, onClose }: { owner: boolean; onClose: () => void }
   )
 }
 
-/** 가족: 구성원 · 내 계정 · 나가기 */
+const dayLabel = (ms: number) => { const d = new Date(ms); return `${d.getMonth() + 1}월 ${d.getDate()}일` }
+const josa = (w: string, a: string, b: string) => { const c = w.charCodeAt(w.length - 1); return w + (c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 > 0 ? a : b) }
+
+/** 가족 (안드로이드 FamilyScreen InFamily): 이름 · 구성원 · (관리자) 초대 코드 · 내 계정 · 나가기/삭제 */
 export function FamilyPage({ onBack }: { onBack: () => void }) {
   const s = useStore()
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, setConfirm] = useState<'' | 'leave' | 'delete'>('')
   const [editing, setEditing] = useState(false)
+  const [member, setMember] = useState<string | null>(null)
+  const [kick, setKick] = useState<string | null>(null)
+  const [inv, setInv] = useState(myInvite)
+  const [busy, setBusy] = useState(false)
   const members = s.household?.members ?? []
   const owner = s.household?.ownerUid === s.user?.uid
+  const since = members.map(m => m.joinedAt).filter(t => t > 0).sort((a, b) => a - b)[0]
+  const run = async (what: string, f: () => Promise<unknown>, after?: () => void) => {
+    setBusy(true)
+    try { await f(); after?.() } catch (e) { toast(`${what} 못했어요. ${reason(e)}`) } finally { setBusy(false) }
+  }
+  const m = members.find(x => x.uid === member)
+  const k = members.find(x => x.uid === kick)
+  const hours = inv ? Math.max(1, Math.ceil((inv.expiresAt - Date.now()) / 3600_000)) : 0
   return (
     <div class="page">
       <Back title="가족 가계부" onBack={onBack} />
-      <div class="card" style={{ margin: '6px 16px 0', padding: '16px 18px' }}>
-        <div class="row">
-          <div class="grow">
-            <div class="b" style={{ fontSize: 20 }}>{s.household?.name}</div>
-            <div class="sub small">{members.length}명 · 휴대폰 moa.와 같은 가계부예요</div>
-          </div>
-          <button class="sub" style={{ fontSize: 14, fontWeight: 700, padding: 10, borderRadius: 10 }} aria-label="이름 바꾸기" onClick={() => setEditing(true)}>편집</button>
-        </div>
-        <div style={{ marginTop: 12 }}>
-          {members.map(m => (
-            <div class="row" key={m.uid} style={{ gap: 10, padding: '7px 0' }}>
-              <Avatar letter={[...m.name][0] ?? '?'} color={colorOf(members, m.uid)} size={34} />
-              <div class="b grow">{m.name}{m.uid === s.user?.uid && <span class="mut" style={{ fontWeight: 500 }}> 나</span>}</div>
-              {m.role === 'owner' && <span class="small" style={{ color: 'var(--pri-ink)', fontWeight: 800 }}>관리자</span>}
-            </div>
-          ))}
-        </div>
+      <div class="row fam-head">
+        <div class="grow"><div class="nm">{s.household?.name}</div><div class="sub" style={{ fontSize: 14, marginTop: 2 }}>{members.length}명{since ? ` · ${dayLabel(since)}부터` : ''}</div></div>
+        <button class="sub" style={{ fontSize: 14, fontWeight: 700, padding: 10, borderRadius: 10 }} aria-label="이름 바꾸기" onClick={() => setEditing(true)}>편집</button>
       </div>
+      <div class="card fam-list">
+        {members.map(x => {
+          const mine = x.uid === s.user?.uid
+          const tap = owner && !mine
+          return (
+            <button key={x.uid} class="fam-m" disabled={!tap} onClick={() => setMember(x.uid)}>
+              <Avatar letter={[...x.name][0] ?? '?'} color={colorOf(members, x.uid)} size={40} />
+              <span class="grow"><b>{x.name}{mine && <span class="mut" style={{ fontWeight: 500 }}> 나</span>}</b>
+                <small class="sub">{mine ? s.user?.email : x.joinedAt > 0 ? `${dayLabel(x.joinedAt)}부터` : ''}</small></span>
+              {x.role === 'owner' && <span class="tag pri">관리자</span>}
+              {tap && <span class="mut"><Icon name="more" size={18} /></span>}
+            </button>
+          )
+        })}
+      </div>
+      {owner && (
+        <div class="card fam-inv">
+          {!inv ? <>
+            <b>가족 초대하기</b>
+            <button class="sbtn" style={{ width: '100%', marginTop: 14 }} disabled={busy} onClick={() => run('코드를 만들지', makeInvite, () => setInv(myInvite()))}>초대 코드 만들기</button>
+          </> : <>
+            <div class="row"><b class="grow">초대 코드</b><span class="sub" style={{ fontSize: 13 }}>{hours}시간 남음</span></div>
+            <div class="code">{showCode(inv.code)}</div>
+            <div class="row" style={{ gap: 8, marginTop: 14 }}>
+              <button class="sbtn gray grow" onClick={() => { navigator.clipboard?.writeText(showCode(inv.code)).then(() => toast('코드를 복사했어요'), () => {}) }}>복사</button>
+              <button class="sbtn grow" onClick={() => {
+                const text = `moa. 가족 가계부 '${s.household?.name}' 초대 코드예요\n${showCode(inv.code)}\n\nmoa. › 더보기 › 가족 가계부 › 초대받았어요 에서 넣어 주세요. 24시간 동안 쓸 수 있어요.`
+                if (navigator.share) navigator.share({ text }).catch(() => {}); else navigator.clipboard?.writeText(text).then(() => toast('초대 글을 복사했어요'), () => {})
+              }}>보내기</button>
+              <button class="sbtn gray" style={{ width: 48, flex: 'none' }} aria-label="초대 코드 지우기" disabled={busy} onClick={() => run('코드를 지우지', deleteInvite, () => setInv(null))}><Icon name="close" size={18} /></button>
+            </div>
+          </>}
+        </div>
+      )}
       <div class="sect">내 계정</div>
       <div class="card grp">
         <div class="line" style={{ height: 'auto', padding: '12px 16px' }}><div class="grow"><div style={{ fontWeight: 700 }}>{s.user?.name}</div><div class="sub small">{s.user?.email}</div></div></div>
         <button class="line" onClick={() => signOut()}><span class="tt" style={{ marginLeft: 0 }}>로그아웃</span></button>
-        {!owner && <button class="line" onClick={() => setConfirm(true)}><span class="tt" style={{ marginLeft: 0, color: 'var(--pri-ink)' }}>가족 가계부 나가기</span></button>}
       </div>
-      {owner && <p class="sub small" style={{ margin: '12px 22px' }}>초대 · 구성원 관리는 휴대폰 moa.에서 해요.</p>}
+      <div class="card grp" style={{ marginTop: 12 }}>
+        {owner ? <button class="line" onClick={() => setConfirm('delete')}><span class="tt" style={{ marginLeft: 0, color: 'var(--pri-ink)' }}>가족 가계부 삭제</span></button>
+          : <button class="line" onClick={() => setConfirm('leave')}><span class="tt" style={{ marginLeft: 0 }}>가족 가계부 나가기</span><span class="mut"><Icon name="right" size={16} /></span></button>}
+      </div>
       {editing && <RenameSheet owner={owner} onClose={() => setEditing(false)} />}
-      {confirm && <ConfirmSheet title="가족 가계부에서 나갈까요?" text="다시 들어오려면 새 초대 코드가 필요해요." confirm="나가기"
-        onClose={() => setConfirm(false)} onConfirm={() => { setConfirm(false); leave().then(onBack).catch(() => {}) }} />}
+      {m && (
+        <Sheet onClose={() => setMember(null)}>
+          <div class="row" style={{ gap: 14 }}>
+            <Avatar letter={[...m.name][0] ?? '?'} color={colorOf(members, m.uid)} size={52} />
+            <div><div style={{ fontSize: 20, fontWeight: 800 }}>{m.name}</div>{m.joinedAt > 0 && <div class="sub" style={{ fontSize: 14 }}>{dayLabel(m.joinedAt)}부터 함께</div>}</div>
+          </div>
+          <button class="fam-kick" onClick={() => { setKick(m.uid); setMember(null) }}>내보내기</button>
+          <div class="sub" style={{ fontSize: 13 }}>내보내도 {josa(m.name, '이', '가')} 쓴 내역은 그대로 남아요.</div>
+        </Sheet>
+      )}
+      {k && <ConfirmSheet title={`${josa(k.name, '을', '를')} 내보낼까요?`} text={`${k.name} 폰에서는 더 이상 같이 바뀌지 않아요. 다시 들어오려면 새 초대 코드가 필요해요.`} confirm="내보내기"
+        onClose={() => setKick(null)} onConfirm={() => run('내보내지', () => removeMember(k.uid), () => setKick(null))} />}
+      {confirm === 'leave' && <ConfirmSheet title="가족 가계부에서 나갈까요?" text="다시 들어오려면 새 초대 코드가 필요해요." confirm="나가기"
+        onClose={() => setConfirm('')} onConfirm={() => { setConfirm(''); leave().then(onBack).catch(() => {}) }} />}
+      {confirm === 'delete' && <ConfirmSheet title={`'${josa(s.household?.name ?? '', "'을", "'를")} 삭제할까요?`.replace("''", "'")} text="가족 모두의 연결이 끊겨요. 각자 폰에 있는 자료는 그대로 남아요. 되돌릴 수 없어요." confirm="삭제"
+        onClose={() => setConfirm('')} onConfirm={() => { setConfirm(''); run('삭제하지', deleteFamily, onBack) }} />}
     </div>
   )
 }
 
 const THEME_LABELS: Record<Prefs['theme'], string> = { light: '라이트', dark: '다크', system: '휴대폰 설정' }
 
-/** 설정: 한 줄씩 들어가서 고르기 (안드로이드 0.26 설정과 같은 방식) */
+/** 설정: 한 줄씩 들어가서 고르기 (안드로이드 SettingsScreen 과 같은 순서 · 말). 잠금 · 알림 · 백업은 휴대폰 앱에만 */
 export function SettingsPage({ onBack, onIntro }: { onBack: () => void; onIntro: () => void }) {
   const p = usePrefs()
-  const [page, setPage] = useState<'' | 'theme' | 'week' | 'assets'>('')
+  const s = useStore()
+  const [page, setPage] = useState<'' | 'theme' | 'week' | 'assets' | 'month'>('')
   if (page === 'theme') return (
     <div class="page">
       <Back title="테마" onBack={() => setPage('')} />
       <div style={{ padding: '0 16px' }}>
-        {(['light', 'dark', 'system'] as const).map(t => (
-          <Choice key={t} title={THEME_LABELS[t]} desc={t === 'system' ? '아이폰 · 휴대폰의 밝기 설정을 따라가요' : undefined} on={p.theme === t} onClick={() => setPrefs({ theme: t })} />
-        ))}
+        {(['light', 'dark', 'system'] as const).map(t => <Choice key={t} title={THEME_LABELS[t]} on={p.theme === t} onClick={() => setPrefs({ theme: t })} />)}
       </div>
+      <p class="setnote">{p.theme === 'light' ? '휴대폰이 다크 모드여도 밝은 화면으로 보여요.' : p.theme === 'dark' ? '휴대폰 설정과 상관없이 어두운 화면으로 보여요.' : '휴대폰이 다크 모드로 바뀌면 moa.도 같이 어두워져요.'}</p>
     </div>
   )
   if (page === 'week') return (
     <div class="page">
       <Back title="한 주 시작" onBack={() => setPage('')} />
       <div style={{ padding: '0 16px' }}>
-        <Choice title="일요일" desc="달력 · 주간 보기가 일요일부터" on={p.weekStart === 0} onClick={() => setPrefs({ weekStart: 0 })} />
-        <Choice title="월요일" desc="달력 · 주간 보기가 월요일부터" on={p.weekStart === 1} onClick={() => setPrefs({ weekStart: 1 })} />
+        <Choice title="일요일" desc="달력 · 주간 보기가 일요일부터" on={p.weekStart === 0} onClick={() => saveLedgerConfig({ weekStart: 0 })} />
+        <Choice title="월요일" desc="달력 · 주간 보기가 월요일부터" on={p.weekStart === 1} onClick={() => saveLedgerConfig({ weekStart: 1 })} />
       </div>
     </div>
   )
@@ -165,25 +217,60 @@ export function SettingsPage({ onBack, onIntro }: { onBack: () => void; onIntro:
     <div class="page">
       <Back title="자산 화면" onBack={() => setPage('')} />
       <div style={{ padding: '0 16px' }}>
-        <Choice title="목록형" desc="그룹별로 한 줄씩" on={p.assetView === 'list'} onClick={() => setPrefs({ assetView: 'list' })} />
-        <Choice title="카드 넘기기" desc="카드는 실물처럼 옆으로 넘겨 보기" on={p.assetView === 'cards'} onClick={() => setPrefs({ assetView: 'cards' })} />
+        <Choice title="목록형" desc="한 목록으로 한눈에" on={p.assetView === 'list'} onClick={() => setPrefs({ assetView: 'list' })} />
+        <Choice title="카드 넘기기" desc="카드를 넘기며 크게" on={p.assetView === 'cards'} onClick={() => setPrefs({ assetView: 'cards' })} />
       </div>
     </div>
   )
+  if (page === 'month') return <MonthStartPage current={s.monthStart} onBack={() => setPage('')} />
   return (
     <div class="page">
       <Back title="설정" onBack={onBack} />
       <div class="sect" style={{ marginTop: 8 }}>화면</div>
       <div class="card grp">
         <Line icon="moon" tone={null} title="테마" status={THEME_LABELS[p.theme]} onClick={() => setPage('theme')} />
+        <Line icon="home" tone={null} title="앱을 열면 먼저" status={p.startTab === 'calendar' ? '달력' : '홈'} onClick={() => setPrefs({ startTab: p.startTab === 'calendar' ? 'home' : 'calendar' })} />
+        <Line icon="rows" tone={null} title="자산 화면" status={p.assetView === 'cards' ? '카드 넘기기' : '목록형'} onClick={() => setPage('assets')} />
+        <Line icon="calendar" tone={null} title="한 달 시작일" status={`${s.monthStart}일`} onClick={() => setPage('month')} />
         <Line icon="calendar" tone={null} title="한 주 시작" status={p.weekStart === 1 ? '월요일' : '일요일'} onClick={() => setPage('week')} />
-        <Line icon="wallet" tone={null} title="자산 화면" status={p.assetView === 'cards' ? '카드 넘기기' : '목록형'} onClick={() => setPage('assets')} />
       </div>
       <div class="sect">앱</div>
       <div class="card grp">
         <Line icon="phone" tone={null} title="홈 화면에 추가하는 법" onClick={onIntro} />
       </div>
-      <p class="sub small" style={{ margin: '12px 22px' }}>화면 설정은 이 기기에만 저장돼요. 가계부 내용은 가족 모두와 같이 써요.</p>
+      <div class="sect">앱 정보</div>
+      <div class="card grp">
+        <div class="line"><span class="ib" style={{ background: 'var(--card2)', color: 'var(--sub)' }}><Icon name="info" size={18} /></span><span class="tt">버전</span><span class="st">웹 {VERSION}</span></div>
+      </div>
+      <p class="setnote">테마 · 앱을 열면 먼저 · 자산 화면은 이 기기에만, 한 달 시작일 · 한 주 시작은 가족 모두 같이 바뀌어요.</p>
+    </div>
+  )
+}
+
+/** 한 달 시작일: 위에 지금 한 달 기간, 아래 날짜 (안드로이드 MonthStartPage) */
+function MonthStartPage({ current, onBack }: { current: number; onBack: () => void }) {
+  const today = todaySeoul()
+  const m = periodOf(today, current)
+  const start = periodStart(m, current), end = periodEnd(m, current)
+  const next = addMonths(m, 1)
+  const md = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
+  const total = daysBetween(start, end) + 1, passed = daysBetween(start, today) + 1
+  return (
+    <div class="page">
+      <Back title="한 달 시작일" onBack={onBack} />
+      <div class="card ms-now">
+        <div class="sub" style={{ fontSize: 13 }}>지금 한 달</div>
+        <div class="b" style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>{md(start)} ~ {md(end)}</div>
+        <div class="mtrack" style={{ marginTop: 14 }}><div style={{ width: `${Math.min(100, Math.max(0, (passed * 100) / total))}%` }} /></div>
+        <div class="row sub" style={{ fontSize: 12, marginTop: 6 }}><span class="grow">오늘 {md(today)} · {passed}일째</span><span>{total - passed}일 남음</span></div>
+        <div class="mut" style={{ fontSize: 12, marginTop: 10 }}>다음 한 달은 {md(periodStart(next, current))} ~ {md(periodEnd(next, current))}</div>
+      </div>
+      <div class="card ms-grid" role="radiogroup" aria-label="한 달 시작일">
+        {Array.from({ length: 31 }, (_, i) => i + 1).map(d => (
+          <button key={d} role="radio" aria-checked={d === current} class={d === current ? 'on' : ''} onClick={() => saveLedgerConfig({ monthStart: d })}>{d}</button>
+        ))}
+      </div>
+      <p class="setnote">월급날 등 한 달을 시작할 날을 고르세요. 29~31일로 정하면 그 날이 없는 달은 말일부터 시작해요.</p>
     </div>
   )
 }
@@ -262,14 +349,27 @@ export function SearchPage({ onBack, onEdit }: { onBack: () => void; onEdit: (e:
         {chip('지출만', q.kind === Kind.EXPENSE, () => setQ({ ...q, kind: q.kind === Kind.EXPENSE ? -1 : Kind.EXPENSE }), false)}
         {chip('수입만', q.kind === Kind.INCOME, () => setQ({ ...q, kind: q.kind === Kind.INCOME ? -1 : Kind.INCOME }), false)}
       </div>
-      {!result ? (
-        recent.length > 0 && (
-          <div style={{ padding: '12px 22px' }}>
-            <div class="row"><b class="grow sub" style={{ fontSize: 13 }}>최근 찾은 말</b><button class="sub" style={{ fontSize: 13 }} onClick={() => { setRecent([]); saveRecent([]) }}>모두 지우기</button></div>
-            <div class="chips" style={{ marginTop: 10 }}>{recent.map(t => <button key={t} class="chip" style={{ background: 'var(--card)' }} onClick={() => setQ({ ...q, text: t })}>{t}</button>)}</div>
+      {!result ? <>
+        {recent.length > 0 && (
+          <div class="card srch-card">
+            <div class="row"><b class="grow" style={{ fontSize: 14, fontWeight: 800 }}>최근 찾은 것</b><button class="mut" style={{ fontSize: 13, padding: '4px 6px' }} onClick={() => { setRecent([]); saveRecent([]) }}>지우기</button></div>
+            <div class="srch-recent">
+              {recent.map(t => (
+                <span key={t} class="rc">
+                  <button class="t" onClick={() => setQ({ ...q, text: t })}>{t}</button>
+                  <button class="x" aria-label={`${t} 지우기`} onClick={() => { const r = recent.filter(x => x !== t); setRecent(r); saveRecent(r) }}><Icon name="close" size={14} /></button>
+                </span>
+              ))}
+            </div>
           </div>
-        )
-      ) : <>
+        )}
+        <div class="card srch-card">
+          <b style={{ fontSize: 14, fontWeight: 800 }}>이렇게 찾아보세요</b>
+          {([['스타벅스', '내용 · 지출처 · 메모 · 분류 · 자산 이름'], ['5600', '금액 (반점 없이)'], ['10000~50000', '금액 범위'], ['#회의', '태그 · 메모']] as const).map(([ex, what]) => (
+            <button key={ex} class="srch-ex" onClick={() => setQ({ ...q, text: ex })}><b>{ex}</b><span class="sub">{what}</span></button>
+          ))}
+        </div>
+      </> : <>
         <div class="card" style={{ margin: '6px 16px 0', padding: 16 }}>
           <div class="row"><span class="sub grow" style={{ fontSize: 14 }}>찾은 내역 {numFmt(result.hits.length)}건</span>
             {result.hits.length > 0 && <b style={{ fontSize: 20, fontWeight: 800, color: result.income - result.expense > 0 ? 'var(--inc)' : result.income - result.expense < 0 ? 'var(--pri)' : 'var(--ink)' }}>{signed(result.income - result.expense)}원</b>}
@@ -309,24 +409,29 @@ export function SearchPage({ onBack, onEdit }: { onBack: () => void; onEdit: (e:
   )
 }
 
+/** 금액으로 좁히기 (안드로이드 AmountRangeDialog): 이상 · 이하 칸 + 숫자판, 거꾸로 넣으면 바꿔서 */
 function AmountRange({ min, max, onClose, onSave }: { min: number; max: number; onClose: () => void; onSave: (lo: number, hi: number) => void }) {
-  const [lo, setLo] = useState(min ? numFmt(min) : '')
-  const [hi, setHi] = useState(max ? numFmt(max) : '')
-  const n = (v: string) => Number(v.replace(/\D/g, '')) || 0
-  const fmt = (v: string) => { const d = v.replace(/\D/g, '').slice(0, 12); return d ? numFmt(Number(d)) : '' }
-  const bad = n(lo) > 0 && n(hi) > 0 && n(lo) > n(hi)
+  const [lo, setLo] = useState(min > 0 ? String(min) : '')
+  const [hi, setHi] = useState(max > 0 ? String(max) : '')
+  const [editHi, setEditHi] = useState(false)
+  const tile = (h: boolean, label: string) => {
+    const v = h ? hi : lo
+    return (
+      <button class={`amt-tile ${editHi === h ? 'on' : ''}`} aria-label={`${label} ${v || '0'}원`} onClick={() => setEditHi(h)}>
+        <span class="sub">{label}</span><b class={v ? '' : 'mut'}>{numFmt(Number(v) || 0)}원</b>
+      </button>
+    )
+  }
   return (
-    <Sheet title="금액 범위" onClose={onClose}>
-      <div class="row" style={{ gap: 8, marginTop: 14 }}>
-        <input class="field" inputMode="numeric" placeholder="최소" aria-label="최소 금액" value={lo} onInput={e => setLo(fmt((e.target as HTMLInputElement).value))} />
-        <span class="sub">~</span>
-        <input class="field" inputMode="numeric" placeholder="최대" aria-label="최대 금액" value={hi} onInput={e => setHi(fmt((e.target as HTMLInputElement).value))} />
-      </div>
-      {bad && <div class="err">최소가 최대보다 커요</div>}
-      <div class="btns">
-        <button class="sbtn gray" onClick={() => onSave(0, 0)}>풀기</button>
-        <button class="sbtn" disabled={bad} onClick={() => onSave(n(lo), n(hi))}>적용</button>
-      </div>
+    <Sheet title="금액으로 좁히기" text="한 칸만 써도 돼요" onClose={onClose}>
+      <div class="row" style={{ gap: 8, marginTop: 14 }}>{tile(false, '이상')}{tile(true, '이하')}</div>
+      {(min > 0 || max > 0) && <button class="sub" style={{ marginTop: 10, padding: 6, fontSize: 13, fontWeight: 700 }} onClick={() => onSave(0, 0)}>범위 풀기</button>}
+      <div style={{ height: 12 }} />
+      <NumberPad accent="var(--pri)" ops={false} doneLabel="적용" onKey={k => {
+        const cur = editHi ? hi : lo
+        const next = k === 'C' ? '' : k === '⌫' ? cur.slice(0, -1) : (cur + k).replace(/^0+/, '').slice(0, 12)
+        if (editHi) setHi(next); else setLo(next)
+      }} onDone={() => { const x = Number(lo) || 0, y = Number(hi) || 0; if (x > 0 && y > 0 && x > y) onSave(y, x); else onSave(x, y) }} />
     </Sheet>
   )
 }

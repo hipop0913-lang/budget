@@ -60,8 +60,7 @@ export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onNewE
 
       {tab !== 2 && <>
         <div class="sec">이번 달 일정</div>
-        {shown.length === 0 && <div class="secnote">{tab === 1 ? '이 달에는 정기 일정이 없어요. 오른쪽 위 "추가"로 통신비 · 구독료 · 적금 같은 일정을 넣어보세요.'
-          : '이 달에는 일정이 없어요. 오른쪽 위 "추가"로 통신비 · 구독료 · 적금 같은 정기 일정을 넣어보세요.'}</div>}
+        {shown.length === 0 && <div class="secnote">이 달에는 일정이 없어요</div>}
         {shown.map(p => <PlanRow key={`${p.schedule?.id}-${p.installment?.id}-${p.part}-${p.date}`} p={p} icon={iconOf(p.kind, p.schedule?.category ?? p.installment?.category ?? '')}
           onClick={() => (p.schedule ? onSchedule(p.schedule) : p.installment && onInstallment(p.installment))}
           onConfirm={() => p.schedule && onConfirm(p.schedule, p.date)} onSkip={() => p.schedule && skipRun(p.schedule, p.date)} />)}
@@ -73,7 +72,7 @@ export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onNewE
       </>}
       {tab === 2 && <>
         <div class="sec">진행 중</div>
-        {active.length === 0 && <div class="secnote">진행 중인 할부가 없어요. 내역 추가에서 카드 지출을 넣고 "할부"에서 개월 수를 고르면 여기 모여요.</div>}
+        {active.length === 0 && <div class="secnote">진행 중인 할부가 없어요</div>}
         {active.map(i => <InstallmentRow key={i.id} i={i} month={month} icon={iconOf(Kind.EXPENSE, i.category)} onClick={() => onInstallment(i)} />)}
         {ended.length > 0 && <>
           <button class="row" style={{ width: 'calc(100% - 12px)', margin: '8px 6px 0', padding: '10px 16px 6px' }} onClick={() => setShowEnded(!showEnded)}>

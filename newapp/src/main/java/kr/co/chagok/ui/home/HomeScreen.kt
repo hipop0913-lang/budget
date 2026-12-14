@@ -91,6 +91,10 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
     val today = LocalDate.now()
     val current = !yearly && vm.periods.period(today) == month
     val daysLeft = if (current) ChronoUnit.DAYS.between(today, vm.periods.end(month)) + 1 else 0L
+    // 이번 달이면 위 요약은 오늘까지 쓴 돈만, 오늘 뒤 날짜(할부·예약)는 '다가올 내역'으로 따로 (0.43.0 시안 2-②)
+    val todayKey = today.toString()
+    val upcoming = if (current) periodEntries.filter { it.date > todayKey } else emptyList()
+    val heroSum = if (upcoming.isEmpty()) sum else vm.summary(periodEntries.filter { it.date <= todayKey })
     val selection by vm.selection.collectAsStateWithLifecycle()
     val pending by vm.pendingInbox.collectAsStateWithLifecycle()
     val selecting = selection.isNotEmpty()
@@ -109,7 +113,8 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
             if (selecting) item { SelectHeader(selection.size, { vm.clearSelection() }) { vm.selectAll(periodEntries.map { it.id }) } }
             else item { Header(label = if (yearly) "${month.year}년" else if (month.year == LocalDate.now().year) "${month.monthValue}월" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now()), onSearch = onSearch) }
             item { TabPills(listOf("목록", "달력", "월별", "결산"), view.tab, vm::setTab) }
-            item { SummaryHero(sum, label = if (yearly) "${month.year}년 지출" else if (current) "이번 달 지출" else "${month.monthValue}월 지출", budget, daysLeft, onBudget) }
+            item { SummaryHero(heroSum, label = if (yearly) "${month.year}년 지출" else if (current) "이번 달 지출" else "${month.monthValue}월 지출",
+                budgetLabel = if (current) "이번 달 예산" else "${month.monthValue}월 예산", budget, daysLeft, upcoming.sumOf { it.expenseAmount }, onBudget) }
             // 확인할 알림이 있을 때만 배너
             if (pending.isNotEmpty() && !selecting) item { InboxBanner(pending.size, onInbox) }
             when (view.tab) {
@@ -117,11 +122,13 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
                     val all = vm.groups(periodEntries)
                     // 이번 달이면 오늘은 맨 위 따로 (0.41.0 시안 ②), 나머지 날은 한 장 안에 날짜로만 나눔
                     val todayList = if (current) all.firstOrNull { it.date == today }?.entries.orEmpty() else emptyList()
-                    val groups = if (current) all.filter { it.date != today } else all
+                    val groups = if (current) all.filter { it.date < today } else all
+                    val ahead = if (current) all.filter { it.date > today }.reversed() else emptyList()
                     item { Spacer(Modifier.height(12.dp)) }
                     if (current) item(key = "today") { TodayCard(today, todayList, iconOf, pick) }
+                    if (ahead.isNotEmpty()) item(key = "ahead") { AheadCard(today, ahead, iconOf, pick) }
                     if (all.isEmpty() && !current) item { EmptyNote("아직 기록이 없어요", "아래 + 버튼으로 첫 내역을 남겨보세요.") }
-                    itemsIndexed(groups, key = { _, g -> g.date.toString() }) { i, g -> DayGroup(g.date, g.entries, iconOf, pick, first = i == 0, last = i == groups.lastIndex) }
+                    itemsIndexed(groups, key = { _, g -> g.date.toString() }) { i, g -> DayGroup(g.date, g.entries, iconOf, pick, first = i == 0, last = i == groups.lastIndex, total = dayTotal(g.entries), count = true) }
                 }
                 1 -> {}
                 2 -> item { Spacer(Modifier.height(10.dp)); YearList(vm, month.year, data.entries) }
@@ -206,59 +213,82 @@ private fun TabPills(items: List<String>, selected: Int, onSelect: (Int) -> Unit
 }
 
 /**
- * 요약 (위쪽 시안 ①): 지출 하나를 크게, 수입과 차이는 문장으로 ("잔액" 이 남은 건지 모자란 건지 헷갈리지 않게).
- * 예산이 있으면 막대와 하루에 쓸 수 있는 돈 (이번 달일 때), 누르면 예산 화면.
+ * 요약. 예산이 있으면 남은 돈을 크게 (0.43.0 시안 1-③): "79.3만원 남았어요", 막대, 쓴 돈 · 하루에 쓸 수 있는 돈.
+ * 남은 돈은 다가올 내역(오늘 뒤 날짜 지출)까지 빼고 셈. 예산이 없으면 지출을 크게, 수입과 차이는 문장으로.
+ * 누르면 예산 화면.
  */
 @Composable
-private fun SummaryHero(sum: Summary, label: String, budget: Long, daysLeft: Long, onBudget: () -> Unit) {
+private fun SummaryHero(sum: Summary, label: String, budgetLabel: String, budget: Long, daysLeft: Long, upcoming: Long, onBudget: () -> Unit) {
     val c = LocalAppColors.current
-    val pct = if (budget > 0) (sum.expense * 100 / budget).toInt() else 0
-    val left = budget - sum.expense
+    val used = sum.expense + upcoming
+    val pct = if (budget > 0) (used * 100 / budget).toInt() else 0
+    val left = budget - used
     val gap = sum.balance
     val gapText = when { gap < 0 && sum.income > 0 -> "수입보다 ${num(-gap)}원 더 씀"; gap > 0 -> "${num(gap)}원 남음"; else -> "" }
-    val right = when {
-        budget <= 0 -> ""
-        left < 0 -> "${shortWon(-left)}원 넘음"
-        daysLeft > 0 -> "하루 ${shortWon(left / daysLeft)}원 남음"
-        else -> "${shortWon(left)}원 남음"
-    }
+    val perDay = if (budget > 0 && left > 0 && daysLeft > 0) "하루 ${shortWon(left / daysLeft)}원씩 · ${daysLeft}일" else ""
+    val aheadText = if (upcoming > 0) "다가올 내역 ${num(upcoming)}원" + if (budget > 0) "도 빼고 셌어요" else "은 따로 세요" else ""
     val amount = num(sum.expense)
     Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 12.dp).clip(RoundedCornerShape(18.dp))
         .then(if (budget > 0) Modifier.clickable(role = Role.Button, onClick = onBudget) else Modifier)
         .semantics(mergeDescendants = true) {
-            contentDescription = "$label ${won(sum.expense)}, 수입 ${won(sum.income)}" + (if (gapText.isNotEmpty()) ", $gapText" else "") +
-                (if (budget > 0) ", 예산 ${won(budget)} 중 $pct%, $right, 눌러서 예산 보기" else "")
+            contentDescription = if (budget > 0) "$budgetLabel ${won(budget)} 중 " + (if (left >= 0) "${won(left)} 남음" else "${won(-left)} 넘음") +
+                ", 쓴 돈 ${won(sum.expense)}" + (if (perDay.isNotEmpty()) ", $perDay" else "") + (if (aheadText.isNotEmpty()) ", $aheadText" else "") + ", 눌러서 예산 보기"
+            else "$label ${won(sum.expense)}, 수입 ${won(sum.income)}" + (if (gapText.isNotEmpty()) ", $gapText" else "") + if (aheadText.isNotEmpty()) ", $aheadText" else ""
         }
         .padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Text(label, color = c.sub, fontSize = 13.sp)
-        Row(Modifier.padding(top = 2.dp)) {
-            // 큰 금액은 글자를 줄여 다 보이게
-            Text(amount, color = c.pri, fontSize = if (amount.length <= 11) 34.sp else 28.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
-                modifier = Modifier.alignByBaseline())
-            Text("원", color = c.pri, fontSize = 21.sp, fontWeight = FontWeight.Black, modifier = Modifier.alignByBaseline().padding(start = 2.dp))
-        }
-        Text(buildAnnotatedString {
-            append("수입 ")
-            withStyle(SpanStyle(color = c.inc, fontWeight = FontWeight.Bold)) { append("${num(sum.income)}원") }
-            if (gapText.isNotEmpty()) { append(" · "); withStyle(SpanStyle(color = c.ink, fontWeight = FontWeight.Bold)) { append(gapText) } }
-        }, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         if (budget > 0) {
-            Box(Modifier.fillMaxWidth().padding(top = 14.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.line)) {
+            Text(budgetLabel, color = c.sub, fontSize = 13.sp)
+            Row(Modifier.padding(top = 2.dp)) {
+                Text(shortWon(kotlin.math.abs(left)) + "원", color = if (left < 0) c.pri else c.ink, fontSize = 34.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                    softWrap = false, modifier = Modifier.alignByBaseline())
+                Text(if (left < 0) " 넘었어요" else " 남았어요", color = if (left < 0) c.pri else c.ink, fontSize = 19.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.alignByBaseline().padding(start = 2.dp))
+            }
+            Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.line)) {
                 Box(Modifier.fillMaxWidth(pct.coerceIn(0, 100) / 100f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.pri))
             }
             Row(Modifier.padding(top = 7.dp)) {
-                Text("예산 ${shortWon(budget)} 중 $pct%", color = c.sub, fontSize = 12.sp)
+                Text(buildAnnotatedString {
+                    append("쓴 돈 ")
+                    withStyle(SpanStyle(color = c.pri, fontWeight = FontWeight.Bold)) { append("${num(sum.expense)}원") }
+                }, color = c.sub, fontSize = 12.sp)
                 Spacer(Modifier.weight(1f))
-                Text(right, color = if (left < 0) c.priInk else c.sub, fontSize = 12.sp, fontWeight = if (left < 0) FontWeight.Bold else FontWeight.Normal)
+                Text(perDay, color = c.sub, fontSize = 12.sp)
             }
+        } else {
+            Text(label, color = c.sub, fontSize = 13.sp)
+            Row(Modifier.padding(top = 2.dp)) {
+                // 큰 금액은 글자를 줄여 다 보이게
+                Text(amount, color = c.pri, fontSize = if (amount.length <= 11) 34.sp else 28.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+                    modifier = Modifier.alignByBaseline())
+                Text("원", color = c.pri, fontSize = 21.sp, fontWeight = FontWeight.Black, modifier = Modifier.alignByBaseline().padding(start = 2.dp))
+            }
+            Text(buildAnnotatedString {
+                append("수입 ")
+                withStyle(SpanStyle(color = c.inc, fontWeight = FontWeight.Bold)) { append("${num(sum.income)}원") }
+                if (gapText.isNotEmpty()) { append(" · "); withStyle(SpanStyle(color = c.ink, fontWeight = FontWeight.Bold)) { append(gapText) } }
+            }, color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         }
+        if (aheadText.isNotEmpty()) Text(aheadText, color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
-/** 목록 탭: 날짜 묶음 하나 (여럿이 이어져 카드 한 장처럼 보임). 날짜 합계는 안 보임 */
+/** 날짜 "12.7." 은 먹색 굵게, 요일은 일요일 코랄 · 토요일 파랑 · 나머지 회색 (목록 · 오늘 카드 · 달력 같은 표기) */
+@Composable
+internal fun DateText(date: LocalDate, size: androidx.compose.ui.unit.TextUnit) {
+    val c = LocalAppColors.current
+    Text("${date.monthValue}.${date.dayOfMonth}.", color = c.ink, fontSize = size, fontWeight = FontWeight.Bold)
+    Text(" " + date.format(DateTimeFormatter.ofPattern("E", Locale.KOREAN)), fontSize = size,
+        color = when (date.dayOfWeek) { DayOfWeek.SUNDAY -> c.sunday; DayOfWeek.SATURDAY -> c.saturday; else -> c.sub })
+}
+
+/** 그날 지출 · 수입 합계 */
+internal fun dayTotal(list: List<EntryEntity>): Pair<Long, Long> = list.sumOf { it.expenseAmount } to list.sumOf { it.incomeAmount }
+
+/** 목록 탭: 날짜 묶음 하나 (여럿이 이어져 카드 한 장처럼 보임). count 면 "· 3건" 과 그날 합계 */
 @Composable
 internal fun DayGroup(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> String, pick: Pick, first: Boolean, last: Boolean,
-                      total: Pair<Long, Long>? = null, high: Boolean = false) {
+                      total: Pair<Long, Long>? = null, high: Boolean = false, count: Boolean = false) {
     val c = LocalAppColors.current
     val selecting = pick.selected.isNotEmpty()
     val r = 22.dp
@@ -267,9 +297,8 @@ internal fun DayGroup(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEn
         if (!first) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).height(1.dp).background(c.line))
         Row(Modifier.fillMaxWidth().then(if (selecting) Modifier.clickable { pick.onGroup(list.map { it.id }) } else Modifier)
             .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 0.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${date.monthValue}.${date.dayOfMonth}", color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(" " + date.format(DateTimeFormatter.ofPattern("E", Locale.KOREAN)), fontSize = 12.sp,
-                color = when (date.dayOfWeek) { DayOfWeek.SUNDAY -> c.sunday; DayOfWeek.SATURDAY -> c.saturday; else -> c.sub })
+            DateText(date, if (count) 13.sp else 12.sp)
+            if (count) Text(" · ${list.size}건", color = c.sub, fontSize = 13.sp)
             if (date == LocalDate.now()) Text(" · 오늘", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             if (high) Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).background(c.pri).padding(horizontal = 6.dp, vertical = 1.dp)) {
                 Text("많이 씀", color = c.onPri, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
@@ -277,8 +306,10 @@ internal fun DayGroup(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEn
             // 달력 탭에서만 그날 합계
             if (total != null) {
                 Spacer(Modifier.weight(1f))
-                if (total.first > 0) Text(num(total.first), color = c.pri, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                if (total.second > 0) Text(num(total.second), color = c.inc, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+                val unit = if (count) "원" else ""
+                val size = if (count) 13.sp else 12.sp
+                if (total.first > 0) Text(num(total.first) + unit, color = c.pri, fontSize = size, fontWeight = if (count) FontWeight.ExtraBold else FontWeight.Bold)
+                if (total.second > 0) Text(num(total.second) + unit, color = c.inc, fontSize = size, fontWeight = if (count) FontWeight.ExtraBold else FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
             }
         }
         list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e), pick) }
@@ -297,14 +328,44 @@ internal fun TodayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryE
         Row(Modifier.fillMaxWidth().then(if (selecting && list.isNotEmpty()) Modifier.clickable { pick.onGroup(list.map { it.id }) } else Modifier)
             .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically) {
-            Text("오늘", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-            Text("  ${date.monthValue}월 ${date.dayOfMonth}일 " + date.format(DateTimeFormatter.ofPattern("E", Locale.KOREAN)), color = c.sub, fontSize = 12.sp)
+            Text("오늘", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(end = 8.dp))
+            DateText(date, 13.sp)
+            if (list.isNotEmpty()) Text(" · ${list.size}건", color = c.sub, fontSize = 13.sp)
             Spacer(Modifier.weight(1f))
             if (list.isNotEmpty() && (exp > 0 || inc == 0L)) Text(won(exp), color = if (exp > 0) c.pri else c.sub, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             if (inc > 0) Text(won(inc), color = c.inc, fontSize = if (exp > 0) 13.sp else 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
         }
         if (list.isEmpty()) Text("오늘은 아직 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e), pick, showTime = true) }
+    }
+}
+
+/** 오늘 뒤 날짜 내역 (할부 · 예약): 오늘 카드 아래 흐린 카드, 가까운 날부터, 날짜마다 D-n (0.43.0 시안 2-②) */
+@Composable
+internal fun AheadCard(today: LocalDate, groups: List<kr.co.chagok.ui.DayGroup>, iconOf: (EntryEntity) -> String, pick: Pick) {
+    val c = LocalAppColors.current
+    val selecting = pick.selected.isNotEmpty()
+    val shape = RoundedCornerShape(22.dp)
+    Column(Modifier.fillMaxWidth()) {
+    Text("다가올 내역", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 26.dp, bottom = 6.dp, top = 2.dp))
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).clip(shape).border(1.dp, c.line, shape)
+        .alpha(0.62f).padding(vertical = 6.dp)) {
+        groups.forEachIndexed { i, g ->
+            if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).height(1.dp).background(c.line))
+            Row(Modifier.fillMaxWidth().then(if (selecting) Modifier.clickable { pick.onGroup(g.entries.map { it.id }) } else Modifier)
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                DateText(g.date, 13.sp)
+                Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(c.sub).padding(horizontal = 5.dp)) {
+                    Text("D-${ChronoUnit.DAYS.between(today, g.date)}", color = c.card, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Spacer(Modifier.weight(1f))
+                val (exp, inc) = dayTotal(g.entries)
+                if (exp > 0) Text(num(exp) + "원", color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                if (inc > 0) Text(num(inc) + "원", color = c.inc, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
+            }
+            g.entries.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e), pick) }
+        }
+    }
     }
 }
 
@@ -353,7 +414,8 @@ private fun EntryRow(e: EntryEntity, icon: String, pick: Pick, showTime: Boolean
                 if (on) Text("✓", color = c.onPri, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
-        val author = kr.co.chagok.ui.common.LocalAuthors.current[e.createdBy]
+        // 가족 가계부: 내가 쓴 건 표시 없이, 다른 사람이 쓴 줄에만 동그라미 (0.43.0 시안 4-①)
+        val author = kr.co.chagok.ui.common.LocalAuthors.current[e.createdBy]?.takeIf { e.createdBy != kr.co.chagok.ui.common.LocalOwnership.current.me }
         Box {
             CategoryBadge(e.rootCategory, icon, e.kind, 32.dp)
             if (author != null) kr.co.chagok.ui.common.AuthorDot(author, Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp))

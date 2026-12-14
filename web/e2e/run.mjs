@@ -50,6 +50,8 @@ await env.withSecurityRulesDisabled(async ctx => {
   await e('e3', Math.max(1, d0 - 2), 0, 182000, '고정지출 › 관리비', '관리비', '생활비통장', 'A')
   await e('e4', 1, 1, 3200000, '급여', '11월 급여', '생활비통장', 'A')
   await e('e5', 1, 0, 38000, '식비', '저녁 모임', '생활 신용카드', 'A')
+  // 오늘 뒤 날짜 (할부 2/2 같은 것) → 목록 '다가올 내역' (0.45.0)
+  if (d0 <= 25) await e('e6', d0 + 5, 0, 7000, '식비', '유산균(2/2)', '생활 신용카드', 'A')
   await put(`households/${HID}/budgets/${ym}_`, { month: ym, category: '', amount: 2000000 })
   await put(`households/${HID}/config/ledger`, { monthStart: 1, weekStart: 0 })
   await setDoc(doc(db, 'invites/ABCD2345'), { hid: HID, createdBy: 'A', expiresAt: Timestamp.fromMillis(now + 86400e3), householdName: '우리집', inviterName: '엄마', memberCount: 1 })
@@ -95,6 +97,18 @@ try {
     check(await tcard.count() === 1 && (await tcard.locator('.thead').textContent()).includes('오늘'), `${scheme}: 목록 맨 위 오늘 카드`)
     check(await page.locator('.card.days .dhead .tdy').count() === 0, `${scheme}: 오늘은 아래 목록에 또 안 나옴`)
     check(await page.getByText('+ 오늘 내역 적기').count() === 0, `${scheme}: 오늘 카드엔 적기 버튼 없음`)
+    // 0.45.0: 위 요약은 남은 예산 · 날짜 '12.7. 월 · N건' + 그날 합계 · 다가올 내역 따로 · 내가 쓴 줄엔 동그라미 없음
+    const hero = (await page.locator('.hero').first().textContent())
+    check(/남았어요|넘었어요/.test(hero) && hero.includes('쓴 돈'), `${scheme}: 위 요약은 남은 예산을 크게`)
+    const dh = page.locator('.card.days:not(.soon) .dhead.lg').first()
+    check(/^\d{1,2}\.\d{1,2}\.\s?[일월화수목금토]\s?· \d+건.*원$/.test((await dh.textContent()).replace(/\u00a0/g, ' ')), `${scheme}: 날짜 머리 '12.7. 월 · N건' + 합계`)
+    check(/\d{1,2}\.\d{1,2}\./.test(await tcard.locator('.thead').textContent()), `${scheme}: 오늘 카드도 '12.14.' 표기`)
+    if (+today.slice(8, 10) <= 25) {
+      check(await page.locator('.soon-wrap').getByText('유산균(2/2)').count() === 1 && (await page.locator('.soon-wrap .dday').textContent()) === 'D-5', `${scheme}: 다가올 내역은 오늘 아래 따로, D-5`)
+      check(hero.includes('다가올 내역 7,000원도 빼고 셌어요'), `${scheme}: 남은 예산은 다가올 내역까지 빼고`)
+      check(await page.locator('.card.days:not(.soon)').getByText('유산균(2/2)').count() === 0, `${scheme}: 지난 내역엔 안 섞임`)
+      await page.locator('.soon-wrap').scrollIntoViewIfNeeded(); await shot('4a-soon'); await page.evaluate(() => window.scrollTo(0, 0))
+    }
 
     const key = async ks => { for (const k of ks) await page.getByRole('button', { name: k === '00' ? '숫자 00' : `숫자 ${k}`, exact: true }).click() }
     const nav = name => page.locator('nav').getByRole('tab', { name: new RegExp('^' + name) }).click()

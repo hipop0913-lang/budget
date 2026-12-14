@@ -60,7 +60,12 @@ export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e
   const current = !yearly && ymKey(periodOf(today, ms)) === ymKey(month)
   const daysLeft = current ? daysBetween(today, to) + 1 : 0
   const iconOf = useIcons()
-  const authors = useMemo(() => authorsOf(s.household?.members ?? []), [s.household])
+  // 가족 가계부: 내가 쓴 줄엔 동그라미 없이, 다른 사람이 쓴 줄에만 (0.45.0 시안 4-①)
+  const me = s.user?.uid ?? ''
+  const authors = useMemo(() => { const m = authorsOf(s.household?.members ?? []); m.delete(me); return m }, [s.household, me])
+  // 이번 달이면 위 요약은 오늘까지, 오늘 뒤 날짜(할부·예약)는 '다가올 내역'으로 따로 (0.45.0 시안 2-②)
+  const upcoming = current ? list.filter(e => e.date > today) : []
+  const heroSum = upcoming.length ? summary(list.filter(e => e.date <= today)) : sum
   const label = yearly ? `${month.y}년` : monthLabel(month, today)
   const header = <MonthHeader label={label} unit={yearly ? '해' : '달'} showToday={ymKey(month) !== ymKey(periodOf(today, ms))} onSearch={onSearch} />
   const tabs = <TabPills items={['목록', '달력', '월별', '결산']} selected={v.tab} onSelect={setTab} />
@@ -87,8 +92,9 @@ export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e
         </>
       ) : (
         <>
-          <SummaryHero expense={sum.expense} income={sum.income} label={yearly ? `${month.y}년 지출` : current ? '이번 달 지출' : `${month.m}월 지출`}
-            budget={budget} daysLeft={daysLeft} onBudget={onBudget} />
+          <SummaryHero expense={heroSum.expense} income={heroSum.income} label={yearly ? `${month.y}년 지출` : current ? '이번 달 지출' : `${month.m}월 지출`}
+            budgetLabel={current ? '이번 달 예산' : `${month.m}월 예산`} budget={budget} daysLeft={daysLeft}
+            upcoming={upcoming.reduce((a, e) => a + expenseAmount(e), 0)} onBudget={onBudget} />
           <InboxBanner onOpen={onInbox} />
           {pending}
           {!s.loaded ? <div class="empty card"><div class="t">가계부를 받는 중…</div></div>
@@ -109,25 +115,37 @@ function TabPills({ items, selected, onSelect }: { items: string[]; selected: nu
   )
 }
 
-/** 요약: 지출 하나를 크게, 수입과 차이는 문장으로. 예산이 있으면 막대 + 하루에 쓸 수 있는 돈 */
-function SummaryHero({ expense, income, label, budget, daysLeft, onBudget }: { expense: number; income: number; label: string; budget: number; daysLeft: number; onBudget: () => void }) {
-  const pct = budget > 0 ? Math.trunc((expense * 100) / budget) : 0
-  const left = budget - expense
+/**
+ * 요약. 예산이 있으면 남은 돈을 크게 (0.45.0 시안 1-③): "79.3만원 남았어요", 막대, 쓴 돈 · 하루에 쓸 수 있는 돈.
+ * 남은 돈은 다가올 내역(오늘 뒤 날짜 지출)까지 빼고 셈. 예산이 없으면 지출을 크게, 수입과 차이는 문장으로.
+ */
+function SummaryHero({ expense, income, label, budgetLabel, budget, daysLeft, upcoming, onBudget }: {
+  expense: number; income: number; label: string; budgetLabel: string; budget: number; daysLeft: number; upcoming: number; onBudget: () => void
+}) {
+  const used = expense + upcoming
+  const pct = budget > 0 ? Math.trunc((used * 100) / budget) : 0
+  const left = budget - used
   const gap = income - expense
   const gapText = gap < 0 && income > 0 ? `수입보다 ${numFmt(-gap)}원 더 씀` : gap > 0 ? `${numFmt(gap)}원 남음` : ''
-  const right = budget <= 0 ? '' : left < 0 ? `${shortWon(-left)}원 넘음` : daysLeft > 0 ? `하루 ${shortWon(Math.trunc(left / daysLeft))}원 남음` : `${shortWon(left)}원 남음`
+  const perDay = budget > 0 && left > 0 && daysLeft > 0 ? `하루 ${shortWon(Math.trunc(left / daysLeft))}원씩 · ${daysLeft}일` : ''
+  const ahead = upcoming > 0 ? `다가올 내역 ${numFmt(upcoming)}원${budget > 0 ? '도 빼고 셌어요' : '은 따로 세요'}` : ''
   const amount = numFmt(expense)
-  const Tag = budget > 0 ? 'button' : 'div'
+  if (budget > 0) return (
+    <button class="hero" onClick={onBudget}>
+      <div class="lbl">{budgetLabel}</div>
+      <div class={`big left ${left < 0 ? 'over' : ''}`}><span class="n">{shortWon(Math.abs(left))}원</span><span class="u">{left < 0 ? ' 넘었어요' : ' 남았어요'}</span></div>
+      <div class="meter"><div style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></div>
+      <div class="foot"><span class="grow">쓴 돈 <b class="exp">{amount}원</b></span><span>{perDay}</span></div>
+      {ahead && <div class="soon">{ahead}</div>}
+    </button>
+  )
   return (
-    <Tag class="hero" onClick={budget > 0 ? onBudget : undefined}>
+    <div class="hero">
       <div class="lbl">{label}</div>
       <div class="big"><span class={`n ${amount.length > 11 ? 's' : ''}`}>{amount}</span><span class="u">원</span></div>
       <div class="hline">수입 <b class="inc">{numFmt(income)}원</b>{gapText && <> · <b style={{ color: 'var(--ink)' }}>{gapText}</b></>}</div>
-      {budget > 0 && <>
-        <div class="meter"><div style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></div>
-        <div class="foot"><span class="grow">예산 {shortWon(budget)} 중 {pct}%</span><span style={left < 0 ? { color: 'var(--pri-ink)', fontWeight: 700 } : undefined}>{right}</span></div>
-      </>}
-    </Tag>
+      {ahead && <div class="soon">{ahead}</div>}
+    </div>
   )
 }
 
@@ -158,20 +176,27 @@ export function EntryRow({ e, icon, author, onEdit, selectable, showTime }: { e:
 
 const byTime = (a: Entry, b: Entry) => (b.time > a.time ? 1 : b.time < a.time ? -1 : b.createdAt - a.createdAt)
 
-function DayHead({ date, total, high, ids }: { date: string; total?: [number, number]; high?: boolean; ids?: string[] }) {
+/** 날짜 "12.7." 먹색 굵게 + 요일 (일 코랄 · 토 파랑 · 나머지 회색). 목록 · 오늘 카드 · 달력 같은 표기 */
+function DateText({ date }: { date: string }) {
   const wd = weekday(date)
+  return <>{+date.slice(5, 7)}.{+date.slice(8, 10)}.&nbsp;<span class={wd === 0 ? 'sun' : wd === 6 ? 'sat' : 'wd'}>{WEEKDAYS[wd]}</span></>
+}
+const dayTotal = (l: Entry[]): [number, number] => [l.reduce((a, e) => a + expenseAmount(e), 0), l.reduce((a, e) => a + incomeAmount(e), 0)]
+
+function DayHead({ date, total, high, ids, count }: { date: string; total?: [number, number]; high?: boolean; ids?: string[]; count?: number }) {
   const sel = useSelection()
   const Tag = sel.size > 0 && ids ? 'button' : 'div'
   return (
-    <Tag class="dhead" style={Tag === 'button' ? { width: '100%', textAlign: 'left' } : undefined} onClick={Tag === 'button' ? () => toggleMany(ids!) : undefined}
+    <Tag class={`dhead ${count !== undefined ? 'lg' : ''}`} style={Tag === 'button' ? { width: '100%', textAlign: 'left' } : undefined} onClick={Tag === 'button' ? () => toggleMany(ids!) : undefined}
       aria-label={Tag === 'button' ? `${+date.slice(5, 7)}월 ${+date.slice(8, 10)}일 내역 전부 고르기` : undefined}>
-      {+date.slice(5, 7)}.{+date.slice(8, 10)}&nbsp;<span class={wd === 0 ? 'sun' : wd === 6 ? 'sat' : 'wd'}>{WEEKDAYS[wd]}</span>
+      <DateText date={date} />
+      {count !== undefined && <span class="wd">&nbsp;· {count}건</span>}
       {date === todaySeoul() && <span class="tdy">&nbsp;· 오늘</span>}
       {high && <span class="high">많이 씀</span>}
       {total && <>
         <span class="grow" />
-        {total[0] > 0 && <span class="exp">{numFmt(total[0])}</span>}
-        {total[1] > 0 && <span class="inc" style={{ marginLeft: 8 }}>{numFmt(total[1])}</span>}
+        {total[0] > 0 && <span class="exp">{numFmt(total[0])}{count !== undefined && '원'}</span>}
+        {total[1] > 0 && <span class="inc" style={{ marginLeft: 8 }}>{numFmt(total[1])}{count !== undefined && '원'}</span>}
       </>}
     </Tag>
   )
@@ -187,15 +212,30 @@ function DayList({ list, iconOf, authors, onEdit, today }: { list: Entry[]; icon
   const all = groupByDay(list)
   // 이번 달이면 오늘은 맨 위 카드로 따로 (0.42.0 시안 ②), 나머지 날은 한 장 안에
   const todayList = today ? all.find(([d]) => d === today)?.[1] ?? [] : []
-  const groups = today ? all.filter(([d]) => d !== today) : all
+  const groups = today ? all.filter(([d]) => d < today) : all
+  const ahead = today ? all.filter(([d]) => d > today).reverse() : []
   return <>
     {today && <TodayCard date={today} list={todayList} iconOf={iconOf} authors={authors} onEdit={onEdit} />}
+    {ahead.length > 0 && <section class="soon-wrap" aria-label="다가올 내역">
+      <div class="soon-lbl">다가올 내역</div>
+      <div class="card days soon">
+        {ahead.map(([d, l], i) => {
+          const [exp, inc] = dayTotal(l)
+          return <div key={d}>
+            {i > 0 && <div class="dsep" />}
+            <div class="dhead lg"><DateText date={d} /><span class="dday">D-{daysBetween(today, d)}</span><span class="grow" />
+              {exp > 0 && <span class="exp">{numFmt(exp)}원</span>}{inc > 0 && <span class="inc" style={{ marginLeft: 8 }}>{numFmt(inc)}원</span>}</div>
+            {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable />)}
+          </div>
+        })}
+      </div>
+    </section>}
     {!today && !groups.length && <div class="empty card"><div class="h">아직 기록이 없어요</div><div class="t">아래 + 버튼으로 첫 내역을 남겨보세요.</div></div>}
     {groups.length > 0 && <div class="card days">
       {groups.map(([d, l], i) => (
         <div key={d}>
           {i > 0 && <div class="dsep" />}
-          <DayHead date={d} ids={l.map(e => e.id)} />
+          <DayHead date={d} ids={l.map(e => e.id)} total={dayTotal(l)} count={l.length} />
           {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable />)}
         </div>
       ))}
@@ -211,7 +251,7 @@ function TodayCard({ date, list, iconOf, authors, onEdit }: { date: string; list
   return (
     <section class="card today" aria-label="오늘 내역">
       <Tag class="thead" onClick={Tag === 'button' ? () => toggleMany(list.map(e => e.id)) : undefined}>
-        <b>오늘</b><span class="d">{+date.slice(5, 7)}월 {+date.slice(8, 10)}일 {WEEKDAYS[weekday(date)]}</span>
+        <b>오늘</b><span class="d"><DateText date={date} />{list.length > 0 && <span class="wd">&nbsp;· {list.length}건</span>}</span>
         <span class="grow" />
         {list.length > 0 && (exp > 0 || inc === 0) && <span class={`sum ${exp > 0 ? 'exp' : ''}`}>{numFmt(exp)}원</span>}
         {inc > 0 && <span class={`sum inc ${exp > 0 ? 'small' : ''}`}>{numFmt(inc)}원</span>}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SHORTCUT_MASK, clock, maskSms, parse, parsePasted, shortcutTime, splitMessages } from '../src/parser'
+import { SHORTCUT_MASK, SHORTCUT_PAY, looksLikeTxn, clock, maskSms, parse, parsePasted, shortcutTime, splitMessages } from '../src/parser'
 
 // 안드로이드 NotificationTest 와 같은 문장 · 같은 기대값
 const at = Date.UTC(2026, 11, 3, 3, 45) // 2026-12-03 12:45 서울
@@ -134,5 +134,29 @@ describe('단축어가 가려서 보낸 문자 (0.40.0)', () => {
     expect(shortcutTime('2026년 12월 10일 오전 12:05', 0)).toBe(Date.UTC(2026, 11, 9, 15, 5))
     expect(shortcutTime('Dec 10, 2026', 7)).toBe(7)
     expect(shortcutTime(undefined, 7)).toBe(7)
+  })
+})
+
+describe('카톡 복사하고 닫기 (0.42.0)', () => {
+  const pay = new RegExp(SHORTCUT_PAY)
+  const bodies = [...EXPENSES, ...DEPOSITS].filter(([t]) => !t || t === '결제').map(([, b]) => b)
+  const chats = ['4,000원만 입금해줄래?', '엄마 나 30,000원 보내줘', '오늘 점심 12,000원 나왔어 이체해줘', '결제 좀 해줘 15,000원', '이거 취소됐대 5만원 돌려준다던데']
+  it.each(bodies)('카드·은행 문자는 단축어가 보냄: %s', b => expect(pay.test(b)).toBe(true))
+  it('거래 낱말 · 금액이 없는 복사 글은 안 보냄', () => {
+    for (const t of ['abcD1234!@', '서울시 강남구 테헤란로 123', '내일 3시에 만나', '010-1234-5678', 'https://example.com/a?b=1234']) expect(pay.test(t)).toBe(false)
+  })
+  it.each(bodies)('우편함에서 알림 모양으로 읽음: %s', b => expect(looksLikeTxn(maskSms(b))).toBe(true))
+  it('대화 글은 우편함에서 걸러짐', () => {
+    for (const t of chats) expect(looksLikeTxn(maskSms(t))).toBe(false)
+  })
+  it('카톡 알림톡 모양도 읽음', () => {
+    const t = '[신한카드] 승인\n김*곡님\n12,000원 일시불\n12/10 18:41\n스타벅스'
+    expect(pay.test(t)).toBe(true)
+    expect(looksLikeTxn(maskSms(t))).toBe(true)
+    expect(parsePasted(maskSms(t), at)?.amount).toBe(12000)
+  })
+  it('iOS 에서도 쓰는 문법만', () => {
+    expect(SHORTCUT_PAY).not.toMatch(/\(\?<|\(\?=|\(\?!|\\p/)
+    expect(() => new RegExp(SHORTCUT_PAY, 'u')).not.toThrow()
   })
 })

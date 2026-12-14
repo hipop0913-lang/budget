@@ -8,7 +8,7 @@ import { Asset, Entry, Kind, blankEntry, defaultEntryDate, numFmt, todaySeoul } 
 import { AssetEditorPage, AssetManagerPage, CategoryManagerPage } from './manage'
 import { FamilyPage, MoreScreen, SearchPage, SettingsPage, SmsPage } from './more'
 import { Guide, Intro, Join, Login, NotConfigured, Paste } from './other'
-import { maskSms, parsePasted, shortcutTime } from './parser'
+import { looksLikeTxn, maskSms, parsePasted, shortcutTime } from './parser'
 import { Icon, Nav, ToastHost, toast, useStore } from './parts'
 import { getPrefs } from './prefs'
 import { Recur, Schedule } from './recur'
@@ -16,7 +16,7 @@ import { InstallmentPage, RecurPage, ScheduleEditorPage } from './recurpage'
 import { endSelect, useSelection } from './selection'
 import { Splash, wantSplash } from './splash'
 import { StatsScreen } from './stats'
-import { addInbox, confirmRun, copyToToday, deleteEntries, removeDrop, restoreEntries } from './store'
+import { addInbox, confirmRun, copyToToday, deleteEntries, firstTimeDrop, removeDrop, restoreEntries } from './store'
 import { inboxValues } from './suggest'
 import { getView, goToday } from './view'
 
@@ -96,7 +96,8 @@ function Main() {
     for (const d of s.drops) {
       const text = maskSms(d.text)
       const p = parsePasted(text, shortcutTime(d.at, Date.now()))
-      if (p && !(p.amount <= 0 && p.kind === 'unknown')) addInbox(inboxValues(p, text, s.assets)).catch(() => {})
+      // 대화 글은 거르고, 같은 글(카톡 닫을 때 다시 온 클립보드)은 한 번만
+      if (p && !(p.amount <= 0 && p.kind === 'unknown') && looksLikeTxn(text) && firstTimeDrop(text)) addInbox(inboxValues(p, text, s.assets)).catch(() => {})
       removeDrop(d.id)
     }
   }, [s.drops, s.hid, s.loaded])

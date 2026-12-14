@@ -355,6 +355,23 @@ export function dropUrl(key: string) {
 }
 
 /** 읽어서 알림에 담은 문자 지우기 */
+/**
+ * 같은 글이 또 오면 한 번만 (0.42.0): 카톡을 닫을 때마다 단축어가 같은 클립보드를 다시 보내도, 저장한 뒤 알림에 또 뜨지 않게.
+ * 이 기기에 글의 짧은 지문(해시)만 7일 둠. 원문은 두지 않음.
+ */
+const SEEN = 'chagok.dropSeen'
+export function firstTimeDrop(text: string, now = Date.now()): boolean {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
+  const id = h.toString(36)
+  let seen: [string, number][] = []
+  try { seen = (JSON.parse(localStorage.getItem(SEEN) ?? '[]') as [string, number][]).filter(([, t]) => now - t < 7 * 86400000) } catch { /* 처음이거나 못 읽으면 빈 목록 */ }
+  const fresh = !seen.some(([k]) => k === id)
+  if (fresh) seen = [...seen, [id, now] as [string, number]].slice(-300)
+  try { localStorage.setItem(SEEN, JSON.stringify(seen)) } catch { /* 못 적어도 이번엔 담음 */ }
+  return fresh
+}
+
 export function removeDrop(id: string) {
   const key = state.dropKey
   if (!key) return

@@ -249,6 +249,15 @@ try {
     const realUid = await page.evaluate(() => window.__state().user.uid) // 로그인 sub 와 실제 uid 는 다름
     if (got) await fetch(`http://127.0.0.1:8085/v1/projects/demo-chagok/databases/(default)/documents/users/${realUid}/inbox/${got.id}`, { method: 'DELETE', headers: admin }) // 뒤 시험에 안 남게
     if (got) await page.waitForFunction(id => !window.__state().inbox.some(x => x.id === id), got.id)
+    // 카톡 복사하고 닫기: 같은 글이 또 오면 담지 않고, 대화 글은 거름 (둘 다 우편함에선 지움)
+    const post = text => fetch(dropAt, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { text: { stringValue: text } } }) })
+    await post(masked); await post('4,000원만 입금해줄래?')
+    let emptied = false
+    for (let i = 0; i < 50 && !emptied; i++) { await page.waitForTimeout(200); emptied = !((await (await fetch(dropAt, { headers: admin })).json()).documents ?? []).length }
+    await page.waitForTimeout(600)
+    const again = await page.evaluate(() => window.__state().inbox.filter(x => x.party === '파리바게뜨역삼' || x.amount === 4000).length)
+    check(emptied && again === 0, `${scheme}: 같은 글 다시 와도 한 번만 · 대화 글은 거름`)
+    check(await page.locator('.shortcut', { hasText: '승인|결제' }).count() === 1, `${scheme}: 카톡 복사하고 닫기 안내`)
     await page.getByLabel('뒤로').click()
     await page.getByLabel('뒤로').click()
     await nav('가계부')

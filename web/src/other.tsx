@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks'
 import { Entry, numFmt } from './model'
-import { SHORTCUT_MASK, parsePasted, splitMessages } from './parser'
+import { SHORTCUT_MASK, SHORTCUT_PAY, parsePasted, splitMessages } from './parser'
 import { Avatar, Badge, Icon, Sheet, useStore } from './parts'
 import { Invite, clearError, dropUrl, findInvite, join, makeDropKey, normalizeCode, reason, saveEntry, signIn, signOut } from './store'
 import { duplicate, suggest } from './suggest'
@@ -134,6 +134,14 @@ export function Guide({ onBack }: { onBack: () => void }) {
     '새로운 필드 › 사전 › 키 fields. 그 안에 사전 text, 또 그 안에 텍스트 stringValue 를 만들고 값에 \'바뀐 텍스트\' 변수 넣기',
     '같은 fields 안에 사전 at › 텍스트 stringValue › 값에 \'현재 날짜\' 변수 (문자에 시각이 없을 때 쓰여요) › 완료',
   ]
+  const kakao = [
+    '단축어 앱 › \'단축어\' › + › 이름을 moa 클립보드 보내기로',
+    '\'클립보드 가져오기\' 넣기 › \'텍스트 일치\' 넣기 › 패턴에 아래 ③ 붙여넣기, 대상은 \'클립보드\'',
+    '\'만약\' 넣기 › 입력 \'일치 항목\' › 조건 \'값이 있음\'',
+    '위 문자 단축어의 3~6번(텍스트 바꾸기 · URL 내용 가져오기)을 똑같이 넣고 \'만약\' 안으로 끌어 넣기. 텍스트 바꾸기 대상만 \'클립보드\'',
+    '\'자동화\' › + › \'앱\' › 카카오톡 고르고 \'닫힘\'만 체크 › \'즉시 실행\' › 다음 › moa 클립보드 보내기',
+    '카톡에서 알림톡 말풍선을 길게 눌러 복사하고 나가면 끝. 처음에 붙여넣기를 물으면 \'항상 허용\'',
+  ]
   return (
     <div class="screen">
       <Back title="문자 오면 모아 두기" onBack={onBack} />
@@ -160,6 +168,14 @@ export function Guide({ onBack }: { onBack: () => void }) {
           아이폰이 '자동화 실행 중' 알림을 잠깐 띄울 수 있어요. 문자(SMS)만 받을 수 있어요. 카드사 앱 알림만 오면 카드사에 문자 알림을 신청해 주세요.<br />
           {s.drops.length > 0 && <>지금 우편함에 {s.drops.length}건 있어요. 가족 가계부를 열면 바로 알림에 담겨요.<br /></>}
         </p>
+        <div class="sect" style={{ marginTop: 22 }}>카톡 알림톡은 복사하고 닫기</div>
+        <p class="sub small" style={{ margin: '0 6px 10px' }}>카톡은 아이폰이 내용을 안 보여 줘서 자동으론 못 받아요. 말풍선을 복사하고 카톡을 나가면, 단축어가 결제 글일 때만 보내요. 같은 글은 한 번만 담겨요.</p>
+        <div class="card steps">
+          {kakao.map((t, i) => <div class="step" key={i} style={{ alignItems: 'flex-start', fontWeight: 600 }}><span class="n">{i + 1}</span><span>{t}</span></div>)}
+        </div>
+        <div class="sect">③ 텍스트 일치에 붙여넣을 식</div>
+        <div class="shortcut">{SHORTCUT_PAY}</div>
+        <div style={{ marginTop: 10, marginBottom: 18 }}><button class="btn ghost" onClick={() => copy('pay', SHORTCUT_PAY)}>{copied === 'pay' ? '복사했어요' : '식 복사'}</button></div>
         <div class="card" style={{ padding: 14 }}>
           {!renew ? <button class="sub small" onClick={() => setRenew(true)}>주소가 남에게 알려졌다면 새 주소로 바꾸기</button> : <>
             <p class="small" style={{ margin: '0 0 10px' }}>새 주소를 만들면 지금 주소는 막혀요. 단축어의 URL 도 새 주소로 바꿔야 해요.</p>

@@ -59,6 +59,7 @@ class FakeRemote : Remote {
     override suspend fun removeMember(hid: String, uid: String) { check(); val h = households.getValue(hid); households[hid] = h.copy(members = h.members.filter { it.uid != uid }) }
     override suspend fun deleteHousehold(hid: String, collections: List<String>) { check(); households.remove(hid); docs.keys.filter { it.startsWith("$hid/") }.forEach { docs.remove(it) } }
     override suspend fun setMeta(uid: String, hid: String?) { check(); if (hid == null) meta.remove(uid) else meta[uid] = hid }
+    override suspend fun meta(uid: String): String? { check(); return meta[uid] }
 
     /** 서버에는 적혔는데 폰이 응답을 못 받은 경우 (한 번) */
     var failAfterWrite = false

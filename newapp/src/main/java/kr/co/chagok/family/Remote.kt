@@ -53,6 +53,8 @@ interface Remote {
     suspend fun deleteHousehold(hid: String, collections: List<String>)
     /** users/{uid}/meta/chagok (cal. 이 hid 를 찾는 곳). hid null 이면 지움 */
     suspend fun setMeta(uid: String, hid: String?)
+    /** users/{uid}/meta/chagok 의 가족 id (없으면 null). 앱을 다시 깔았을 때 예전 가족을 찾는 데 씀 */
+    suspend fun meta(uid: String): String?
     /** 문서들 올리기. updatedAt(서버 시각) · updatedBy 는 여기서 붙임. deleted 문서는 다른 칸을 남겨 둔 채 deleted: true */
     suspend fun push(hid: String, uid: String, collection: String, docs: List<Pair<String, Map<String, Any?>>>)
     /** updatedAt > sinceMs 인 문서 (오래된 것부터) */

@@ -188,6 +188,8 @@ private fun NoFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean)
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
     val user = ui.user ?: return
+    var prev by remember { mutableStateOf<kr.co.chagok.family.Household?>(null) }
+    LaunchedEffect(user.uid) { prev = family.findPrevious() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 10.dp).card(c).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar("나", c.mut, 46.dp)
@@ -199,7 +201,18 @@ private fun NoFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean)
                 modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { scope.launch { family.signOut(context.findActivity()) } }.padding(8.dp))
         }
         Text("가족 가계부 시작하기", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, top = 22.dp, bottom = 8.dp))
-        BigChoice("가족 만들기", "만든 사람이 관리자가 돼요", c.priSoft, c.priInk, "+") { creating = true }
+        // 앱을 다시 깔았을 때: 이 계정이 들어 있던 가족을 찾아 초대 코드 없이 다시 연결
+        val p = prev
+        if (p != null) {
+            BigChoice(if (ui.busy) "다시 연결하는 중…" else "'${p.name}' 다시 연결", "예전에 쓰던 가족 가계부예요 · 구성원 ${p.members.size}명 · 내역을 모두 다시 받아요", c.priSoft, c.priInk, "↺") {
+                if (!ui.busy) scope.launch {
+                    family.reconnect(p).onSuccess { Toast.makeText(context, "'${it.name}'에 다시 연결했어요. 내역을 받는 중이에요", Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, "연결하지 못했어요. " + failText(it), Toast.LENGTH_LONG).show() }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        BigChoice("가족 만들기", if (p != null) "예전 가족과 따로 새로 만들어요" else "만든 사람이 관리자가 돼요", if (p != null) c.bg else c.priSoft, if (p != null) c.sub else c.priInk, "+") { creating = true }
         Spacer(Modifier.height(10.dp))
         BigChoice("초대받았어요", "받은 코드 8자리를 입력해요", c.incSoft, c.incInk, "#") { onJoin() }
         Backups(family, ui, onRestore, Modifier.padding(top = 22.dp, bottom = 24.dp))

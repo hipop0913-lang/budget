@@ -278,6 +278,31 @@ class Family(
         h
     }.also { if (it.isSuccess) syncSoon() }
 
+    /**
+     * 앱을 지우고 다시 깔았을 때: 로그인한 계정이 들어 있던 가족 (users/{uid}/meta/chagok → 가족 문서, 내가 구성원일 때만).
+     * 없거나 못 읽으면 null
+     */
+    suspend fun findPrevious(): Household? {
+        if (!available || _ui.value.inFamily) return null
+        val u = auth?.user ?: return null
+        return runCatching {
+            val hid = remote!!.meta(u.uid) ?: return null
+            remote.household(hid).takeIf { h -> h.members.any { it.uid == u.uid } }
+        }.onFailure { Log.w(TAG, "find previous failed: ${it.javaClass.simpleName}") }.getOrNull()
+    }
+
+    /** 예전 가족에 다시 연결: 이 폰 자료는 백업 파일로 남기고 가족 것을 전부 받음 (초대 코드 없이, 관리자도 그대로) */
+    suspend fun reconnect(h: Household): Result<Household> = busy {
+        val u = auth!!.user ?: error("로그인 필요")
+        val fresh = remote!!.household(h.id)
+        require(fresh.members.any { it.uid == u.uid }) { "구성원 아님" }
+        saveBackup(TAG_JOIN)
+        save(fresh)
+        sync!!.replaceWithFamily()
+        watch(); scheduler.daily(true)
+        fresh
+    }.also { if (it.isSuccess) syncSoon() }
+
     suspend fun makeInvite(): Result<Invite> = busy {
         val u = auth!!.user ?: error("로그인 필요")
         val h = Household(_ui.value.hid, _ui.value.name, _ui.value.ownerUid, _ui.value.members)

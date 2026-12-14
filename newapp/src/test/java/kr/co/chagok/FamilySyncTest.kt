@@ -206,6 +206,33 @@ class FamilySyncTest {
         Unit
     }
 
+    @Test fun reinstallReconnectsWithoutInvite() = runBlocking {
+        val server = FakeRemote()
+        val app = RuntimeEnvironment.getApplication() as ChagokApp
+        val oldDb = phone()
+        val mom = Family(ctx, oldDb, app.settings, kr.co.chagok.data.Backup(ctx, oldDb), server.as_("mom"), FakeAuth(FamilyUser("mom", "엄마", "")))
+        oldDb.dao().saveSchedule(sched("통신비", 55_000))
+        val h = mom.create("우리집", "엄마").getOrThrow()
+        assertTrue(mom.syncNow())
+        // 앱을 지우고 다시 깖: 빈 폰, 같은 계정
+        val newDb = phone()
+        ctx.getSharedPreferences("family", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        val again = Family(ctx, newDb, app.settings, kr.co.chagok.data.Backup(ctx, newDb), server.as_("mom"), FakeAuth(FamilyUser("mom", "엄마", "")))
+        assertFalse(again.ui.value.inFamily)
+        val prev = again.findPrevious()
+        assertEquals(h.id, prev?.id)
+        // 다른 계정은 못 찾음
+        val other = Family(ctx, phone(), app.settings, kr.co.chagok.data.Backup(ctx, newDb), server.as_("x"), FakeAuth(FamilyUser("x", "남", "")))
+        server.meta["x"] = h.id
+        assertNull(other.findPrevious())
+        again.reconnect(prev!!).getOrThrow()
+        assertTrue(again.syncNow())
+        assertTrue(again.ui.value.inFamily)
+        assertEquals("mom", again.ui.value.ownerUid) // 관리자 그대로
+        assertEquals(listOf("통신비"), newDb.dao().allSchedules().map { it.name }) // 가족 것을 다시 받음
+        Unit
+    }
+
     @Test fun offlineKeepsQueue() = runBlocking {
         val server = FakeRemote()
         val h = server.createHousehold(FamilyUser("A", "", ""), "우리집", "엄마")

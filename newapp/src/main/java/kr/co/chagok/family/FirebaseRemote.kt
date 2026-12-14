@@ -139,6 +139,11 @@ class FirebaseRemote : Remote {
         house(hid).delete().await(); Unit
     }
 
+    override suspend fun meta(uid: String): String? = call {
+        val d = fs.collection("users").document(uid).collection("meta").document("chagok").get(Source.SERVER).await()
+        d.getString("householdId")?.takeIf { it.isNotBlank() }
+    }
+
     override suspend fun setMeta(uid: String, hid: String?) = call {
         val ref = fs.collection("users").document(uid).collection("meta").document("chagok")
         if (hid == null) ref.delete().await() else ref.set(mapOf("householdId" to hid, "updatedAt" to ts)).await()

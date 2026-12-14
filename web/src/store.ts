@@ -196,7 +196,8 @@ function listen(hid: string) {
   // 내역 · 분류 · 자산을 다 받아야 '받음' (처음 열 때 빈 캐시만 보고 판단하지 않게)
   const got = new Set<string>()
   const recurGot = new Set<string>()
-  const recurReady = (what: string, q: { metadata: { fromCache: boolean } }) => { if (!q.metadata.fromCache) recurGot.add(what); return recurGot.size === 2 }
+  // 정기지출 · 회차 기록을 한 번이라도 받았는지 (캐시여도 됨: 메타데이터만 바뀌면 다시 안 불려서. 합칠 때 쓰는 문서 id 가 정해져 있어 두 번 합쳐도 겹치지 않음)
+  const recurReady = (what: string) => { recurGot.add(what); return recurGot.size === 2 }
   const ready = (what: string, q: { empty: boolean; metadata: { fromCache: boolean } }) => {
     if (!q.metadata.fromCache || !q.empty) got.add(what)
     return got.size === 3
@@ -265,12 +266,12 @@ function listen(hid: string) {
     const today = todaySeoul()
     q.forEach(d => { if (d.get('deleted') !== true) list.push(scheduleFromDoc(d.id, d.data(), today)) })
     list.sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
-    set({ schedules: list, recurLoaded: recurReady('schedules', q) })
+    set({ schedules: list, recurLoaded: recurReady('schedules') })
   }, fail))
   unsubs.push(onSnapshot(collection(db!, 'households', hid, 'schedule_runs'), q => {
     const list: Run[] = []
     q.forEach(d => { if (d.get('deleted') !== true) list.push(runFromDoc(d.id, d.data())) })
-    set({ runs: list, recurLoaded: recurReady('runs', q) })
+    set({ runs: list, recurLoaded: recurReady('runs') })
   }, fail))
   unsubs.push(onSnapshot(collection(db!, 'households', hid, 'installments'), q => {
     const list: Installment[] = []

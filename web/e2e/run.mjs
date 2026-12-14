@@ -94,10 +94,7 @@ try {
     const tcard = page.locator('section.today')
     check(await tcard.count() === 1 && (await tcard.locator('.thead').textContent()).includes('오늘'), `${scheme}: 목록 맨 위 오늘 카드`)
     check(await page.locator('.card.days .dhead .tdy').count() === 0, `${scheme}: 오늘은 아래 목록에 또 안 나옴`)
-    await tcard.getByRole('button', { name: '+ 오늘 내역 적기' }).click()
-    await page.getByRole('button', { name: '저장하기' }).waitFor()
-    check(await page.evaluate(() => true), `${scheme}: 오늘 내역 적기 → 입력 화면`)
-    await page.getByLabel('입력 닫기').click()
+    check(await page.getByText('+ 오늘 내역 적기').count() === 0, `${scheme}: 오늘 카드엔 적기 버튼 없음`)
 
     const key = async ks => { for (const k of ks) await page.getByRole('button', { name: k === '00' ? '숫자 00' : `숫자 ${k}`, exact: true }).click() }
     const nav = name => page.locator('nav').getByRole('tab', { name: new RegExp('^' + name) }).click()

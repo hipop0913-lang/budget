@@ -178,7 +178,6 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     var moreOpen by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<EntryEntity?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
-    var creatingToday by rememberSaveable { mutableStateOf(false) } // 목록의 오늘 카드 '+ 오늘 내역 적기'
     var assetEditing by remember { mutableStateOf<AssetEntity?>(null) }
     var assetCreating by rememberSaveable { mutableStateOf(false) }
     var managingCategories by rememberSaveable { mutableStateOf(false) }
@@ -242,7 +241,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     if (searchOpen && !creating && editing == null) { kr.co.chagok.ui.search.SearchScreen(vm, onBack = { searchOpen = false }) { editing = it }; return }
     if (creating || editing != null) {
         // 달력 탭에서 날짜를 골라 둔 채 + 를 누르면 그날로
-        EntryEditor(vm, editing, remember(creating, editing) { if (creatingToday) java.time.LocalDate.now() else vm.newEntryDate(if (tab == 1 && view.tab == 1) view.selected else null) }) { creating = false; creatingToday = false; editing = null }
+        EntryEditor(vm, editing, remember(creating, editing) { vm.newEntryDate(if (tab == 1 && view.tab == 1) view.selected else null) }) { creating = false; editing = null }
         return
     }
     if (moreOpen) {
@@ -283,7 +282,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
                     0 -> kr.co.chagok.ui.home.Dashboard(vm, bottom, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true },
                         onInbox = { inboxOpen = true }, onMore = { moreOpen = true }, onBudget = { budgetOpen = true }, onRecur = { recurOpen = true },
                         onAllEntries = { vm.setTab(0); scope.launch { pager.animateScrollToPage(1) } }) { editing = it }
-                    1 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }, onAddToday = { creatingToday = true; creating = true }, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true }, onBudget = { budgetOpen = true }) { editing = it }
+                    1 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true }, onBudget = { budgetOpen = true }) { editing = it }
                     2 -> StatsScreen(vm, bottom, onRecur = { recurOpen = true }) { editing = it }
                     else -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
                 }

@@ -150,7 +150,7 @@ function Main() {
     case 'inbox': body = <InboxPage onBack={back} onEdit={p => push({ name: 'edit', props: p })} onGuide={() => push({ name: 'guide' })} />; break
     case 'sms': body = <SmsPage onBack={back} onGuide={() => push({ name: 'guide' })} onPaste={() => push({ name: 'paste' })} onInbox={() => push({ name: 'inbox' })} />; break
     default: body = <>
-      {tab === 0 && <HomeScreen onEdit={edit} onSearch={() => push({ name: 'search' })} onBudget={() => push({ name: 'budget' })} onInbox={() => push({ name: 'inbox' })} onAddToday={() => push({ name: 'edit', props: { start: { ...newEntry(), date: todaySeoul() } } })} />}
+      {tab === 0 && <HomeScreen onEdit={edit} onSearch={() => push({ name: 'search' })} onBudget={() => push({ name: 'budget' })} onInbox={() => push({ name: 'inbox' })} />}
       {tab === 1 && <StatsScreen onEdit={edit} onRecur={() => push({ name: 'recur' })} />}
       {tab === 2 && <AssetsScreen onEditAsset={a => push({ name: 'asset', asset: a })} />}
       {tab === 3 && <MoreScreen open={p => push({ name: p })} />}

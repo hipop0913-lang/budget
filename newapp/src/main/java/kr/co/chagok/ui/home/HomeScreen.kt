@@ -74,7 +74,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 @Composable
-fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit = {}, onAddToday: () -> Unit = {}, onSearch: () -> Unit = {}, onBudget: () -> Unit = {}, onEdit: (EntryEntity) -> Unit) {
+fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit = {}, onSearch: () -> Unit = {}, onBudget: () -> Unit = {}, onEdit: (EntryEntity) -> Unit) {
     val c = LocalAppColors.current
     val data by vm.data.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
@@ -119,7 +119,7 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
                     val todayList = if (current) all.firstOrNull { it.date == today }?.entries.orEmpty() else emptyList()
                     val groups = if (current) all.filter { it.date != today } else all
                     item { Spacer(Modifier.height(12.dp)) }
-                    if (current) item(key = "today") { TodayCard(today, todayList, iconOf, pick, onAddToday) }
+                    if (current) item(key = "today") { TodayCard(today, todayList, iconOf, pick) }
                     if (all.isEmpty() && !current) item { EmptyNote("아직 기록이 없어요", "아래 + 버튼으로 첫 내역을 남겨보세요.") }
                     itemsIndexed(groups, key = { _, g -> g.date.toString() }) { i, g -> DayGroup(g.date, g.entries, iconOf, pick, first = i == 0, last = i == groups.lastIndex) }
                 }
@@ -285,15 +285,15 @@ internal fun DayGroup(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEn
     }
 }
 
-/** 목록 맨 위 오늘 카드: 코럴 테두리, 오늘 합계, 내역마다 시각, 아래 '+ 오늘 내역 적기'. 오늘 내역이 없어도 보임 */
+/** 목록 맨 위 오늘 카드: 코럴 테두리, 오늘 합계, 내역마다 시각. 오늘 내역이 없어도 보임 */
 @Composable
-internal fun TodayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> String, pick: Pick, onAdd: () -> Unit) {
+internal fun TodayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> String, pick: Pick) {
     val c = LocalAppColors.current
     val selecting = pick.selected.isNotEmpty()
     val exp = list.sumOf { it.expenseAmount }
     val inc = list.sumOf { it.incomeAmount }
     val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).clip(shape).background(c.card).border(1.5.dp, c.pri, shape).padding(top = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).clip(shape).background(c.card).border(1.5.dp, c.pri, shape).padding(vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth().then(if (selecting && list.isNotEmpty()) Modifier.clickable { pick.onGroup(list.map { it.id }) } else Modifier)
             .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically) {
@@ -305,10 +305,6 @@ internal fun TodayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryE
         }
         if (list.isEmpty()) Text("오늘은 아직 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e), pick, showTime = true) }
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(c.line))
-        Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onAdd).heightIn(min = 44.dp).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-            Text("+ 오늘 내역 적기", color = c.priInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        }
     }
 }
 

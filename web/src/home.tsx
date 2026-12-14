@@ -45,7 +45,7 @@ export function MonthHeader({ label, unit, showToday, todayText = '오늘', onSe
   )
 }
 
-export function HomeScreen({ onEdit, onSearch, onBudget, onInbox, onAddToday }: { onEdit: (e: Entry) => void; onSearch: () => void; onBudget: () => void; onInbox: () => void; onAddToday: () => void }) {
+export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e: Entry) => void; onSearch: () => void; onBudget: () => void; onInbox: () => void }) {
   const s = useStore()
   const v = useView()
   const today = todaySeoul()
@@ -92,7 +92,7 @@ export function HomeScreen({ onEdit, onSearch, onBudget, onInbox, onAddToday }: 
           <InboxBanner onOpen={onInbox} />
           {pending}
           {!s.loaded ? <div class="empty card"><div class="t">가계부를 받는 중…</div></div>
-            : v.tab === 0 ? <DayList list={list} iconOf={iconOf} authors={authors} onEdit={onEdit} today={current ? today : ''} onAddToday={onAddToday} />
+            : v.tab === 0 ? <DayList list={list} iconOf={iconOf} authors={authors} onEdit={onEdit} today={current ? today : ''} />
             : v.tab === 2 ? <YearList year={month.y} />
             : <><Settlement list={list} expense={sum.expense} /><MonthNotes month={month} /></>}
         </>
@@ -183,13 +183,13 @@ function groupByDay(list: Entry[]): [string, Entry[]][] {
   return [...m].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([d, l]) => [d, l.sort(byTime)])
 }
 
-function DayList({ list, iconOf, authors, onEdit, today, onAddToday }: { list: Entry[]; iconOf: (e: Entry) => string; authors: Map<string, Author>; onEdit: (e: Entry) => void; today: string; onAddToday: () => void }) {
+function DayList({ list, iconOf, authors, onEdit, today }: { list: Entry[]; iconOf: (e: Entry) => string; authors: Map<string, Author>; onEdit: (e: Entry) => void; today: string }) {
   const all = groupByDay(list)
   // 이번 달이면 오늘은 맨 위 카드로 따로 (0.42.0 시안 ②), 나머지 날은 한 장 안에
   const todayList = today ? all.find(([d]) => d === today)?.[1] ?? [] : []
   const groups = today ? all.filter(([d]) => d !== today) : all
   return <>
-    {today && <TodayCard date={today} list={todayList} iconOf={iconOf} authors={authors} onEdit={onEdit} onAdd={onAddToday} />}
+    {today && <TodayCard date={today} list={todayList} iconOf={iconOf} authors={authors} onEdit={onEdit} />}
     {!today && !groups.length && <div class="empty card"><div class="h">아직 기록이 없어요</div><div class="t">아래 + 버튼으로 첫 내역을 남겨보세요.</div></div>}
     {groups.length > 0 && <div class="card days">
       {groups.map(([d, l], i) => (
@@ -203,8 +203,8 @@ function DayList({ list, iconOf, authors, onEdit, today, onAddToday }: { list: E
   </>
 }
 
-/** 목록 맨 위 오늘 카드: 오늘 합계 · 내역마다 시각 · '+ 오늘 내역 적기'. 오늘 내역이 없어도 보임 */
-function TodayCard({ date, list, iconOf, authors, onEdit, onAdd }: { date: string; list: Entry[]; iconOf: (e: Entry) => string; authors: Map<string, Author>; onEdit: (e: Entry) => void; onAdd: () => void }) {
+/** 목록 맨 위 오늘 카드: 오늘 합계 · 내역마다 시각. 오늘 내역이 없어도 보임 */
+function TodayCard({ date, list, iconOf, authors, onEdit }: { date: string; list: Entry[]; iconOf: (e: Entry) => string; authors: Map<string, Author>; onEdit: (e: Entry) => void }) {
   const sel = useSelection()
   const exp = list.reduce((a, e) => a + expenseAmount(e), 0), inc = list.reduce((a, e) => a + incomeAmount(e), 0)
   const Tag = sel.size > 0 && list.length ? 'button' : 'div'
@@ -218,7 +218,6 @@ function TodayCard({ date, list, iconOf, authors, onEdit, onAdd }: { date: strin
       </Tag>
       {!list.length && <div class="none">오늘은 아직 없어요</div>}
       {list.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable showTime />)}
-      <button class="tadd" onClick={onAdd}>+ 오늘 내역 적기</button>
     </section>
   )
 }

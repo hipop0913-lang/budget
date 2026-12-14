@@ -460,17 +460,38 @@ try {
       })
       await page.getByLabel('뒤로').click()
 
-      // 정기지출과 같은 문자 → 합치기: 새로 적지 않고 자동으로 적힌 넷플릭스를 실제 시각 · 카드로 고침
+      // 정기지출과 이름이 맞는 문자 → 알아서 연결 (0.51.0): 새로 적지 않고 자동으로 적힌 넷플릭스를 실제 시각 · 카드로 고침
       const nfx = `[Web발신]\n현대카드(1234)승인 김*곡 17,000원(일시불)${today.slice(5).replace('-', '/')} 09:12 넷플릭스 누적1,307,000원`
+      const before = await fsq(async (fs, { getDocs, collection }) => (await getDocs(collection(fs, `households/${HID}/entries`))).size)
+      const nfxOk = () => fsq(async (fs, { getDocs, collection }) => {
+        const all = (await getDocs(collection(fs, `households/${HID}/entries`))).docs
+        const n = all.filter(d => d.get('amount') === 17000 && d.get('date') === today && !d.get('deleted'))
+        return all.length === before && n.length === 1 && n[0].id.startsWith('sch_') && n[0].get('time') === '09:12' && n[0].get('account') === '생활 신용카드'
+      })
       await page.goto(`${URL}/add#sms=${encodeURIComponent(nfx)}`)
       await page.getByText('확인할 거래 알림에 담았어요').waitFor()
-      await page.getByRole('button', { name: '가계부 열기' }).click()
-      await page.locator('.ibx-banner').click()
+      await page.getByText("'넷플릭스' 정기지출을 알림과 연결했어요").waitFor()
+      check(true, 'light: 이름이 맞는 정기지출 문자는 묻지 않고 연결 · 알려 줌')
+      await poll(nfxOk, 'light: 알아서 연결 → 넷플릭스 한 건만, 실제 시각 09:12 · 생활 신용카드로 고침')
+      await page.getByRole('button', { name: '지금 확인하기' }).click()
+      await page.getByRole('tab', { name: '처리 완료 · 제외' }).click()
+      const hN = page.locator('.ibx-h').filter({ hasText: '넷플릭스' })
+      check(await hN.locator('.st').textContent() === '정기지출', "light: 처리 내역에 '정기지출' 표시")
+      await shot('6c-recur-auto')
+      // 되돌리기 → 내역은 지우고 회차는 확인 대기, 알림도 확인 대기. 다시 자동으로 묶지 않음
+      await hN.getByRole('button', { name: '정기지출 연결 되돌리기' }).click()
+      await page.getByRole('tab', { name: /^확인 대기 1/ }).click()
       const nCard = page.locator('.ibx').filter({ hasText: "정기지출 '넷플릭스'와 같아요" })
       await nCard.waitFor()
+      await poll(() => fsq(async (fs, { getDocs, collection }) => {
+        const all = (await getDocs(collection(fs, `households/${HID}/entries`))).docs
+        const runs = (await getDocs(collection(fs, `households/${HID}/schedule_runs`))).docs
+        return !all.some(d => d.get('amount') === 17000 && d.get('date') === today && !d.get('deleted')) && runs.some(r => r.get('date') === today && r.get('state') === 'pending')
+      }), 'light: 되돌리기 → 넷플릭스 내역 지우고 그날 회차는 확인 대기')
+      await page.waitForTimeout(1200)
+      check(await nCard.count() === 1, 'light: 되돌린 알림은 다시 자동으로 묶지 않음')
       check(await nCard.getByRole('button', { name: '따로 적기' }).count() === 1, 'light: 정기지출과 같은 문자엔 합치기 · 따로 적기')
       await shot('6c-recur-merge')
-      const before = await fsq(async (fs, { getDocs, collection }) => (await getDocs(collection(fs, `households/${HID}/entries`))).size)
       await nCard.getByRole('button', { name: '합치기' }).click()
       await page.getByText('확인할 거래 알림이 없어요').waitFor()
       await poll(() => fsq(async (fs, { getDocs, collection, query, where }) => {
@@ -611,6 +632,31 @@ try {
     await page.locator('button[aria-expanded]', { hasText: '정기지출' }).click()
     await page.getByText('정기 일정 관리').waitFor()
     await shot('s-fixed')
+    if (scheme === 'dark' && d0 >= 3) {
+      // 회차 창 (0.51.0): 자동이체 문자(이름이 달라 자동 연결 안 됨) → 홈 '정수기 구독료' 줄 → 맞을 만한 알림과 연결 → 이름 기억
+      const cw = `[국민] ${today.slice(5).replace('-', '/')} 09:02 자동이체 48,900원 코웨이 잔액 1,234,567원`
+      await page.goto(`${URL}/add#sms=${encodeURIComponent(cw)}`)
+      await page.getByText('확인할 거래 알림에 담았어요').waitFor()
+      await page.getByRole('button', { name: '가계부 열기' }).click()
+      await nav('홈')
+      await page.locator('.drow', { hasText: '정수기 구독료' }).first().click()
+      const sh = page.locator('.sheet', { hasText: '맞을 만한 알림' })
+      await sh.waitFor()
+      const cand = sh.locator('.oc-cand', { hasText: '코웨이' })
+      check((await cand.textContent()).includes('금액이 같아요 · 2일 늦게'), 'dark: 회차 창에 맞을 만한 알림 · 이유 (금액이 같아요 · 2일 늦게)')
+      check(await sh.getByRole('button', { name: '이대로 입력' }).count() === 1 && await sh.getByRole('button', { name: '금액 고치기' }).count() === 1
+        && await sh.getByRole('button', { name: '이번 달 건너뛰기' }).count() === 1, 'dark: 회차 창에 이대로 입력 · 금액 고치기 · 이번 달 건너뛰기')
+      await shot('4j-occurrence')
+      await cand.getByRole('button', { name: '이 알림과 연결' }).click()
+      await page.getByText('알림과 연결했어요').waitFor()
+      await poll(() => fsq(async (fs, { getDoc, doc }) => {
+        const run = await getDoc(doc(fs, `households/${HID}/schedule_runs/s0_${day(d0 - 2)}`))
+        const sc = await getDoc(doc(fs, `households/${HID}/schedules/s0`))
+        const en = run.get('entry') ? await getDoc(doc(fs, `households/${HID}/entries/${run.get('entry')}`)) : null
+        return run.get('state') === 'done' && sc.get('counterparty') === '코웨이' && sc.get('name') === '정수기 구독료' && en?.get('amount') === 48900 && en?.get('time') === '09:02'
+      }), "dark: 연결 → 회차 입력됨 · 정기지출 거래처에 '코웨이' 기억 · 실제 시각")
+      check(await page.locator('.drow', { hasText: '정수기 구독료' }).locator('.chip-w').count() === 0, 'dark: 연결하면 미확인 표시가 사라짐')
+    }
     if (scheme === 'dark') {
       // 내 이름 바꾸기 (구성원은 내 이름만)
       await openMore()

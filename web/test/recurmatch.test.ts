@@ -1,7 +1,7 @@
 // 0.40.0 정기지출 ↔ 문자 합치기 (시안 ①). 안드로이드 RecurMatchTest 와 같은 장면
 import { describe, expect, it } from 'vitest'
 import { Entry, Kind, blankEntry } from '../src/model'
-import { Freq, Mode, RecurData, Run, Schedule, describeMatch, mergedEntry, recurMatch } from '../src/recur'
+import { Freq, Mode, RecurData, Run, Schedule, describeMatch, learnName, mergedEntry, occurrenceCandidates, occurrenceMatch, recurMatch } from '../src/recur'
 
 const today = '2026-12-10'
 const sch = (p: Partial<Schedule>): Schedule => ({ id: '', name: '', kind: Kind.EXPENSE, amount: 0, category: '', account: '미지정', toAccount: '', note: '', counterparty: '',
@@ -19,12 +19,12 @@ describe('정기지출과 같은 문자', () => {
     expect([m.state, m.entry?.id, m.strong]).toEqual(['POSTED', 'sch_s1_20261210', true])
     expect(describeMatch(m, 17000)).toBe('12월 10일 자동으로 적힌 17,000원')
   })
-  it('±10% · 앞뒤 3일', () => {
+  it('±10% · 앞뒤 5일', () => {
     const m = find(58320, '2026-12-11', 'KT 통신요금')!
     expect([m.schedule.name, m.state, m.date, m.strong]).toEqual(['통신요금', 'EARLY', '2026-12-12', true])
     expect(find(63000, '2026-12-12')).toBeNull()
-    expect(find(17000, '2026-12-14', '', 'expense', [], [])).toBeNull()
-    expect(find(17000, '2026-12-13', '', 'expense', [], [])).not.toBeNull()
+    expect(find(17000, '2026-12-16', '', 'expense', [], [])).toBeNull()
+    expect(find(17000, '2026-12-15', '', 'expense', [], [])).not.toBeNull()
     expect(find(17000, '2026-12-10', '', 'income')).toBeNull()
   })
   it('비슷한 금액에 이름이 안 맞으면 약하게', () => {
@@ -47,5 +47,58 @@ describe('정기지출과 같은 문자', () => {
     const b = mergedEntry(find(58320, '2026-12-11', 'KT')!, { ...sms, amount: 58320, date: '2026-12-11', time: '09:12', account: '미지정' })
     expect([b.entry.id, b.entry.date, b.entry.amount, b.entry.account, b.entry.category]).toEqual(['sch_s2_20261212', '2026-12-11', 58320, '생활비통장', '고정지출 › 통신료'])
     expect(b.run).toEqual({ schedule: 's2', date: '2026-12-12', state: 'done', entry: 'sch_s2_20261212' })
+  })
+
+  // 0.51.0: 자동이체 · 직접 이체, 이름으로 찾기, 알아서 연결
+  const rent = sch({ id: 's3', name: '월세', amount: 550000, account: '생활비통장', anchor: 25, startDate: '2026-01-25', mode: Mode.CONFIRM })
+  const findR = (amount: number, date: string, party: string, kind = 'transfer', list = [rent]) =>
+    recurMatch(kind, amount, party, date, { schedules: list, runs: [], installments: [], parts: [] } as RecurData, [], '2026-12-30')
+  it('이체로 읽힌 출금도 지출 정기지출과 비교', () => {
+    const m = findR(550000, '2026-12-25', '홍길동')!
+    expect([m.schedule.name, m.state, m.strong, m.auto]).toEqual(['월세', 'WAITING', true, true])
+    expect(findR(550000, '2026-12-25', '홍길동', 'card_bill')).toBeNull()
+  })
+  it('이름이 맞으면 금액이 달라도(절반~두 배) 같은 건', () => {
+    const kt = findR(82000, '2026-12-12', 'KT통신요금', 'expense', [phone])!
+    expect([kt.schedule.name, kt.strong, kt.auto]).toEqual(['통신요금', true, true])
+    expect(findR(82000, '2026-12-12', '편의점', 'expense', [phone])).toBeNull()
+    expect(findR(120000, '2026-12-12', 'KT', 'expense', [phone])).toBeNull()
+  })
+  it('알아서 연결은 이름이 맞거나, 금액이 똑같고 하루 안일 때만', () => {
+    expect(findR(550000, '2026-12-26', '', 'transfer')!.auto).toBe(true)
+    expect(findR(550000, '2026-12-28', '', 'transfer')!.auto).toBe(false)
+    expect(findR(540000, '2026-12-25', '', 'transfer')!.auto).toBe(false)
+  })
+  it('이름이 맞는 정기지출이 먼저', () => {
+    const other = sch({ id: 's4', name: '관리비', amount: 550000, anchor: 25, startDate: '2026-01-25' })
+    const named = { ...rent, counterparty: '홍길동', amount: 560000 }
+    expect(findR(550000, '2026-12-25', '홍길동', 'transfer', [other, named])!.schedule.id).toBe('s3')
+  })
+  it('문자에 찍힌 이름을 기억: 거래처가 비었을 때만', () => {
+    expect(learnName(rent, ' 홍길동 ')).toBe('홍길동')
+    expect(learnName(rent, '월세')).toBeNull()
+    expect(learnName(phone, '케이티')).toBeNull()
+    expect(learnName(rent, '김')).toBeNull()
+  })
+
+  it('회차 창: 맞을 만한 알림 (앞뒤 7일, ±30% 또는 이름)', () => {
+    const al = (id: string, kind: string, amount: number, party: string, date: string) => ({ id, kind, amount, party, date })
+    const list = occurrenceCandidates(rent, '2026-12-25', [
+      al('a', 'transfer', 550000, '', '2026-12-24'),
+      al('b', 'expense', 380000, '', '2026-12-25'),
+      al('c', 'transfer', 300000, '월세', '2026-12-31'),
+      al('d', 'income', 550000, '', '2026-12-25'),
+      al('e', 'transfer', 550000, '', '2027-01-02'),
+      al('f', 'expense', 600000, '', '2026-12-25'),
+    ])
+    expect(list.map(x => x.item.id)).toEqual(['c', 'a', 'f'])
+    expect(list.map(x => x.why)).toEqual(['이름이 맞아요 · 250,000원 차이 · 6일 늦게', '금액이 같아요 · 1일 먼저', '50,000원 차이 · 같은 날'])
+  })
+  it('회차 창: 연결할 회차', () => {
+    expect(occurrenceMatch(rent, '2026-12-25', [], [], '2026-12-30')!.state).toBe('WAITING')
+    expect(occurrenceMatch(rent, '2027-01-25', [], [], '2026-12-30')!.state).toBe('EARLY')
+    expect(occurrenceMatch(rent, '2026-12-25', [{ schedule: 's3', date: '2026-12-25', state: 'skipped', entry: '' }], [], '2026-12-30')).toBeNull()
+    expect(occurrenceMatch(netflix, '2026-12-10', runs, [posted], today)!.state).toBe('POSTED')
+    expect(occurrenceMatch(netflix, '2026-12-10', runs, [{ ...posted, time: '12:03' }], today)).toBeNull()
   })
 })

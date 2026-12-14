@@ -189,6 +189,8 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     var scheduleNew by rememberSaveable { mutableStateOf(false) }
     var installmentId by rememberSaveable { mutableStateOf(0L) }
     var confirmRun by remember { mutableStateOf<Pair<kr.co.chagok.data.ScheduleEntity, java.time.LocalDate>?>(null) }
+    // 홈의 정기지출 줄을 누르면 여는 회차 창 (0.46.0)
+    var occurrence by remember { mutableStateOf<Pair<kr.co.chagok.data.ScheduleEntity, java.time.LocalDate>?>(null) }
     var assetView by remember { mutableStateOf(vm.settings.assetView) }
     var budgetOpen by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -203,7 +205,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
             vm.requestNew.value = false
             moreOpen = false; budgetOpen = false; lockOpen = false; remindOpen = false; familyOpen = false; settingsOpen = false; searchOpen = false; managingCategories = false; collectOpen = false; inboxOpen = false
             recurOpen = false; scheduleNew = false; scheduleEdit = null; installmentId = 0L; assetCreating = false; assetEditing = null
-            inboxDraft = null; confirmRun = null; editing = null
+            inboxDraft = null; confirmRun = null; occurrence = null; editing = null
             vm.goToday(); creating = true
         }
     }
@@ -265,6 +267,13 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     BackHandler(pager.currentPage != startPage && selection.isEmpty()) { scope.launch { pager.animateScrollToPage(startPage) } }
     BackHandler(selection.isNotEmpty()) { vm.clearSelection() }
     // 되돌리기 줄은 5초 뒤 사라짐
+    // 확실한 정기지출 알림은 알아서 연결 (0.46.0): 알려만 줌. 알림 → 처리 완료에서 되돌리기
+    LaunchedEffect(Unit) {
+        vm.autoLinked.collect { names ->
+            val t = if (names.size == 1) "'${names[0]}' 정기지출을 알림과 연결했어요" else "정기지출 ${names.size}건을 알림과 연결했어요"
+            android.widget.Toast.makeText(context, t, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     LaunchedEffect(lastDeleted) { if (lastDeleted.isNotEmpty()) { kotlinx.coroutines.delay(5000); vm.lastDeleted.value = emptyList() } }
     val bottom = WindowInsets.navigationBars.asPaddingValues()
     val data by vm.data.collectAsStateWithLifecycle()
@@ -281,12 +290,17 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
                 when (page) {
                     0 -> kr.co.chagok.ui.home.Dashboard(vm, bottom, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true },
                         onInbox = { inboxOpen = true }, onMore = { moreOpen = true }, onBudget = { budgetOpen = true }, onRecur = { recurOpen = true },
+                        onOccurrence = { p -> val sc = p.schedule; if (sc != null) occurrence = sc to p.date else recurOpen = true },
                         onAllEntries = { vm.setTab(0); scope.launch { pager.animateScrollToPage(1) } }) { editing = it }
                     1 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true }, onBudget = { budgetOpen = true }) { editing = it }
                     2 -> StatsScreen(vm, bottom, onRecur = { recurOpen = true }) { editing = it }
                     else -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
                 }
             }
+        }
+        occurrence?.let { (sc, d) ->
+            kr.co.chagok.ui.recur.OccurrenceSheet(vm, sc, d, onLinked = { t -> occurrence = null; android.widget.Toast.makeText(context, t, android.widget.Toast.LENGTH_SHORT).show() },
+                onEdit = { occurrence = null; confirmRun = sc to d }, onDismiss = { occurrence = null })
         }
         if (selection.isNotEmpty()) {
             SelectionBar(data.entries.filter { it.id in selection }, onCopy = {

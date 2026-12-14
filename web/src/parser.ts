@@ -14,7 +14,9 @@ export interface Parsed {
 
 const MONEY = () => /(?<![\d,./-])(\d{1,3}(?:,\d{3})+|\d+)\s*(?:원|KRW)(?![A-Za-z])|₩\s*(\d{1,3}(?:,\d{3})+|\d+)(?![\d,])/gi
 const NEGATIVE_FIELD = /(?:잔액|누적(?:금액|이용액)?|누계|한도|포인트|적립|혜택|결제예정(?:금액)?|청구예정(?:금액)?)\s*[:：]?\s*$/
-const ACTION = /입금|출금|결제|승인|사용|취소|환불|송금|이체|금액/
+const ACTION = /입금|출금|결제|승인|사용|취소|환불|송금|이체|금액|납부|CMS|펌뱅킹/i
+/** 통장에서 밖으로 빠지는 자동 출금 (0.51.0): '출금'이라는 말이 없어도 지출 */
+const AUTO_DEBIT = /(자동\s*이체|자동\s*납부|자동\s*출금|CMS|펌\s*뱅킹|출금\s*이체|정기\s*출금|납부)/i
 const PARTY = () => /(?:^|[\s|])(?:이용\s*가맹점(?:명)?|가맹점(?:명)?|지출처|사용처|이용처|매장|거래처|입금자(?:명)?|보낸\s*분|송금인|의뢰인|받는\s*분|수취인|출금처|적요)\s*[:：]?\s*([^\n|]+)/g
 const FULL_DATE = () => /(?<!\d)(20\d{2})[./-](\d{1,2})[./-](\d{1,2})(?!\d)/g
 const SHORT_DATE = () => /(?<![\d./-])(\d{1,2})(?:[./-]|월\s*)(\d{1,2})(?:일)?(?![\d./-])/g
@@ -65,7 +67,8 @@ function run(title: string, body: string, postedAt: number, needAction: boolean)
   let kind =
     /(취소|환불)/.test(text) ? 'cancel'
     : /(카드\s*(대금|값)|신용카드\s*결제대금)/.test(text) ? 'card_bill'
-    : /(이체|송금)/.test(text) && !(text.includes('자동이체') && wd) ? 'transfer'
+    : AUTO_DEBIT.test(text) && !dep ? 'expense'
+    : /(이체|송금)/.test(text) ? 'transfer'
     : dep && !wd ? 'income'
     : (wd && !dep) || (!dep && /(승인|결제|사용)/.test(text)) ? 'expense'
     : 'unknown'

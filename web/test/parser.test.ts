@@ -160,3 +160,26 @@ describe('카톡 복사하고 닫기 (0.42.0)', () => {
     expect(() => new RegExp(SHORTCUT_PAY, 'u')).not.toThrow()
   })
 })
+
+// 통장에서 빠지는 자동 출금은 지출 (안드로이드 NotificationTest.autoDebits 와 같은 문장)
+const AUTO_DEBITS: [string, string, string, number][] = [
+  ['[Web발신]\n[국민] 12/13 09:02 자동이체 48,900원 코웨이 잔액 1,234,567원', 'expense', '코웨이', 48900],
+  ['[신한은행] 12/13 CMS출금 61,200원 KT통신요금 잔액 1,000,000원', 'expense', 'KT통신요금', 61200],
+  ['[우리은행] 12/13 자동납부 120,000원 삼성화재 잔액 880,000원', 'expense', '삼성화재', 120000],
+  ['[하나] 12/13 출금이체 550,000원 집주인 잔액 300,000원', 'expense', '집주인', 550000],
+  ['[농협] 12/13 펌뱅킹 33,000원 도시가스 잔액 1,000원', 'expense', '도시가스', 33000],
+  ['[국민] 12/25 자동이체 출금 예정 48,900원 코웨이', 'unknown', '코웨이', 48900],
+]
+describe('자동 출금은 이체가 아니라 지출', () => {
+  it.each(AUTO_DEBITS)('%s', (body, kind, party, amount) => {
+    const r = parsePasted(body, at)
+    expect([r?.kind, r?.amount, r?.party]).toEqual([kind, amount, party])
+  })
+  it('알림으로 와도 (출금이라는 말이 없어도) 담음', () => {
+    expect(parse('국민은행', '[국민] 12/13 09:02 자동이체 48,900원 코웨이', at)?.kind).toBe('expense')
+    expect(parse('신한 SOL', '12/13 CMS 61,200원 KT통신요금', at)?.kind).toBe('expense')
+  })
+  it('사람에게 보낸 송금은 그대로 이체', () => {
+    expect(parsePasted('[하나] 12/13 이체 300,000원 받는 분 홍길동', at)?.kind).toBe('transfer')
+  })
+})

@@ -25,7 +25,9 @@ object NotificationParser {
 
     private val MONEY = Pattern.compile("(?<![\\d,./-])(\\d{1,3}(?:,\\d{3})+|\\d+)\\s*(?:원|KRW)(?![A-Za-z])|₩\\s*(\\d{1,3}(?:,\\d{3})+|\\d+)(?![\\d,])", Pattern.CASE_INSENSITIVE)
     private val NEGATIVE_FIELD = Pattern.compile("(?:잔액|누적(?:금액|이용액)?|누계|한도|포인트|적립|혜택|결제예정(?:금액)?|청구예정(?:금액)?)\\s*[:：]?\\s*$")
-    private val ACTION = Pattern.compile("입금|출금|결제|승인|사용|취소|환불|송금|이체|금액")
+    private val ACTION = Pattern.compile("입금|출금|결제|승인|사용|취소|환불|송금|이체|금액|납부|CMS|펌뱅킹", Pattern.CASE_INSENSITIVE)
+    /** 통장에서 밖으로 빠지는 자동 출금 (0.46.0): '출금'이라는 말이 없어도 지출 */
+    private val AUTO_DEBIT = Regex("(?is)(자동\\s*이체|자동\\s*납부|자동\\s*출금|CMS|펌\\s*뱅킹|출금\\s*이체|정기\\s*출금|납부)")
     private val PARTY = Pattern.compile("(?:^|[\\s|])(?:이용\\s*가맹점(?:명)?|가맹점(?:명)?|지출처|사용처|이용처|매장|거래처|입금자(?:명)?|보낸\\s*분|송금인|의뢰인|받는\\s*분|수취인|출금처|적요)\\s*[:：]?\\s*([^\\n|]+)")
     private val FULL_DATE = Pattern.compile("(?<!\\d)(20\\d{2})[./-](\\d{1,2})[./-](\\d{1,2})(?!\\d)")
     private val SHORT_DATE = Pattern.compile("(?<![\\d./-])(\\d{1,2})(?:[./-]|월\\s*)(\\d{1,2})(?:일)?(?![\\d./-])")
@@ -75,7 +77,8 @@ object NotificationParser {
         var kind = when {
             text.contains(Regex("(?s)(취소|환불)")) -> "cancel"
             text.contains(Regex("(?s)(카드\\s*(대금|값)|신용카드\\s*결제대금)")) -> "card_bill"
-            text.contains(Regex("(?s)(이체|송금)")) && !(text.contains("자동이체") && wd) -> "transfer"
+            AUTO_DEBIT.containsMatchIn(text) && !dep -> "expense"
+            text.contains(Regex("(?s)(이체|송금)")) -> "transfer"
             dep && !wd -> "income"
             (wd && !dep) || (!dep && text.contains(Regex("(?s)(승인|결제|사용)"))) -> "expense"
             else -> "unknown"

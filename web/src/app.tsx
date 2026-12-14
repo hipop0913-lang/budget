@@ -17,7 +17,8 @@ import { InstallmentPage, RecurPage, ScheduleEditorPage } from './recurpage'
 import { endSelect, useSelection } from './selection'
 import { Splash, wantSplash } from './splash'
 import { StatsScreen } from './stats'
-import { addInbox, confirmRun, copyToToday, deleteEntries, firstTimeDrop, removeDrop, restoreEntries } from './store'
+import { OccurrenceSheet } from './occur'
+import { addInbox, autoLinkInbox, confirmRun, copyToToday, deleteEntries, firstTimeDrop, removeDrop, restoreEntries } from './store'
 import { inboxValues } from './suggest'
 import { getView, goToday, setTab as setListTab } from './view'
 
@@ -66,6 +67,8 @@ function Main() {
   const sel = useSelection()
   const [undo, setUndo] = useState<Entry[] | null>(null)
   const [collected, setCollected] = useState<Collected | null>(null)
+  // 홈의 정기지출 줄을 누르면 여는 회차 창 (0.51.0)
+  const [occur, setOccur] = useState<{ s: Schedule; date: string } | null>(null)
   const [introSeen, setIntroSeen] = useState(() => standalone() || kv.get('chagok.intro') === '1')
   // 로그인하러 다녀와도 문자를 잃지 않게 세션에 잠깐 둠 (원문은 서버에 안 보냄)
   const [sms, setSms] = useState<string | null>(() => { const t = takeSmsFromUrl(); if (t) kv.sset(SMS_KEY, t); return t ?? kv.sget(SMS_KEY) })
@@ -102,6 +105,15 @@ function Main() {
       removeDrop(d.id)
     }
   }, [s.drops, s.hid, s.loaded])
+
+  // 확실한 정기지출 알림은 알아서 연결 (0.51.0): 이름이 맞거나 금액이 똑같고 하루 안. 처리 완료에서 되돌릴 수 있음
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const done = autoLinkInbox()
+      if (done.length) toast(done.length === 1 ? `'${done[0].schedule.name}' 정기지출을 알림과 연결했어요` : `정기지출 ${done.length}건을 알림과 연결했어요`)
+    }, 400)
+    return () => clearTimeout(t)
+  }, [s.inbox, s.schedules, s.runs, s.entries, s.loaded, s.recurLoaded, s.hid])
 
   /** 새 내역: 날짜는 달력에서 고른 날 > 오늘 적은 마지막 날짜 > 오늘, 자산은 최근 지출 자산 */
   function newEntry(): Entry {
@@ -153,12 +165,13 @@ function Main() {
     case 'sms': body = <SmsPage onBack={back} onGuide={() => push({ name: 'guide' })} onPaste={() => push({ name: 'paste' })} onInbox={() => push({ name: 'inbox' })} />; break
     default: body = <>
       {tab === 0 && <Dashboard onSearch={() => push({ name: 'search' })} onInbox={() => push({ name: 'inbox' })} onMore={() => push({ name: 'more' })}
-        onBudget={() => push({ name: 'budget' })} onRecur={() => push({ name: 'recur' })} onAll={() => { setListTab(0); setTab(1); scrollTo(0, 0) }} onEdit={edit} />}
+        onBudget={() => push({ name: 'budget' })} onRecur={() => push({ name: 'recur' })} onOccurrence={p => { if (p.schedule) setOccur({ s: p.schedule, date: p.date }); else push({ name: 'recur' }) }} onAll={() => { setListTab(0); setTab(1); scrollTo(0, 0) }} onEdit={edit} />}
       {tab === 1 && <HomeScreen onEdit={edit} onSearch={() => push({ name: 'search' })} onBudget={() => push({ name: 'budget' })} onInbox={() => push({ name: 'inbox' })} />}
       {tab === 2 && <StatsScreen onEdit={edit} onRecur={() => push({ name: 'recur' })} />}
       {tab === 3 && <AssetsScreen onEditAsset={a => push({ name: 'asset', asset: a })} />}
       {tab === 1 && sel.size > 0 ? <SelectionBar onDone={list => setUndo(list)} />
         : <Nav active={tab} onSelect={i => { endSelect(); setTab(i); scrollTo(0, 0) }} onAdd={() => push({ name: 'edit', props: { start: newEntry() } })} />}
+      {occur && <OccurrenceSheet s={occur.s} date={occur.date} onClose={() => setOccur(null)} onEdit={() => { const o = occur; setOccur(null); confirm(o.s, o.date) }} />}
       {undo && !sel.size && (
         <div class="undobar" role="status">
           <span>{undo.length}건을 삭제했어요</span>

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kr.co.chagok.ChagokApp
 import kr.co.chagok.data.AssetEntity
 import kr.co.chagok.data.FavoriteEntity
@@ -299,9 +300,67 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 정기지출과 합치기: 이미 적힌 정기지출을 실제 금액 · 날짜 · 시각 · 카드로 고치거나, 아직이면 정기지출로 적음 */
     fun mergeInbox(item: InboxEntity, m: kr.co.chagok.collect.RecurMatch.Match, sms: EntryEntity, done: (Boolean) -> Unit = {}) = viewModelScope.launch {
+        done(mergeNow(item, m, sms))
+    }
+
+    /** 합치고, 문자에 찍힌 이름을 정기지출 거래처로 기억 (0.46.0, 거래처가 비어 있을 때만) */
+    private suspend fun mergeNow(item: InboxEntity, m: kr.co.chagok.collect.RecurMatch.Match, sms: EntryEntity): Boolean {
         val (entry, run) = kr.co.chagok.collect.RecurMatch.merged(m, sms)
         val id = runCatching { dao.mergeFromInbox(item.id, entry, run, System.currentTimeMillis()) }.getOrDefault(-1L)
-        done(id > 0)
+        if (id <= 0) return false
+        val fresh = recur.value.schedules.firstOrNull { it.id == m.schedule.id } ?: m.schedule
+        kr.co.chagok.collect.RecurMatch.learn(fresh, item.party)?.let { runCatching { dao.saveSchedule(it) } }
+        return true
+    }
+
+    // ---------- 회차 창 (0.46.0): 홈의 정기지출 줄을 누르면 ----------
+    /** 이 회차와 맞을 만한 확인 대기 알림 */
+    fun occurrenceCandidates(s: ScheduleEntity, date: String, items: List<InboxEntity> = pendingInbox.value) =
+        kr.co.chagok.collect.RecurMatch.candidates(s, date, items.filter { it.kind != "cancel" }, { it.kind }, { it.amount }, { it.party }, { it.date })
+
+    /** 고른 알림과 이 회차를 합침 (이름도 기억) */
+    fun linkOccurrence(item: InboxEntity, s: ScheduleEntity, date: String, done: (Boolean) -> Unit) = viewModelScope.launch {
+        val m = kr.co.chagok.collect.RecurMatch.occurrence(s, date, recur.value.runs, data.value.entries)
+        done(m != null && mergeNow(item, m, suggest(item).entry))
+    }
+
+    /** 이대로 입력: 정기지출 금액 그대로 그날 내역으로 */
+    fun enterOccurrence(s: ScheduleEntity, date: String, done: () -> Unit = {}) = viewModelScope.launch {
+        val id = dao.saveEntry(Recur.entryOf(s, LocalDate.parse(date)))
+        dao.saveRun(ScheduleRunEntity(s.id, date, id))
+        done()
+    }
+
+    /** 이번 달 건너뛰기 */
+    fun skipOccurrence(s: ScheduleEntity, date: String) = viewModelScope.launch { dao.saveRun(ScheduleRunEntity(s.id, date, -1)) }
+
+    /** 정기지출과 합친 알림인지 (그 알림 내역이 정기지출 회차 기록에 남아 있음) */
+    fun mergedEntryIds(r: RecurData = recur.value): Set<Long> = r.runs.mapNotNull { it.entryId.takeIf { id -> id > 0 } }.toSet()
+
+    /** 알아서 연결한 정기지출 이름들 (토스트용) */
+    val autoLinked = kotlinx.coroutines.flow.MutableSharedFlow<List<String>>(extraBufferCapacity = 4)
+    private val autoLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * 확실한 건 알아서 연결 (0.46.0, 시안 ①): 이름이 맞거나 금액이 똑같고 하루 안. 되돌린 알림 · 몇 분 안에 두 번 온 알림은 뺌.
+     * 한 회차에는 한 건만
+     */
+    private suspend fun autoLink() = autoLock.withLock {
+        val d = data.value; val r = recur.value
+        if (!d.loaded || r.schedules.isEmpty()) return@withLock
+        val items = pendingInbox.value
+        if (items.isEmpty()) return@withLock
+        val skip = settings.noAutoInbox
+        val twice = kr.co.chagok.collect.Matching.sameInInbox(items)
+        val used = HashSet<Pair<Long, String>>()
+        val names = ArrayList<String>()
+        for (item in items.sortedBy { it.postedAt }) {
+            if (item.id in skip || item.id in twice || item.kind == "cancel" || item.amount <= 0) continue
+            val m = recurMatch(item, data.value, recur.value) ?: continue
+            if (!m.auto || !used.add(m.schedule.id to m.date)) continue
+            if (mergeNow(item, m, suggest(item, data.value).entry)) names += m.schedule.name
+        }
+        if (names.isNotEmpty()) autoLinked.tryEmit(names)
     }
 
     /** 취소 알림을 원래 내역에 반영. 결과 문구를 돌려줌 */
@@ -323,6 +382,13 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     /** 저장한 알림 되돌리기: 그 알림으로 만든 내역을 지우고 다시 확인 대기로 (취소 반영은 되돌릴 수 없어 막음) */
     fun unsaveInbox(item: InboxEntity, done: (Boolean) -> Unit) = viewModelScope.launch {
         if (item.kind == "cancel") { done(false); return@launch }
+        // 정기지출과 합친 것: 그 회차는 지난 날이면 확인 대기, 앞날이면 기록을 지움. 다시 자동으로 묶지 않음
+        val runs = if (item.entryId > 0) dao.allScheduleRuns().filter { it.entryId == item.entryId } else emptyList()
+        if (runs.isNotEmpty()) {
+            val today = LocalDate.now().toString()
+            runs.forEach { if (it.date > today) dao.deleteRun(it) else dao.saveRun(it.copy(entryId = 0)) }
+            settings.noAutoInbox = settings.noAutoInbox + item.id
+        }
         dao.entry(item.entryId)?.let { dao.deleteEntry(it) }
         dao.markInbox(item.id, InboxStatus.PENDING, 0, 0)
         done(true)
@@ -346,10 +412,9 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
             val rm = kr.co.chagok.collect.RecurMatch.find(item.kind, item.amount, item.party, item.date, recur.value.schedules, recur.value.runs, d.entries + added)
             if (rm != null && item.id !in sameInbox) {
                 if (!rm.strong) { left++; continue }
-                val (entry, run) = kr.co.chagok.collect.RecurMatch.merged(rm, sg.entry)
-                val id = runCatching { dao.mergeFromInbox(item.id, entry, run, System.currentTimeMillis()) }.getOrDefault(-1L)
-                if (id <= 0) { left++; continue }
-                added += entry.copy(id = id); saved++; continue
+                val (entry, _) = kr.co.chagok.collect.RecurMatch.merged(rm, sg.entry)
+                if (!mergeNow(item, rm, sg.entry)) { left++; continue }
+                added += entry; saved++; continue
             }
             if (!sg.quick) { left++; continue }
             if (item.id in sameInbox || kr.co.chagok.collect.Matching.duplicate(sg.entry, d.entries + added) != null) { left++; continue }
@@ -505,6 +570,15 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         // 어느 내역에도 안 쓰는 영수증 사진 정리 (앱을 열 때 한 번)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { kr.co.chagok.data.Receipts.cleanup(getApplication(), kr.co.chagok.data.Receipts.referenced(dao.allEntries())) }
+        }
+        // 확인 대기 알림 · 정기지출 · 내역이 바뀌면 (잠깐 모아서) 확실한 정기지출 알림을 알아서 연결
+        viewModelScope.launch {
+            var job: kotlinx.coroutines.Job? = null
+            combine(pendingInbox, data, recur) { i, d, r -> Triple(i.size, d.loaded, r.schedules.size to r.runs.size) }.collect { (n, loaded, _) ->
+                if (n == 0 || !loaded) return@collect
+                job?.cancel()
+                job = launch { kotlinx.coroutines.delay(600); kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { autoLink() } } }
+            }
         }
         // 내역 · 예산이 바뀌면 홈 화면 위젯도 (잠깐 모아서) 새로 그림
         viewModelScope.launch {

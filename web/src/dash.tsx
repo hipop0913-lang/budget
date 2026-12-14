@@ -32,8 +32,8 @@ export function Logo({ height = 17 }: { height?: number }) {
   )
 }
 
-export function Dashboard({ onSearch, onInbox, onMore, onBudget, onRecur, onAll, onEdit }: {
-  onSearch: () => void; onInbox: () => void; onMore: () => void; onBudget: () => void; onRecur: () => void; onAll: () => void; onEdit: (e: Entry) => void
+export function Dashboard({ onSearch, onInbox, onMore, onBudget, onRecur, onOccurrence, onAll, onEdit }: {
+  onSearch: () => void; onInbox: () => void; onMore: () => void; onBudget: () => void; onRecur: () => void; onOccurrence: (p: PlanItem) => void; onAll: () => void; onEdit: (e: Entry) => void
 }) {
   const s = useStore()
   const v = useView()
@@ -86,7 +86,7 @@ export function Dashboard({ onSearch, onInbox, onMore, onBudget, onRecur, onAll,
       <InboxBanner onOpen={onInbox} />
       <Section title="다가오는 정기지출" icon="calendar" onMore={onRecur} badge={unconfirmed > 0 ? `미확인 ${unconfirmed}` : ''}>
         {!upcoming.length && <div class="dempty">예정된 정기지출이 없어요</div>}
-        {upcoming.map(i => <UpcomingRow key={i.date + i.title + i.sub} p={i} today={today} onClick={onRecur} />)}
+        {upcoming.map(i => <UpcomingRow key={i.date + i.title + i.sub} p={i} today={today} onClick={() => onOccurrence(i)} />)}
       </Section>
       <Section title="최근 내역" icon="rows" onMore={onAll}>
         {!recent.length && <div class="dempty">{future ? '아직 오지 않은 달이에요' : '이 달에는 기록이 없어요. 아래 + 로 남겨 보세요'}</div>}

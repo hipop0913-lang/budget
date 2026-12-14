@@ -19,6 +19,7 @@ interface LedgerDao {
     @Query("SELECT * FROM schedule_runs") suspend fun allScheduleRuns(): List<ScheduleRunEntity>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addRun(r: ScheduleRunEntity): Long
     @Upsert suspend fun saveRun(r: ScheduleRunEntity)
+    @Delete suspend fun deleteRun(r: ScheduleRunEntity)
     @Query("DELETE FROM schedule_runs WHERE scheduleId = :id") suspend fun deleteRunsOf(id: Long)
 
     // 할부

@@ -77,6 +77,7 @@ internal val WAITING = setOf(PlanStatus.TODAY, PlanStatus.SOON, PlanStatus.LATER
 fun Dashboard(
     vm: LedgerViewModel, bottom: PaddingValues,
     onSearch: () -> Unit, onInbox: () -> Unit, onMore: () -> Unit, onBudget: () -> Unit, onRecur: () -> Unit,
+    onOccurrence: (PlanItem) -> Unit,
     onAllEntries: () -> Unit, onEdit: (EntryEntity) -> Unit,
 ) {
     val c = LocalAppColors.current
@@ -155,7 +156,7 @@ fun Dashboard(
         item {
             Section("다가오는 정기지출", Icons.Calendar, "전체 보기", onRecur, badge = if (unconfirmed > 0) "미확인 $unconfirmed" else "") {
                 if (upcoming.isEmpty()) Text("예정된 정기지출이 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
-                upcoming.forEachIndexed { i, p -> if (i > 0) Line(); UpcomingRow(p, today, onRecur) }
+                upcoming.forEachIndexed { i, p -> if (i > 0) Line(); UpcomingRow(p, today) { onOccurrence(p) } }
             }
         }
         // 6) 최근 내역

@@ -69,10 +69,10 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
   }), [s.inbox, s.entries, s.categories, s.assets, s.schedules, s.runs])
   // 일괄 저장: 확실하고 다른 알림 · 기존 내역과 겹치지 않는 것, 그리고 정기지출과 확실히 같은 것(합침)
   const quick = rows.filter(r => !same.has(r.it.id) && r.it.kind !== 'cancel' && (r.rm ? r.rm.strong : r.g.quick && !r.dupe))
-  const merge = (it: InboxItem, m: RecurMatch, e: Entry) => { mergeRecurring(m, e, it.id); toast(`정기지출 '${m.schedule.name}'에 합쳤어요`) }
+  const merge = (it: InboxItem, m: RecurMatch, e: Entry) => { mergeRecurring(m, e, it.id, it.party); toast(`정기지출 '${m.schedule.name}'에 합쳤어요`) }
   const quickSave = (it: InboxItem, g: Suggestion) => { const d = duplicateOf(g.entry, s.entries); if (d) setDup({ it, e: g.entry, d }); else act.quick(it, g) }
   const saveAll = () => {
-    quick.forEach(r => { if (r.rm) mergeRecurring(r.rm, r.g.entry, r.it.id); else savedInbox(r.it.id, saveEntry(r.g.entry)) })
+    quick.forEach(r => { if (r.rm) mergeRecurring(r.rm, r.g.entry, r.it.id, r.it.party); else savedInbox(r.it.id, saveEntry(r.g.entry)) })
     const left = rows.length - quick.length
     toast(`${quick.length}건 저장했어요${left > 0 ? ` · 확인이 필요한 ${left}건은 남겨뒀어요` : ''}`)
   }
@@ -179,8 +179,9 @@ function EntryLine({ e, icons, right }: { e: Entry; icons: Map<string, string>; 
 /** 처리 완료 · 제외 한 줄: 저장 취소 · 되돌리기 */
 function HistoryRow({ it }: { it: InboxItem }) {
   const saved = it.status === 'saved'
-  const badge = !saved ? '제외함' : it.cancelApplied || it.kind === 'cancel' ? '취소 반영' : it.merged ? '합침' : '저장됨'
+  const badge = !saved ? '제외함' : it.cancelApplied || it.kind === 'cancel' ? '취소 반영' : it.merged ? '정기지출' : '저장됨'
   const canUnsave = saved && !it.cancelApplied && !it.merged && it.kind !== 'cancel' && !!it.entryId
+  const canUnmerge = saved && it.merged && !!it.entryId
   return (
     <div class="card ibx-h">
       <div class="grow">
@@ -189,6 +190,7 @@ function HistoryRow({ it }: { it: InboxItem }) {
       </div>
       <span class={`st ${saved ? 'on' : ''}`}>{badge}</span>
       {canUnsave && <button aria-label="저장한 내역 지우고 다시 확인 대기로" onClick={() => { unsaveInbox(it); toast('저장한 내역을 지우고 확인 대기로 돌렸어요') }}>저장 취소</button>}
+      {canUnmerge && <button aria-label="정기지출 연결 되돌리기" onClick={() => { unsaveInbox(it); toast('연결을 풀고 확인 대기로 돌렸어요') }}>되돌리기</button>}
       {!saved && <button aria-label="다시 확인 대기로" onClick={() => restoreInbox(it)}>되돌리기</button>}
     </div>
   )

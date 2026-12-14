@@ -280,7 +280,12 @@ export interface RecurMatch {
   entry?: Entry
   /** 금액이 똑같거나 가게 이름이 맞음: 일괄 저장에서 바로 합침 */
   strong: boolean
+  /** 묻지 않고 바로 합쳐도 되는 것: 이름이 맞거나, 금액이 똑같고 하루 안 */
+  auto?: boolean
 }
+
+/** 문자 날짜 앞뒤 며칠까지 같은 회차로 볼지 */
+export const MATCH_WINDOW = 5
 
 const normName = (s: string) => s.replace(/ /g, '').toLowerCase()
 export function sameScheduleName(party: string, s: Schedule): boolean {
@@ -290,35 +295,83 @@ export function sameScheduleName(party: string, s: Schedule): boolean {
 }
 /** ±10% */
 export const nearAmount = (amount: number, planned: number) => planned > 0 && amount > 0 && Math.abs(amount - planned) * 10 <= planned
+/** 금액이 맞는지: ±10%, 이름이 맞으면 절반~두 배(요금이 바뀌는 정기지출) */
+export const amountOk = (amount: number, planned: number, named: boolean) =>
+  nearAmount(amount, planned) || (named && planned > 0 && amount > 0 && amount * 2 >= planned && amount <= planned * 2)
+
+/** 합친 뒤 기억할 이름: 정기지출 거래처가 비어 있고, 이름이 아직 안 맞을 때만 */
+export function learnName(s: Schedule, party: string): string | null {
+  const p = (party || '').trim()
+  return p.length >= 2 && !(s.counterparty || '').trim() && !sameScheduleName(p, s) ? p : null
+}
 
 /**
- * 같은 종류(지출 · 수입), 금액 ±10%, 돌아오는 날이 문자 날짜 앞뒤 3일 안. 매일 반복은 뺌.
+ * 같은 종류(지출 · 수입), 금액 ±10%, 돌아오는 날이 문자 날짜 앞뒤 5일 안. 매일 반복은 뺌.
+ * 이체로 읽힌 출금 알림도 지출 정기지출과 비교. 이름이 맞으면 금액이 절반~두 배여도 같은 건.
  * 건너뛴 날, 이미 문자로 확인한 내역(시각이 채워진 내역)은 묶지 않음
  */
 export function recurMatch(kind: string, amount: number, party: string, date: string, r: RecurData, entries: Entry[], today: string): RecurMatch | null {
-  const k = kind === 'expense' ? Kind.EXPENSE : kind === 'income' ? Kind.INCOME : null
+  const k = kind === 'expense' || kind === 'transfer' ? Kind.EXPENSE : kind === 'income' ? Kind.INCOME : null
   if (k === null || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
   const runs = new Map(r.runs.map(x => [runId(x.schedule, x.date), x]))
   const byId = new Map(entries.map(e => [e.id, e]))
   const found: [RecurMatch, number][] = []
   for (const s of r.schedules) {
-    if (!s.enabled || s.kind !== k || s.freq === Freq.DAILY || !nearAmount(amount, s.amount)) continue
-    for (const at of Recur.between(s.startDate, s.freq, s.anchor, plusDays(date, -3), plusDays(date, 3))) {
+    const named = sameScheduleName(party, s)
+    if (!s.enabled || s.kind !== k || s.freq === Freq.DAILY || !amountOk(amount, s.amount, named)) continue
+    for (const at of Recur.between(s.startDate, s.freq, s.anchor, plusDays(date, -MATCH_WINDOW), plusDays(date, MATCH_WINDOW))) {
       const run = runs.get(runId(s.id, at))
-      const strong = amount === s.amount || sameScheduleName(party, s)
+      const dist = Math.abs(daysBetween(date, at))
+      const strong = amount === s.amount || named
+      const auto = named || (amount === s.amount && dist <= 1)
       let m: RecurMatch | null = null
-      if (!run) m = { schedule: s, date: at, state: at > today ? 'EARLY' : 'WAITING', strong }
-      else if (run.state === 'pending') m = { schedule: s, date: at, state: 'WAITING', strong }
+      if (!run) m = { schedule: s, date: at, state: at > today ? 'EARLY' : 'WAITING', strong, auto }
+      else if (run.state === 'pending') m = { schedule: s, date: at, state: 'WAITING', strong, auto }
       else if (run.state === 'done') {
         const e = byId.get(run.entry)
-        if (e && !e.time && e.kind === k) m = { schedule: s, date: at, state: 'POSTED', entry: e, strong }
+        if (e && !e.time && e.kind === k) m = { schedule: s, date: at, state: 'POSTED', entry: e, strong, auto }
       }
-      if (m) found.push([m, Math.abs(daysBetween(date, at))])
+      if (m) found.push([m, dist])
     }
   }
-  found.sort((a, b) => Number(b[0].schedule.amount === amount) - Number(a[0].schedule.amount === amount)
-    || Number(sameScheduleName(party, b[0].schedule)) - Number(sameScheduleName(party, a[0].schedule)) || a[1] - b[1])
+  found.sort((a, b) => Number(sameScheduleName(party, b[0].schedule)) - Number(sameScheduleName(party, a[0].schedule))
+    || Number(b[0].schedule.amount === amount) - Number(a[0].schedule.amount === amount) || a[1] - b[1])
   return found[0]?.[0] ?? null
+}
+
+/**
+ * 회차 창(0.51.0): 이 정기지출 회차와 맞을 만한 알림. 같은 종류(지출 정기지출엔 지출 · 이체), 앞뒤 7일,
+ * 금액 ±30% 이거나 이름이 맞음. 이름 → 금액 똑같음 → 금액 차이 → 날짜 차이 순. 안드로이드 RecurMatch.candidates 와 같은 규칙
+ */
+export function occurrenceCandidates<T extends { kind: string; amount: number; party: string; date: string }>(s: Schedule, date: string, items: T[]): { item: T; why: string }[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return []
+  const kindOf = (k: string) => (k === 'expense' || k === 'transfer' ? Kind.EXPENSE : k === 'income' ? Kind.INCOME : null)
+  const out: { item: T; why: string; named: boolean; dist: number }[] = []
+  for (const it of items) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(it.date) || kindOf(it.kind) !== s.kind || it.amount <= 0) continue
+    const dist = daysBetween(date, it.date)
+    const named = sameScheduleName(it.party, s)
+    if (Math.abs(dist) > 7 || (!named && Math.abs(it.amount - s.amount) * 10 > s.amount * 3)) continue
+    const why = [
+      named ? '이름이 맞아요' : '',
+      it.amount === s.amount ? '금액이 같아요' : `${Math.abs(it.amount - s.amount).toLocaleString('ko-KR')}원 차이`,
+      dist === 0 ? '같은 날' : dist < 0 ? `${-dist}일 먼저` : `${dist}일 늦게`,
+    ].filter(Boolean).join(' · ')
+    out.push({ item: it, why, named, dist: Math.abs(dist) })
+  }
+  out.sort((a, b) => Number(b.named) - Number(a.named) || Number(b.item.amount === s.amount) - Number(a.item.amount === s.amount)
+    || Math.abs(a.item.amount - s.amount) - Math.abs(b.item.amount - s.amount) || a.dist - b.dist)
+  return out.map(({ item, why }) => ({ item, why }))
+}
+
+/** 회차 창에서 고른 알림과 합칠 때 쓰는 회차 (건너뛴 날 · 이미 문자로 확인한 날은 null) */
+export function occurrenceMatch(s: Schedule, date: string, runs: Run[], entries: Entry[], today: string): RecurMatch | null {
+  const run = runs.find(r => r.schedule === s.id && r.date === date)
+  if (!run) return { schedule: s, date, state: date > today ? 'EARLY' : 'WAITING', strong: true }
+  if (run.state === 'pending') return { schedule: s, date, state: 'WAITING', strong: true }
+  if (run.state === 'skipped') return null
+  const e = entries.find(x => x.id === run.entry)
+  return e && !e.time ? { schedule: s, date, state: 'POSTED', entry: e, strong: true } : null
 }
 
 /** 합친 결과: 저장할 내역과 남길 기록(POSTED 는 기록 그대로라 null). 분류 · 메모 · 이름은 정기지출 것 */

@@ -97,6 +97,8 @@ fun InboxScreen(vm: LedgerViewModel, onBack: () -> Unit, onSettings: () -> Unit,
     val data by vm.data.collectAsStateWithLifecycle()
     val pending by vm.pendingInbox.collectAsStateWithLifecycle()
     val handled by vm.handledInbox.collectAsStateWithLifecycle()
+    val recurAll by vm.recur.collectAsStateWithLifecycle()
+    val mergedIds = remember(recurAll) { vm.mergedEntryIds(recurAll) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var original by remember { mutableStateOf<InboxEntity?>(null) }
     var dup by remember { mutableStateOf<Triple<InboxEntity, EntryEntity, kr.co.chagok.collect.Matching.Dup>?>(null) } // 알림, 저장할 내역, 비슷한 내역
@@ -161,8 +163,11 @@ fun InboxScreen(vm: LedgerViewModel, onBack: () -> Unit, onSettings: () -> Unit,
         } else {
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
                 if (handled.isEmpty()) item { Text("처리한 알림이 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(24.dp)) }
-                items(handled, key = { it.id }) { item -> HistoryRow(item, onOriginal = { original = item }, onRestore = { vm.restoreInbox(item) },
-                    onUnsave = { vm.unsaveInbox(item) { ok -> toast(if (ok) "저장한 내역을 지우고 확인 대기로 돌렸어요" else "취소 반영은 되돌릴 수 없어요. 원래 내역을 직접 고쳐 주세요") } }) }
+                items(handled, key = { it.id }) { item ->
+                    val merged = item.status == InboxStatus.SAVED && item.entryId > 0 && item.entryId in mergedIds
+                    HistoryRow(item, merged, onOriginal = { original = item }, onRestore = { vm.restoreInbox(item) },
+                        onUnsave = { vm.unsaveInbox(item) { ok -> toast(if (!ok) "취소 반영은 되돌릴 수 없어요. 원래 내역을 직접 고쳐 주세요" else if (merged) "연결을 풀고 확인 대기로 돌렸어요" else "저장한 내역을 지우고 확인 대기로 돌렸어요") } })
+                }
                 if (handled.isNotEmpty()) item {
                     Text("처리 내역 비우기", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 20.dp, top = 14.dp).clip(RoundedCornerShape(8.dp)).clickable { askClear = true }.padding(6.dp))
@@ -290,7 +295,7 @@ private fun androidx.compose.foundation.layout.RowScope.Btn(label: String, bg: C
 }
 
 @Composable
-private fun HistoryRow(item: InboxEntity, onOriginal: () -> Unit, onRestore: () -> Unit, onUnsave: () -> Unit) {
+private fun HistoryRow(item: InboxEntity, merged: Boolean, onOriginal: () -> Unit, onRestore: () -> Unit, onUnsave: () -> Unit) {
     val c = LocalAppColors.current
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c, 18.dp).clickable(onClick = onOriginal).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -304,10 +309,11 @@ private fun HistoryRow(item: InboxEntity, onOriginal: () -> Unit, onRestore: () 
         }
         val saved = item.status == InboxStatus.SAVED
         Box(Modifier.clip(RoundedCornerShape(10.dp)).background(if (saved) c.incSoft else c.card2).padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Text(if (saved) (if (item.kind == "cancel") "취소 반영" else "저장됨") else "제외함", color = if (saved) c.incInk else c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(if (saved) (if (item.kind == "cancel") "취소 반영" else if (merged) "정기지출" else "저장됨") else "제외함", color = if (saved) c.incInk else c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
-        if (saved && item.kind != "cancel" && item.entryId > 0) Text("저장 취소", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onUnsave).padding(6.dp).semantics { contentDescription = "저장한 내역 지우고 다시 확인 대기로" })
+        if (saved && item.kind != "cancel" && item.entryId > 0) Text(if (merged) "되돌리기" else "저장 취소", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onUnsave).padding(6.dp)
+                .semantics { contentDescription = if (merged) "정기지출 연결 되돌리기" else "저장한 내역 지우고 다시 확인 대기로" })
         if (!saved) Text("되돌리기", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onRestore).padding(6.dp).semantics { contentDescription = "다시 확인 대기로" })
     }

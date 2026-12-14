@@ -1,6 +1,7 @@
 // Firebase(같은 프로젝트) 연결 · 가족 가계부 읽고 쓰기.
 // 문서 형식 · 규칙은 안드로이드 차곡과 같음 (docs/family-sync.md): 쓸 때 updatedBy = 나, 지울 때 deleted: true
 import { getPrefs, setPrefs } from './prefs'
+import { sameInInbox, suggestInbox } from './suggest'
 import { FirebaseApp, initializeApp } from 'firebase/app'
 import {
   Auth, GoogleAuthProvider, browserLocalPersistence, browserPopupRedirectResolver, connectAuthEmulator, getRedirectResult,
@@ -15,7 +16,7 @@ import {
   favoriteToDoc, groupFromDoc, newUid, noteFromDoc, todaySeoul, SEP, Kind, AssetKind, Ownership,
 } from './model'
 import {
-  Installment, Part, Recur, RecurMatch, Run, Schedule, installmentFromDoc, mergedEntry, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
+  Installment, Part, Recur, RecurMatch, Run, Schedule, installmentFromDoc, learnName, occurrenceMatch, recurMatch, mergedEntry, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
 } from './recur'
 
 export interface User { uid: string; name: string; email: string }
@@ -46,6 +47,8 @@ export interface InboxItem {
   merged: boolean
   /** 취소 문자를 원래 내역에 반영함 (되돌릴 수 없음) */
   cancelApplied: boolean
+  /** 정기지출 자동 연결을 되돌린 알림: 다시 자동으로 묶지 않음 (0.51.0) */
+  noAuto: boolean
 }
 
 /** 단축어가 사파리 없이 보낸 문자. drops/{key}/items/{id} */
@@ -81,6 +84,8 @@ export interface State {
   pending: number
   /** 첫 자료를 받았는지 */
   loaded: boolean
+  /** 정기지출 · 회차 기록을 서버에서 한 번 받음 (자동 연결은 그 뒤에만) */
+  recurLoaded: boolean
   /** 가족에서 빠졌거나 가족이 없어짐 */
   removed: boolean
   /** 문자 우편함 주소 (undefined = 아직 모름, null = 없음) */
@@ -92,7 +97,7 @@ export interface State {
 
 const initial: State = {
   configured: false, loading: true, user: null, hid: undefined, household: null, entries: [], categories: [], assets: [], budgets: [],
-  groups: [], favorites: [], notes: [], schedules: [], runs: [], installments: [], parts: [], inbox: [], inboxDone: [], monthStart: 1, pending: 0, loaded: false, removed: false, dropKey: undefined, drops: [], error: '',
+  groups: [], favorites: [], notes: [], schedules: [], runs: [], installments: [], parts: [], inbox: [], inboxDone: [], monthStart: 1, pending: 0, loaded: false, recurLoaded: false, removed: false, dropKey: undefined, drops: [], error: '',
 }
 
 let state: State = initial
@@ -190,6 +195,8 @@ function listen(hid: string) {
   stopListening()
   // 내역 · 분류 · 자산을 다 받아야 '받음' (처음 열 때 빈 캐시만 보고 판단하지 않게)
   const got = new Set<string>()
+  const recurGot = new Set<string>()
+  const recurReady = (what: string, q: { metadata: { fromCache: boolean } }) => { if (!q.metadata.fromCache) recurGot.add(what); return recurGot.size === 2 }
   const ready = (what: string, q: { empty: boolean; metadata: { fromCache: boolean } }) => {
     if (!q.metadata.fromCache || !q.empty) got.add(what)
     return got.size === 3
@@ -258,12 +265,12 @@ function listen(hid: string) {
     const today = todaySeoul()
     q.forEach(d => { if (d.get('deleted') !== true) list.push(scheduleFromDoc(d.id, d.data(), today)) })
     list.sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
-    set({ schedules: list })
+    set({ schedules: list, recurLoaded: recurReady('schedules', q) })
   }, fail))
   unsubs.push(onSnapshot(collection(db!, 'households', hid, 'schedule_runs'), q => {
     const list: Run[] = []
     q.forEach(d => { if (d.get('deleted') !== true) list.push(runFromDoc(d.id, d.data())) })
-    set({ runs: list })
+    set({ runs: list, recurLoaded: recurReady('runs', q) })
   }, fail))
   unsubs.push(onSnapshot(collection(db!, 'households', hid, 'installments'), q => {
     const list: Installment[] = []
@@ -304,7 +311,7 @@ function listenInbox(uid: string) {
         time: String(v.time ?? ''), dateFromText: v.dateFromText === true, account: String(v.account ?? ''), salary: v.salary === true,
         receivedAt: Number(v.receivedAt ?? 0), hid: String(v.hid ?? ''),
         status: v.status === 'saved' || v.status === 'ignored' ? v.status : 'pending', entryId: String(v.entryId ?? ''), handledAt: Number(v.handledAt ?? 0),
-        merged: v.merged === true, cancelApplied: v.cancelApplied === true,
+        merged: v.merged === true, cancelApplied: v.cancelApplied === true, noAuto: v.noAuto === true,
       })
     })
     list.sort((a, b) => b.receivedAt - a.receivedAt)
@@ -320,7 +327,7 @@ const sameItem = (a: InboxValues, b: InboxItem) =>
   a.kind === b.kind && a.amount === b.amount && a.party === b.party && a.date === b.date && a.time === b.time
 
 /** 담기. 서버에 올라가면 'saved', 이미 있으면 'same', 인터넷이 없어 기기에만 있으면 'later' */
-type InboxValues = Omit<InboxItem, 'id' | 'receivedAt' | 'hid' | 'status' | 'entryId' | 'handledAt' | 'merged' | 'cancelApplied'>
+type InboxValues = Omit<InboxItem, 'id' | 'receivedAt' | 'hid' | 'status' | 'entryId' | 'handledAt' | 'merged' | 'cancelApplied' | 'noAuto'>
 export async function addInbox(v: InboxValues): Promise<'saved' | 'same' | 'later'> {
   // 이미 저장 · 제외한 같은 문자도 다시 담지 않음
   if (inboxMine(state.hid).some(x => sameItem(v, x))) return 'same'
@@ -404,7 +411,7 @@ export function removeDrop(id: string) {
   deleteDoc(doc(db!, 'drops', key, 'items', id)).catch(() => {})
 }
 
-function markInbox(id: string, v: Partial<Pick<InboxItem, 'status' | 'entryId' | 'handledAt' | 'merged' | 'cancelApplied'>>) {
+function markInbox(id: string, v: Partial<Pick<InboxItem, 'status' | 'entryId' | 'handledAt' | 'merged' | 'cancelApplied' | 'noAuto'>>) {
   // 화면은 바로 바꾸고(서버 응답을 기다리지 않음), 서버에는 고친 칸만
   inboxAll = inboxAll.map(x => (x.id === id ? { ...x, ...v } : x))
   set({ inbox: inboxOf(state.hid), inboxDone: inboxDoneOf(state.hid) })
@@ -415,11 +422,21 @@ export const savedInbox = (id: string, entryId: string, extra: { merged?: boolea
   markInbox(id, { status: 'saved', entryId, handledAt: Date.now(), merged: extra.merged ?? false, cancelApplied: extra.cancelApplied ?? false })
 export const ignoreInbox = (id: string) => markInbox(id, { status: 'ignored', entryId: '', handledAt: Date.now() })
 /** 되돌리기: 다시 확인 대기로 */
-export const restoreInbox = (it: InboxItem) => markInbox(it.id, { status: 'pending', entryId: '', handledAt: 0, merged: false, cancelApplied: false })
-/** 저장 취소: 그 알림으로 만든 내역을 지우고 확인 대기로. 취소 반영 · 정기지출 합침은 되돌리지 않음 */
+export const restoreInbox = (it: InboxItem) => markInbox(it.id, { status: 'pending', entryId: '', handledAt: 0, merged: false, cancelApplied: false, ...(it.merged ? { noAuto: true } : {}) })
+/**
+ * 저장 취소: 그 알림으로 만든 내역을 지우고 확인 대기로. 취소 반영은 되돌리지 않음.
+ * 정기지출과 합친 것(0.51.0): 내역을 지우고 그 회차는 지난 날이면 확인 대기, 앞날이면 기록을 지움
+ */
 export function unsaveInbox(it: InboxItem): boolean {
-  if (it.kind === 'cancel' || it.cancelApplied || it.merged || !it.entryId) return false
-  if (state.entries.some(e => e.id === it.entryId)) deleteEntry(it.entryId)
+  if (it.kind === 'cancel' || it.cancelApplied || !it.entryId) return false
+  if (it.merged) {
+    const today = todaySeoul()
+    const ws: Write[] = [gone('entries', it.entryId)]
+    for (const r of state.runs.filter(x => x.state === 'done' && x.entry === it.entryId)) {
+      ws.push(r.date > today ? gone('schedule_runs', runId(r.schedule, r.date)) : put('schedule_runs', runId(r.schedule, r.date), { schedule: r.schedule, date: r.date, state: 'pending', entry: '', deleted: false }))
+    }
+    commit(ws, '되돌리지 못했어요')
+  } else if (state.entries.some(e => e.id === it.entryId)) deleteEntry(it.entryId)
   restoreInbox(it)
   return true
 }
@@ -478,7 +495,7 @@ export async function join(inv: Invite, myName: string) {
     updatedAt: serverTimestamp(),
   }), 20000)
   await withTimeout(setDoc(metaRef(u.uid), { householdId: inv.hid, updatedAt: serverTimestamp() }), 20000)
-  set({ hid: inv.hid, removed: false, loaded: false })
+  set({ hid: inv.hid, removed: false, loaded: false, recurLoaded: false })
   listen(inv.hid)
 }
 
@@ -488,7 +505,7 @@ export async function leave() {
   await updateDoc(houseRef(hid), { [`members.${u.uid}`]: deleteField(), updatedAt: serverTimestamp() })
   await deleteDoc(metaRef(u.uid)).catch(() => {})
   stopListening()
-  set({ hid: null, household: null, entries: [], loaded: false })
+  set({ hid: null, household: null, entries: [], loaded: false, recurLoaded: false })
 }
 
 // ───── 관리자: 초대 코드 · 내보내기 · 가족 삭제 (안드로이드 Family.makeInvite · removeMember · deleteFamily 와 같은 문서) ─────
@@ -546,7 +563,7 @@ export async function deleteFamily() {
   await deleteDoc(houseRef(hid))
   await deleteDoc(metaRef(u.uid)).catch(() => {})
   stopListening()
-  set({ hid: null, household: null, entries: [], loaded: false })
+  set({ hid: null, household: null, entries: [], loaded: false, recurLoaded: false })
 }
 
 /** 이름 바꾸기 (안드로이드 Family.rename): 내 이름은 누구나, 가족 이름은 관리자만. 실패하면 까닭 */
@@ -704,14 +721,47 @@ export function confirmRun(s: Schedule, date: string, e: Entry) {
   commit([entryWrite(entry), put('schedule_runs', runId(s.id, date), { schedule: s.id, date, state: 'done', entry: entry.id, deleted: false })], '저장하지 못했어요')
   return entry.id
 }
-/** 문자를 정기지출과 합치기 (0.40.0): 내역(고치거나 새로) + 그날 기록을 한 묶음으로. 알림은 지움 */
-export function mergeRecurring(m: RecurMatch, sms: Entry, inboxId: string) {
+/**
+ * 문자를 정기지출과 합치기 (0.40.0): 내역(고치거나 새로) + 그날 기록을 한 묶음으로. 알림은 처리 완료로.
+ * 0.51.0: 문자에 찍힌 이름을 정기지출 거래처로 기억(비어 있을 때만) → 다음 달부터 이름으로 바로 찾음
+ */
+export function mergeRecurring(m: RecurMatch, sms: Entry, inboxId: string, party = '') {
   const { entry, run } = mergedEntry(m, sms)
   const ws: Write[] = [entryWrite(entry)]
   if (run) ws.push(put('schedule_runs', runId(run.schedule, run.date), { ...run, deleted: false }))
+  const learned = learnName(m.schedule, party)
+  if (learned) ws.push(patch('schedules', m.schedule.id, { counterparty: learned }))
   commit(ws, '정기지출과 합치지 못했어요')
   savedInbox(inboxId, entry.id, { merged: true })
   return entry
+}
+/**
+ * 확실한 건 알아서 연결 (0.51.0, 시안 ①): 확인 대기 알림 중 정기지출과 이름이 맞거나 금액이 똑같고 하루 안인 것을 합침.
+ * 되돌린 알림(noAuto) · 몇 분 안에 두 번 온 알림 · 취소 문자는 빼고, 한 회차에는 한 건만. 합친 건수를 돌려줌
+ */
+export function autoLinkInbox(): RecurMatch[] {
+  if (!state.hid || !state.loaded || !state.recurLoaded || !state.user || !state.inbox.length || !state.schedules.length) return []
+  const today = todaySeoul()
+  const twice = sameInInbox(state.inbox)
+  const used = new Set<string>()
+  const done: RecurMatch[] = []
+  const r = { schedules: state.schedules, runs: state.runs, installments: [], parts: [] }
+  for (const it of [...state.inbox].sort((a, b) => a.receivedAt - b.receivedAt)) {
+    if (it.noAuto || it.kind === 'cancel' || twice.has(it.id) || it.amount <= 0) continue
+    const m = recurMatch(it.kind, it.amount, it.party, it.date, r, state.entries, today)
+    if (!m?.auto || used.has(runId(m.schedule.id, m.date))) continue
+    used.add(runId(m.schedule.id, m.date))
+    mergeRecurring(m, suggestInbox(it, state.entries, state.categories, state.assets).entry, it.id, it.party)
+    done.push(m)
+  }
+  return done
+}
+/** 회차 창: 고른 알림과 이 회차를 합침 (이름도 기억). 이미 처리된 회차면 false */
+export function linkOccurrence(it: InboxItem, s: Schedule, date: string): boolean {
+  const m = occurrenceMatch(s, date, state.runs, state.entries, todaySeoul())
+  if (!m) return false
+  mergeRecurring(m, suggestInbox(it, state.entries, state.categories, state.assets).entry, it.id, it.party)
+  return true
 }
 export function skipRun(s: Schedule, date: string) {
   commit([put('schedule_runs', runId(s.id, date), { schedule: s.id, date, state: 'skipped', entry: '', deleted: false })], '건너뛰지 못했어요')

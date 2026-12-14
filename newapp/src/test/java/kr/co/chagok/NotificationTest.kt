@@ -82,6 +82,25 @@ class NotificationTest {
         }
     }
 
+    /** 통장에서 빠지는 자동 출금은 지출 (웹 parser.test.ts AUTO_DEBITS 와 같은 문장) */
+    @Test fun autoDebits() {
+        val cases = listOf(
+            listOf("[Web발신]\n[국민] 12/13 09:02 자동이체 48,900원 코웨이 잔액 1,234,567원", "expense", "코웨이", "48900"),
+            listOf("[신한은행] 12/13 CMS출금 61,200원 KT통신요금 잔액 1,000,000원", "expense", "KT통신요금", "61200"),
+            listOf("[우리은행] 12/13 자동납부 120,000원 삼성화재 잔액 880,000원", "expense", "삼성화재", "120000"),
+            listOf("[하나] 12/13 출금이체 550,000원 집주인 잔액 300,000원", "expense", "집주인", "550000"),
+            listOf("[농협] 12/13 펌뱅킹 33,000원 도시가스 잔액 1,000원", "expense", "도시가스", "33000"),
+            listOf("[국민] 12/25 자동이체 출금 예정 48,900원 코웨이", "unknown", "코웨이", "48900"),
+        )
+        for ((body, kind, party, amount) in cases) {
+            val r = NotificationParser.parsePasted(body, at, zone)
+            assertEquals(body, listOf(kind, amount, party), listOf(r?.kind, r?.amount?.toString(), r?.party))
+        }
+        assertEquals("expense", p("국민은행", "[국민] 12/13 09:02 자동이체 48,900원 코웨이")!!.kind)
+        assertEquals("expense", p("신한 SOL", "12/13 CMS 61,200원 KT통신요금")!!.kind)
+        assertEquals("transfer", NotificationParser.parsePasted("[하나] 12/13 이체 300,000원 받는 분 홍길동", at, zone)!!.kind)
+    }
+
     /** 끝에 붙은 승인·사용은 뺌, 카드 이름 줄은 거래처가 아님 (웹과 같게) */
     @Test fun partyTrailingVerb() {
         fun party(b: String) = NotificationParser.parsePasted(b, at, zone)!!.party

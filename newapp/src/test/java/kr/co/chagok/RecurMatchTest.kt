@@ -47,14 +47,71 @@ class RecurMatchTest {
         assertEquals("12월 10일 자동으로 적힌 17,000원", RecurMatch.describe(m, 17_000))
     }
 
-    @Test fun within10Percent_andThreeDays() {
+    @Test fun within10Percent_andFiveDays() {
         val m = find(58_320, "2026-12-11", "KT 통신요금")!!
         assertEquals("통신요금", m.schedule.name); assertEquals(State.EARLY, m.state); assertEquals("2026-12-12", m.date)
         assertTrue(m.strong) // 금액은 다르지만 이름이 맞음
         assertNull(find(63_000, "2026-12-12"))            // 10% 넘음
-        assertNull(find(17_000, "2026-12-14", r = emptyList(), entries = emptyList())) // 4일 차이
-        assertNotNull(find(17_000, "2026-12-13", r = emptyList(), entries = emptyList()))
+        assertNull(find(17_000, "2026-12-16", r = emptyList(), entries = emptyList())) // 6일 차이
+        assertNotNull(find(17_000, "2026-12-15", r = emptyList(), entries = emptyList()))
         assertNull(find(17_000, "2026-12-10", kind = "income")) // 종류가 다름
+    }
+
+    // 0.46.0: 자동이체 · 직접 이체, 이름으로 찾기, 알아서 연결 (웹 recurmatch.test.ts 와 같은 장면)
+    private val rent = ScheduleEntity(id = 3, uid = "s3", name = "월세", amount = 550_000, account = "생활비통장", freq = Freq.MONTHLY, anchor = 25,
+        startDate = "2026-01-25", nextDate = "2026-12-25", mode = ScheduleMode.CONFIRM)
+    private fun findR(amount: Long, date: String, party: String, kind: String = "transfer", list: List<ScheduleEntity> = listOf(rent)) =
+        RecurMatch.find(kind, amount, party, date, list, emptyList(), emptyList(), LocalDate.of(2026, 12, 30))
+
+    @Test fun transferOut_matchesExpenseSchedule() {
+        val m = findR(550_000, "2026-12-25", "홍길동")!!
+        assertEquals("월세", m.schedule.name); assertEquals(State.WAITING, m.state); assertTrue(m.strong); assertTrue(m.auto)
+        assertNull(findR(550_000, "2026-12-25", "홍길동", kind = "card_bill"))
+    }
+
+    @Test fun namedMatch_allowsHalfToDouble() {
+        val kt = findR(82_000, "2026-12-12", "KT통신요금", "expense", listOf(phone))!!
+        assertEquals("통신요금", kt.schedule.name); assertTrue(kt.strong); assertTrue(kt.auto)
+        assertNull(findR(82_000, "2026-12-12", "편의점", "expense", listOf(phone)))
+        assertNull(findR(120_000, "2026-12-12", "KT", "expense", listOf(phone)))
+    }
+
+    @Test fun autoOnlyWhenNamedOrExactWithinADay() {
+        assertTrue(findR(550_000, "2026-12-26", "")!!.auto)
+        assertFalse(findR(550_000, "2026-12-28", "")!!.auto)
+        assertFalse(findR(540_000, "2026-12-25", "")!!.auto)
+    }
+
+    @Test fun namedScheduleFirst() {
+        val other = ScheduleEntity(id = 4, uid = "s4", name = "관리비", amount = 550_000, freq = Freq.MONTHLY, anchor = 25, startDate = "2026-01-25", nextDate = "2026-12-25")
+        assertEquals(3L, findR(550_000, "2026-12-25", "홍길동", list = listOf(other, rent.copy(counterparty = "홍길동", amount = 560_000)))!!.schedule.id)
+    }
+
+    @Test fun learnsPartyName_onlyWhenBlank() {
+        assertEquals("홍길동", RecurMatch.learn(rent, " 홍길동 ")?.counterparty)
+        assertNull(RecurMatch.learn(rent, "월세"))
+        assertNull(RecurMatch.learn(phone, "케이티"))
+        assertNull(RecurMatch.learn(rent, "김"))
+    }
+
+    @Test fun occurrenceCandidates_sevenDaysAnd30PercentOrName() {
+        data class A(val id: String, val kind: String, val amount: Long, val party: String, val date: String)
+        val list = RecurMatch.candidates(rent, "2026-12-25", listOf(
+            A("a", "transfer", 550_000, "", "2026-12-24"), A("b", "expense", 380_000, "", "2026-12-25"),
+            A("c", "transfer", 300_000, "월세", "2026-12-31"), A("d", "income", 550_000, "", "2026-12-25"),
+            A("e", "transfer", 550_000, "", "2027-01-02"), A("f", "expense", 600_000, "", "2026-12-25"),
+        ), { it.kind }, { it.amount }, { it.party }, { it.date })
+        assertEquals(listOf("c", "a", "f"), list.map { it.item.id })
+        assertEquals(listOf("이름이 맞아요 · 250,000원 차이 · 6일 늦게", "금액이 같아요 · 1일 먼저", "50,000원 차이 · 같은 날"), list.map { it.why })
+    }
+
+    @Test fun occurrenceForLinking() {
+        val t = LocalDate.of(2026, 12, 30)
+        assertEquals(State.WAITING, RecurMatch.occurrence(rent, "2026-12-25", emptyList(), emptyList(), t)!!.state)
+        assertEquals(State.EARLY, RecurMatch.occurrence(rent, "2027-01-25", emptyList(), emptyList(), t)!!.state)
+        assertNull(RecurMatch.occurrence(rent, "2026-12-25", listOf(ScheduleRunEntity(3, "2026-12-25", -1)), emptyList(), t))
+        assertEquals(State.POSTED, RecurMatch.occurrence(netflix, "2026-12-10", runs, listOf(posted), today)!!.state)
+        assertNull(RecurMatch.occurrence(netflix, "2026-12-10", runs, listOf(posted.copy(time = "12:03")), today))
     }
 
     @Test fun similarAmountWithoutName_isWeak() {

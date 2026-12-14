@@ -139,6 +139,11 @@ class Settings(context: Context) {
         set(v) = prefs.edit().putString("calendar_view", v).apply()
 
     /** 고정지출 분류 정리(0.24.0)를 이 폰에서 했는지 */
+    /** 정기지출 자동 연결을 되돌린 알림 번호: 다시 자동으로 묶지 않음 (0.46.0) */
+    var noAutoInbox: Set<Long>
+        get() = prefs.getStringSet("no_auto_inbox", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
+        set(v) = prefs.edit().putStringSet("no_auto_inbox", v.map { it.toString() }.toSet()).apply()
+
     var categorySplitDone: Boolean
         get() = prefs.getBoolean("category_split_done", false)
         set(v) = prefs.edit().putBoolean("category_split_done", v).apply()

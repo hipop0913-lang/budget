@@ -721,3 +721,35 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .fam-inv b { font-size: 15px; font-weight: 800; }
 .fam-inv .code { font-size: 34px; font-weight: 900; letter-spacing: 4px; margin-top: 8px; }
 .fam-kick { display: block; width: 100%; text-align: left; margin-top: 18px; padding: 14px 0; color: var(--pri-ink); font-size: 17px; font-weight: 800; }
+
+/* 알림함 탭 · 처리 내역 · 같은 거래 · 원거래 찾기 (0.48.0, 앱과 같게) */
+.ibx-tabs { display: flex; gap: 6px; margin: 2px 0 6px; }
+.ibx-tabs button { height: 34px; padding: 0 14px; border-radius: 17px; background: var(--card); color: var(--sub); font-size: 13px; font-weight: 700; }
+.ibx-tabs button.on { background: var(--pri); color: var(--on-pri); }
+.ibx-h { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 12px 14px; border-radius: 18px; }
+.ibx-h .hd { display: flex; align-items: center; gap: 6px; }
+.ibx-h .pill { background: var(--card2); color: var(--sub); border-radius: 8px; padding: 2px 8px; font-size: 11px; font-weight: 800; }
+.ibx-h .when { color: var(--mut); font-size: 11px; }
+.ibx-h .t { font-size: 14px; font-weight: 600; margin-top: 6px; }
+.ibx-h .st { flex: none; border-radius: 10px; padding: 4px 8px; font-size: 12px; font-weight: 700; background: var(--card2); color: var(--sub); }
+.ibx-h .st.on { background: var(--inc-soft); color: var(--inc-ink, var(--inc)); }
+.ibx-h button { flex: none; padding: 6px; border-radius: 8px; color: var(--pri-ink, var(--pri)); font-size: 13px; font-weight: 700; }
+.ibx-clear { display: block; margin: 14px 4px 0; padding: 6px; border-radius: 8px; color: var(--sub); font-size: 13px; font-weight: 700; }
+.ibx-dup { padding: 0 2px 6px; }
+.ibx-dup .warnbox { display: flex; gap: 8px; align-items: center; background: #FFF3CC; color: #7A5600; border-radius: 14px; padding: 12px; }
+.ibx-dup .warnbox b { display: block; font-size: 14px; } .ibx-dup .warnbox small { display: block; font-size: 12px; }
+.ibx-dup .ibx-eline { margin-top: 10px; border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
+.ibx-dup .acts { display: flex; gap: 8px; margin-top: 14px; }
+.ibx-dup .acts button { flex: 1; height: 48px; border-radius: 14px; background: var(--card2); color: var(--ink); font-size: 14px; font-weight: 700; }
+.ibx-dup .acts button.solid { background: var(--pri); color: var(--on-pri); font-weight: 800; }
+.ibx-eline { display: flex; align-items: center; gap: 10px; text-align: left; }
+.ibx-eline .grow { min-width: 0; }
+.ibx-eline .grow b { display: block; font-size: 15px; font-weight: 600; color: var(--ink); }
+.ibx-eline .grow small { display: block; font-size: 12px; color: var(--sub); }
+.ibx-eline .r { text-align: right; flex: none; }
+.ibx-eline .r b { display: block; font-size: 15px; font-weight: 800; } .ibx-eline .r b.exp { color: var(--pri); } .ibx-eline .r b.inc { color: var(--inc); }
+.ibx-eline .r small { display: block; font-size: 11px; font-weight: 700; color: var(--sub); }
+.ibx-cancel .sub { font-size: 13px; color: var(--sub); }
+.ibx-cancel .mut { font-size: 12px; color: var(--mut); line-height: 1.45; margin: 6px 0 8px; }
+.ibx-cancel .list { max-height: 420px; overflow-y: auto; }
+.ibx-cancel .list button { display: block; width: 100%; margin: 4px 0; padding: 12px; border-radius: 14px; background: var(--card2); }

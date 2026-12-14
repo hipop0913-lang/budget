@@ -37,6 +37,15 @@ export interface InboxItem {
   receivedAt: number
   /** 받을 때 쓰던 가족 가계부 */
   hid: string
+  /** 확인 대기 · 저장함 · 제외함 (0.48.0: 처리해도 지우지 않고 '처리 완료 · 제외'에 둠. 예전 문서는 status 가 없어 확인 대기) */
+  status: 'pending' | 'saved' | 'ignored'
+  /** 저장한 내역 id (기존 내역과 연결했을 때도) */
+  entryId: string
+  handledAt: number
+  /** 정기지출에 합친 알림 (저장 취소 대신 내역에서 직접 고침) */
+  merged: boolean
+  /** 취소 문자를 원래 내역에 반영함 (되돌릴 수 없음) */
+  cancelApplied: boolean
 }
 
 /** 단축어가 사파리 없이 보낸 문자. drops/{key}/items/{id} */
@@ -65,6 +74,8 @@ export interface State {
   parts: Part[]
   /** 확인할 거래 알림 (지금 가족 가계부 것만, 최근 순) */
   inbox: InboxItem[]
+  /** 처리 완료 · 제외 (최근 것부터 200건) */
+  inboxDone: InboxItem[]
   monthStart: number
   /** 아직 서버에 안 올라간 내역 수 (인터넷 끊김) */
   pending: number
@@ -81,7 +92,7 @@ export interface State {
 
 const initial: State = {
   configured: false, loading: true, user: null, hid: undefined, household: null, entries: [], categories: [], assets: [], budgets: [],
-  groups: [], favorites: [], notes: [], schedules: [], runs: [], installments: [], parts: [], inbox: [], monthStart: 1, pending: 0, loaded: false, removed: false, dropKey: undefined, drops: [], error: '',
+  groups: [], favorites: [], notes: [], schedules: [], runs: [], installments: [], parts: [], inbox: [], inboxDone: [], monthStart: 1, pending: 0, loaded: false, removed: false, dropKey: undefined, drops: [], error: '',
 }
 
 let state: State = initial
@@ -89,7 +100,7 @@ const listeners = new Set<() => void>()
 export const getState = () => state
 export function subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn) } }
 function set(p: Partial<State>) {
-  if ('hid' in p && p.hid !== state.hid) p = { ...p, inbox: inboxOf(p.hid) }
+  if ('hid' in p && p.hid !== state.hid) p = { ...p, inbox: inboxOf(p.hid), inboxDone: inboxDoneOf(p.hid) }
   state = { ...state, ...p }
   listeners.forEach(f => f())
 }
@@ -277,7 +288,11 @@ function listen(hid: string) {
 // ───── 확인할 거래 알림: 단축어(사파리)에서 담고, 홈 화면 앱에서 확인. 둘은 기기 저장소를 나눠 쓰지 않아 서버를 거침 ─────
 
 const inboxCol = (uid: string) => collection(db!, 'users', uid, 'inbox')
-const inboxOf = (hid: string | null | undefined) => inboxAll.filter(x => !x.hid || x.hid === hid)
+const inboxMine = (hid: string | null | undefined) => inboxAll.filter(x => !x.hid || x.hid === hid)
+const inboxOf = (hid: string | null | undefined) => inboxMine(hid).filter(x => x.status === 'pending')
+const inboxDoneOf = (hid: string | null | undefined) => inboxMine(hid).filter(x => x.status !== 'pending').sort((a, b) => b.handledAt - a.handledAt).slice(0, 200)
+/** 처리한 지 90일 지난 알림은 지움 */
+const INBOX_KEEP = 90 * 86400000
 
 function listenInbox(uid: string) {
   inboxUnsub = onSnapshot(inboxCol(uid), q => {
@@ -288,23 +303,29 @@ function listenInbox(uid: string) {
         id: d.id, kind: String(v.kind ?? 'unknown'), amount: Number(v.amount ?? 0), party: String(v.party ?? ''), date: String(v.date ?? ''),
         time: String(v.time ?? ''), dateFromText: v.dateFromText === true, account: String(v.account ?? ''), salary: v.salary === true,
         receivedAt: Number(v.receivedAt ?? 0), hid: String(v.hid ?? ''),
+        status: v.status === 'saved' || v.status === 'ignored' ? v.status : 'pending', entryId: String(v.entryId ?? ''), handledAt: Number(v.handledAt ?? 0),
+        merged: v.merged === true, cancelApplied: v.cancelApplied === true,
       })
     })
     list.sort((a, b) => b.receivedAt - a.receivedAt)
-    inboxAll = list
-    set({ inbox: inboxOf(state.hid) })
+    const old = list.filter(x => x.status !== 'pending' && x.handledAt > 0 && Date.now() - x.handledAt > INBOX_KEEP)
+    old.forEach(x => deleteDoc(doc(inboxCol(uid), x.id)).catch(() => {}))
+    inboxAll = list.filter(x => !old.includes(x))
+    set({ inbox: inboxOf(state.hid), inboxDone: inboxDoneOf(state.hid) })
   }, () => { /* 못 받아도 가계부는 그대로 */ })
 }
 
 /** 같은 문자를 두 번 받았는지 (단축어가 두 번 돈 경우) */
-const sameItem = (a: Omit<InboxItem, 'id' | 'receivedAt' | 'hid'>, b: InboxItem) =>
+const sameItem = (a: InboxValues, b: InboxItem) =>
   a.kind === b.kind && a.amount === b.amount && a.party === b.party && a.date === b.date && a.time === b.time
 
 /** 담기. 서버에 올라가면 'saved', 이미 있으면 'same', 인터넷이 없어 기기에만 있으면 'later' */
-export async function addInbox(v: Omit<InboxItem, 'id' | 'receivedAt' | 'hid'>): Promise<'saved' | 'same' | 'later'> {
-  if (inboxOf(state.hid).some(x => sameItem(v, x))) return 'same'
+type InboxValues = Omit<InboxItem, 'id' | 'receivedAt' | 'hid' | 'status' | 'entryId' | 'handledAt' | 'merged' | 'cancelApplied'>
+export async function addInbox(v: InboxValues): Promise<'saved' | 'same' | 'later'> {
+  // 이미 저장 · 제외한 같은 문자도 다시 담지 않음
+  if (inboxMine(state.hid).some(x => sameItem(v, x))) return 'same'
   const ref = doc(inboxCol(state.user!.uid))
-  const p = setDoc(ref, { ...v, receivedAt: Date.now(), hid: state.hid ?? '' })
+  const p = setDoc(ref, { ...v, receivedAt: Date.now(), hid: state.hid ?? '', status: 'pending' })
   try { await withTimeout(p, 8000); return 'saved' } catch { return 'later' }
 }
 
@@ -383,14 +404,36 @@ export function removeDrop(id: string) {
   deleteDoc(doc(db!, 'drops', key, 'items', id)).catch(() => {})
 }
 
-/** 제외를 되돌릴 때: 같은 id 로 다시 */
-export function restoreInbox(it: InboxItem) {
-  const { id, ...v } = it
-  setDoc(doc(inboxCol(state.user!.uid), id), v).catch(() => set({ error: '되돌리지 못했어요' }))
+function markInbox(id: string, v: Partial<Pick<InboxItem, 'status' | 'entryId' | 'handledAt' | 'merged' | 'cancelApplied'>>) {
+  // 화면은 바로 바꾸고(서버 응답을 기다리지 않음), 서버에는 고친 칸만
+  inboxAll = inboxAll.map(x => (x.id === id ? { ...x, ...v } : x))
+  set({ inbox: inboxOf(state.hid), inboxDone: inboxDoneOf(state.hid) })
+  setDoc(doc(inboxCol(state.user!.uid), id), v, { merge: true }).catch(() => set({ error: '알림 상태를 바꾸지 못했어요' }))
 }
-
-export function removeInbox(id: string) {
-  deleteDoc(doc(inboxCol(state.user!.uid), id)).catch(() => set({ error: '알림을 지우지 못했어요' }))
+/** 저장함: 만든(또는 연결한) 내역 id 와 함께 '처리 완료'로 */
+export const savedInbox = (id: string, entryId: string, extra: { merged?: boolean; cancelApplied?: boolean } = {}) =>
+  markInbox(id, { status: 'saved', entryId, handledAt: Date.now(), merged: extra.merged ?? false, cancelApplied: extra.cancelApplied ?? false })
+export const ignoreInbox = (id: string) => markInbox(id, { status: 'ignored', entryId: '', handledAt: Date.now() })
+/** 되돌리기: 다시 확인 대기로 */
+export const restoreInbox = (it: InboxItem) => markInbox(it.id, { status: 'pending', entryId: '', handledAt: 0, merged: false, cancelApplied: false })
+/** 저장 취소: 그 알림으로 만든 내역을 지우고 확인 대기로. 취소 반영 · 정기지출 합침은 되돌리지 않음 */
+export function unsaveInbox(it: InboxItem): boolean {
+  if (it.kind === 'cancel' || it.cancelApplied || it.merged || !it.entryId) return false
+  if (state.entries.some(e => e.id === it.entryId)) deleteEntry(it.entryId)
+  restoreInbox(it)
+  return true
+}
+/** 처리 내역 비우기 (확인 대기와 가계부 내역은 그대로) */
+export function clearInboxHistory() {
+  const uid = state.user!.uid
+  const done = inboxDoneOf(state.hid)
+  inboxAll = inboxAll.filter(x => !done.includes(x))
+  set({ inboxDone: [] })
+  for (let i = 0; i < done.length; i += 400) {
+    const b = writeBatch(db!)
+    done.slice(i, i + 400).forEach(x => b.delete(doc(inboxCol(uid), x.id)))
+    b.commit().catch(() => set({ error: '처리 내역을 비우지 못했어요' }))
+  }
 }
 
 // ───── 초대 코드로 들어가기 (안드로이드 FirebaseRemote.join 과 같은 쓰기) ─────
@@ -667,7 +710,7 @@ export function mergeRecurring(m: RecurMatch, sms: Entry, inboxId: string) {
   const ws: Write[] = [entryWrite(entry)]
   if (run) ws.push(put('schedule_runs', runId(run.schedule, run.date), { ...run, deleted: false }))
   commit(ws, '정기지출과 합치지 못했어요')
-  removeInbox(inboxId)
+  savedInbox(inboxId, entry.id, { merged: true })
   return entry
 }
 export function skipRun(s: Schedule, date: string) {

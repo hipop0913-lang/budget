@@ -73,10 +73,11 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
   function save(keepGoing = false) {
     const e = build()
     if (!e) return
+    let saved = e
     if (split > 1) createInstallment(e, split, installmentName(e), original?.id)
     else if (draft) draft.onSaved(e)
-    else saveEntry(e)
-    fromSms?.onSaved?.(e)
+    else saved = { ...e, id: saveEntry(e) }
+    fromSms?.onSaved?.(saved)
     if (fresh) setPrefs({ lastEntryDate: e.date, lastEntrySavedOn: today })
     if (!keepGoing) { onClose(); return }
     setAmount(''); setFee(''); setNote(''); setParty(''); setMemo(''); setError(''); setOffer(null); setMonths(1); setActive('amount')

@@ -78,3 +78,65 @@ export function inboxValues(p: Parsed, body: string, assets: Asset[]) {
     account: assetByLast4(body, assets)?.name ?? '', salary: /급여/.test(body),
   }
 }
+
+// ───── 안드로이드 Matching 과 같은 규칙 (0.48.0) ─────
+
+export interface Dup { entry: Entry; strong: boolean; why: string }
+
+const minutesOf = (t: string) => { const m = /^(\d{1,2}):(\d{2})/.exec(t); return m ? +m[1] * 60 + +m[2] : undefined }
+const nearTime = (a: string, b: string, limit: number) => { const x = minutesOf(a), y = minutesOf(b); return x !== undefined && y !== undefined && Math.abs(x - y) <= limit }
+export function sameParty(party: string, e: Pick<Entry, 'counterparty' | 'note'>): boolean {
+  const p = party.replace(/ /g, '')
+  if (p.length < 2) return false
+  return [e.counterparty, e.note].map(x => x.replace(/ /g, '')).some(x => x.length > 0 && (x.includes(p) || p.includes(x)))
+}
+
+/** 같은 종류 · 금액 · 날짜(±1일) 내역 중 가장 그럴듯한 것과 그 까닭 */
+export function duplicateOf(e: Entry, entries: Entry[]): Dup | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return undefined
+  const same = entries.filter(x => x.id !== e.id && x.kind === e.kind && x.amount === e.amount && Math.abs(daysBetween(x.date, e.date)) <= 1)
+  if (!same.length) return undefined
+  const scored = same.map(x => {
+    const why: string[] = []
+    if (sameParty(e.counterparty || e.note, x)) why.push('거래처')
+    if (e.time && x.time && nearTime(e.time, x.time, 10)) why.push('시각')
+    if (e.account !== '미지정' && x.account === e.account) why.push('결제수단')
+    return { x, why }
+  }).sort((a, b) => b.why.length - a.why.length)
+  const { x, why } = scored[0]
+  return { entry: x, strong: why.length > 0, why: why.length ? `금액 · 날짜 · ${why.join(' · ')} 같아요` : '금액 · 날짜만 같아요' }
+}
+
+/** 확인 대기 알림끼리 같은 거래로 보이는 것 (카드 문자 + 은행 문자처럼): 알림 id → 먼저 온 알림. 같은 종류 · 금액 · 날짜 · 3분 안 */
+export function sameInInbox<T extends { id: string; kind: string; amount: number; date: string; receivedAt: number }>(items: T[]): Map<string, T> {
+  const out = new Map<string, T>()
+  const sorted = items.filter(i => i.amount > 0).sort((a, b) => a.receivedAt - b.receivedAt)
+  sorted.forEach((b, i) => {
+    const a = sorted.slice(0, i).find(a => a.amount === b.amount && a.kind === b.kind && a.date === b.date && Math.abs(a.receivedAt - b.receivedAt) <= 3 * 60000)
+    if (a) out.set(b.id, a)
+  })
+  return out
+}
+
+/** 취소 문자의 원거래 후보: 지출, 취소 금액 이상, 취소일 90일 전 ~ 취소일. 거래처 · 결제수단이 맞는 것 먼저 */
+export function cancelCandidates(it: { amount: number; party: string; date: string; account: string }, entries: Entry[]): Entry[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(it.date) || it.amount <= 0) return []
+  const score = (e: Entry) => [sameParty(it.party, e) ? 1 : 0, it.account && e.account === it.account ? 1 : 0, e.amount === it.amount ? 1 : 0]
+  return entries.filter(e => e.kind === Kind.EXPENSE && e.amount >= it.amount && e.date <= it.date && daysBetween(e.date, it.date) <= 90)
+    .map(e => ({ e, s: score(e) }))
+    .sort((a, b) => b.s[0] - a.s[0] || b.s[1] - a.s[1] || b.s[2] - a.s[2] || b.e.date.localeCompare(a.e.date))
+    .slice(0, 20).map(x => x.e)
+}
+
+export const cancelMarker = (amount: number, date: string) => `[취소 ${amount.toLocaleString('en-US')}원 ${date.slice(5).replace('-', '/')}]`
+
+export type Cancel = { type: 'remove'; original: Entry } | { type: 'reduce'; updated: Entry } | { type: 'tooMuch'; remaining: number } | { type: 'already' }
+
+/** 취소를 원래 내역에 반영한 결과. force 면 이미 반영된 것 같아도 진행 */
+export function applyCancel(original: Entry, amount: number, date: string, force = false): Cancel {
+  const mark = cancelMarker(amount, date)
+  if (!force && original.remark.includes(mark)) return { type: 'already' }
+  if (amount > original.amount) return { type: 'tooMuch', remaining: original.amount }
+  if (amount === original.amount) return { type: 'remove', original }
+  return { type: 'reduce', updated: { ...original, amount: original.amount - amount, remark: `${original.remark} ${mark}`.trim() } }
+}

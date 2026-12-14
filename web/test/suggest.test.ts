@@ -61,8 +61,8 @@ describe('확인할 거래 알림 (원문 없이 읽은 값만)', () => {
   })
   it('받은 시각 표시', () => {
     const now = Date.UTC(2026, 11, 9, 5, 0) // 서울 14:00
-    expect(whenLabel(Date.UTC(2026, 11, 9, 3, 5), now)).toBe('오늘 12:05')
-    expect(whenLabel(Date.UTC(2026, 11, 8, 3, 5), now)).toBe('어제 12:05')
-    expect(whenLabel(Date.UTC(2026, 11, 6, 9, 30), now)).toBe('12.6 18:30')
+    expect(whenLabel(Date.UTC(2026, 11, 9, 3, 5), now)).toBe('오후 12:05')
+    expect(whenLabel(Date.UTC(2026, 11, 8, 3, 5), now)).toBe('어제 오후 12:05')
+    expect(whenLabel(Date.UTC(2026, 11, 6, 9, 30), now)).toBe('12월 6일 오후 6:30')
   })
 })

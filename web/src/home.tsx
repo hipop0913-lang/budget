@@ -45,7 +45,7 @@ export function MonthHeader({ label, unit, showToday, todayText = '오늘', onSe
   )
 }
 
-export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e: Entry) => void; onSearch: () => void; onBudget: () => void; onInbox: () => void }) {
+export function HomeScreen({ onEdit, onSearch, onBudget, onInbox, onAddToday }: { onEdit: (e: Entry) => void; onSearch: () => void; onBudget: () => void; onInbox: () => void; onAddToday: () => void }) {
   const s = useStore()
   const v = useView()
   const today = todaySeoul()
@@ -92,7 +92,7 @@ export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e
           <InboxBanner onOpen={onInbox} />
           {pending}
           {!s.loaded ? <div class="empty card"><div class="t">가계부를 받는 중…</div></div>
-            : v.tab === 0 ? <DayList list={list} iconOf={iconOf} authors={authors} onEdit={onEdit} />
+            : v.tab === 0 ? <DayList list={list} iconOf={iconOf} authors={authors} onEdit={onEdit} today={current ? today : ''} onAddToday={onAddToday} />
             : v.tab === 2 ? <YearList year={month.y} />
             : <><Settlement list={list} expense={sum.expense} /><MonthNotes month={month} /></>}
         </>
@@ -132,7 +132,7 @@ function SummaryHero({ expense, income, label, budget, daysLeft, onBudget }: { e
 }
 
 /** 내역 한 줄. selectable 이면 길게 눌러 고르기 시작, 고르는 중엔 누르면 고름 */
-export function EntryRow({ e, icon, author, onEdit, selectable }: { e: Entry; icon: string; author?: Author; onEdit: (e: Entry) => void; selectable?: boolean }) {
+export function EntryRow({ e, icon, author, onEdit, selectable, showTime }: { e: Entry; icon: string; author?: Author; onEdit: (e: Entry) => void; selectable?: boolean; showTime?: boolean }) {
   const names = useAssetNames()
   const sel = useSelection()
   const lp = useLongPress(() => { if (selectable) toggleSelect(e.id) })
@@ -149,7 +149,7 @@ export function EntryRow({ e, icon, author, onEdit, selectable }: { e: Entry; ic
       <Badge category={e.category} icon={icon} kind={e.kind} size={32} author={author} />
       <div class="grow">
         <div class="t ell">{title}</div>
-        <div class="m ell">{meta}{e.memo && ` · ${e.memo}`}</div>
+        <div class="m ell">{showTime && e.time && `${e.time.slice(0, 5)} · `}{meta}{e.memo && ` · ${e.memo}`}</div>
       </div>
       <div class={`a ${amountClass(e)}`}>{numFmt(e.amount)}</div>
     </button>
@@ -183,11 +183,15 @@ function groupByDay(list: Entry[]): [string, Entry[]][] {
   return [...m].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([d, l]) => [d, l.sort(byTime)])
 }
 
-function DayList({ list, iconOf, authors, onEdit }: { list: Entry[]; iconOf: (e: Entry) => string; authors: Map<string, Author>; onEdit: (e: Entry) => void }) {
-  const groups = groupByDay(list)
-  if (!groups.length) return <div class="empty card"><div class="h">아직 기록이 없어요</div><div class="t">아래 + 버튼으로 첫 내역을 남겨보세요.</div></div>
-  return (
-    <div class="card days">
+function DayList({ list, iconOf, authors, onEdit, today, onAddToday }: { list: Entry[]; iconOf: (e: Entry) => string; authors: Map<string, Author>; onEdit: (e: Entry) => void; today: string; onAddToday: () => void }) {
+  const all = groupByDay(list)
+  // 이번 달이면 오늘은 맨 위 카드로 따로 (0.42.0 시안 ②), 나머지 날은 한 장 안에
+  const todayList = today ? all.find(([d]) => d === today)?.[1] ?? [] : []
+  const groups = today ? all.filter(([d]) => d !== today) : all
+  return <>
+    {today && <TodayCard date={today} list={todayList} iconOf={iconOf} authors={authors} onEdit={onEdit} onAdd={onAddToday} />}
+    {!today && !groups.length && <div class="empty card"><div class="h">아직 기록이 없어요</div><div class="t">아래 + 버튼으로 첫 내역을 남겨보세요.</div></div>}
+    {groups.length > 0 && <div class="card days">
       {groups.map(([d, l], i) => (
         <div key={d}>
           {i > 0 && <div class="dsep" />}
@@ -195,7 +199,27 @@ function DayList({ list, iconOf, authors, onEdit }: { list: Entry[]; iconOf: (e:
           {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable />)}
         </div>
       ))}
-    </div>
+    </div>}
+  </>
+}
+
+/** 목록 맨 위 오늘 카드: 오늘 합계 · 내역마다 시각 · '+ 오늘 내역 적기'. 오늘 내역이 없어도 보임 */
+function TodayCard({ date, list, iconOf, authors, onEdit, onAdd }: { date: string; list: Entry[]; iconOf: (e: Entry) => string; authors: Map<string, Author>; onEdit: (e: Entry) => void; onAdd: () => void }) {
+  const sel = useSelection()
+  const exp = list.reduce((a, e) => a + expenseAmount(e), 0), inc = list.reduce((a, e) => a + incomeAmount(e), 0)
+  const Tag = sel.size > 0 && list.length ? 'button' : 'div'
+  return (
+    <section class="card today" aria-label="오늘 내역">
+      <Tag class="thead" onClick={Tag === 'button' ? () => toggleMany(list.map(e => e.id)) : undefined}>
+        <b>오늘</b><span class="d">{+date.slice(5, 7)}월 {+date.slice(8, 10)}일 {WEEKDAYS[weekday(date)]}</span>
+        <span class="grow" />
+        {list.length > 0 && (exp > 0 || inc === 0) && <span class={`sum ${exp > 0 ? 'exp' : ''}`}>{numFmt(exp)}원</span>}
+        {inc > 0 && <span class={`sum inc ${exp > 0 ? 'small' : ''}`}>{numFmt(inc)}원</span>}
+      </Tag>
+      {!list.length && <div class="none">오늘은 아직 없어요</div>}
+      {list.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable showTime />)}
+      <button class="tadd" onClick={onAdd}>+ 오늘 내역 적기</button>
+    </section>
   )
 }
 

@@ -121,6 +121,11 @@ class ScreenshotTest {
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
         rule.runOnIdle { vm.openMonth(java.time.YearMonth.of(2026, 11)) }
         shot("$prefix-list")
+        // 이번 달로 가면 맨 위에 오늘 카드 (0.41.0)
+        rule.runOnIdle { vm.openMonth(java.time.YearMonth.now()) }
+        shot("$prefix-today")
+        rule.onNodeWithText("+ 오늘 내역 적기").assertExists()
+        rule.runOnIdle { vm.openMonth(java.time.YearMonth.of(2026, 11)) }
         // D-2: 꾹 눌러 여러 건 선택 → 삭제 → 되돌리기
         // 꾹 누르기 (Robolectric 은 손가락 꾹 누르기 시간을 못 흘려서 같은 동작을 접근성 동작으로 실행)
         rule.onNodeWithContentDescription("장보기", substring = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)

@@ -17,7 +17,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
   return (
     <div class="screen">
       <div class="hero2">
-        <img class="logo" src="/icon-180.png" alt="moa." />
+        <img class="logo" src="/icon-180.png?v=0431" alt="moa." />
         <h2>아이폰에선<br />홈 화면에 추가해서 써요</h2>
         <div class="sub small">앱처럼 아이콘이 생기고, 주소창 없이 열려요.</div>
       </div>
@@ -37,7 +37,7 @@ export function Login() {
   return (
     <div class="screen">
       <div class="hero2">
-        <img class="logo" src="/icon-180.png" alt="moa." />
+        <img class="logo" src="/icon-180.png?v=0431" alt="moa." />
         <h2>가족 가계부에<br />로그인해요</h2>
         <div class="sub small">안드로이드 moa.에서 가족을 만든 사람에게 초대 코드를 받아 두세요.</div>
       </div>
@@ -48,7 +48,7 @@ export function Login() {
 }
 
 export function NotConfigured() {
-  return <div class="center"><div><img class="logo" style={{ margin: '0 auto 16px' }} src="/icon-180.png" alt="moa." /><div class="b">아직 준비 중이에요</div><div class="sub small">Firebase 웹 설정 없이 만든 화면이에요.</div></div></div>
+  return <div class="center"><div><img class="logo" style={{ margin: '0 auto 16px' }} src="/icon-180.png?v=0431" alt="moa." /><div class="b">아직 준비 중이에요</div><div class="sub small">Firebase 웹 설정 없이 만든 화면이에요.</div></div></div>
 }
 
 /** 초대 코드 8자리로 들어가기 */

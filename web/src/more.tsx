@@ -8,7 +8,7 @@ import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
 import { leave, rename, signOut } from './store'
 
-export const VERSION = '0.43.1'
+export const VERSION = '0.44.0'
 
 const Back = TopBar
 

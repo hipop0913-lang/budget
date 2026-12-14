@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { AssetsScreen } from './assets'
 import { BudgetPage } from './budget'
 import { Editor, EditorProps } from './editor'
+import { Dashboard } from './dash'
 import { HomeScreen } from './home'
 import { Collected, CollectedScreen, InboxPage } from './inbox'
 import { Asset, Entry, Kind, blankEntry, defaultEntryDate, numFmt, todaySeoul } from './model'
@@ -18,14 +19,14 @@ import { Splash, wantSplash } from './splash'
 import { StatsScreen } from './stats'
 import { addInbox, confirmRun, copyToToday, deleteEntries, firstTimeDrop, removeDrop, restoreEntries } from './store'
 import { inboxValues } from './suggest'
-import { getView, goToday } from './view'
+import { getView, goToday, setTab as setListTab } from './view'
 
 /** 탭 위에 겹쳐 여는 화면 (뒤로 가기 · 밀기로 닫힘) */
 type Route =
   | { name: 'edit'; props: Omit<EditorProps, 'onClose'> }
   | { name: 'paste' } | { name: 'guide' } | { name: 'intro' } | { name: 'search' }
   | { name: 'family' } | { name: 'settings' } | { name: 'sms' } | { name: 'inbox' }
-  | { name: 'budget' } | { name: 'recur' } | { name: 'categories' } | { name: 'assets' }
+  | { name: 'budget' } | { name: 'more' } | { name: 'recur' } | { name: 'categories' } | { name: 'assets' }
   | { name: 'schedule'; schedule: Schedule | null } | { name: 'installment'; id: string } | { name: 'asset'; asset: Asset | null }
 
 const SMS_KEY = 'chagok.sms'
@@ -105,7 +106,7 @@ function Main() {
   /** 새 내역: 날짜는 달력에서 고른 날 > 오늘 적은 마지막 날짜 > 오늘, 자산은 최근 지출 자산 */
   function newEntry(): Entry {
     const v = getView(), p = getPrefs(), today = todaySeoul()
-    const e = blankEntry(defaultEntryDate(today, v.tab === 1 ? v.selected : null, p.lastEntryDate, p.lastEntrySavedOn))
+    const e = blankEntry(defaultEntryDate(today, tab === 1 && v.tab === 1 ? v.selected : null, p.lastEntryDate, p.lastEntrySavedOn))
     e.account = s.entries.find(x => x.kind === Kind.EXPENSE)?.account ?? '미지정'
     return e
   }
@@ -134,6 +135,7 @@ function Main() {
   let body
   switch (top?.name) {
     case 'edit': body = <Editor key={top.props.start.id || 'new' + stack.length} {...top.props} onClose={back} />; break
+    case 'more': body = <MoreScreen open={p => push({ name: p })} onBack={back} />; break
     case 'paste': body = <Paste onBack={back} />; break
     case 'guide': body = <Guide onBack={back} />; break
     case 'search': body = <SearchPage onBack={back} onEdit={edit} />; break
@@ -150,11 +152,12 @@ function Main() {
     case 'inbox': body = <InboxPage onBack={back} onEdit={p => push({ name: 'edit', props: p })} onGuide={() => push({ name: 'guide' })} />; break
     case 'sms': body = <SmsPage onBack={back} onGuide={() => push({ name: 'guide' })} onPaste={() => push({ name: 'paste' })} onInbox={() => push({ name: 'inbox' })} />; break
     default: body = <>
-      {tab === 0 && <HomeScreen onEdit={edit} onSearch={() => push({ name: 'search' })} onBudget={() => push({ name: 'budget' })} onInbox={() => push({ name: 'inbox' })} />}
-      {tab === 1 && <StatsScreen onEdit={edit} onRecur={() => push({ name: 'recur' })} />}
-      {tab === 2 && <AssetsScreen onEditAsset={a => push({ name: 'asset', asset: a })} />}
-      {tab === 3 && <MoreScreen open={p => push({ name: p })} />}
-      {tab === 0 && sel.size > 0 ? <SelectionBar onDone={list => setUndo(list)} />
+      {tab === 0 && <Dashboard onSearch={() => push({ name: 'search' })} onInbox={() => push({ name: 'inbox' })} onMore={() => push({ name: 'more' })}
+        onBudget={() => push({ name: 'budget' })} onRecur={() => push({ name: 'recur' })} onAll={() => { setListTab(0); setTab(1); scrollTo(0, 0) }} onEdit={edit} />}
+      {tab === 1 && <HomeScreen onEdit={edit} onSearch={() => push({ name: 'search' })} onBudget={() => push({ name: 'budget' })} onInbox={() => push({ name: 'inbox' })} />}
+      {tab === 2 && <StatsScreen onEdit={edit} onRecur={() => push({ name: 'recur' })} />}
+      {tab === 3 && <AssetsScreen onEditAsset={a => push({ name: 'asset', asset: a })} />}
+      {tab === 1 && sel.size > 0 ? <SelectionBar onDone={list => setUndo(list)} />
         : <Nav active={tab} onSelect={i => { endSelect(); setTab(i); scrollTo(0, 0) }} onAdd={() => push({ name: 'edit', props: { start: newEntry() } })} />}
       {undo && !sel.size && (
         <div class="undobar" role="status">

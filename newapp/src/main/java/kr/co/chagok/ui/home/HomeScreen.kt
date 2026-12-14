@@ -95,6 +95,12 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
     val todayKey = today.toString()
     val upcoming = if (current) periodEntries.filter { it.date > todayKey } else emptyList()
     val heroSum = if (upcoming.isEmpty()) sum else vm.summary(periodEntries.filter { it.date <= todayKey })
+    // 홈 '쓸 수 있는 돈'과 같은 숫자가 되게 아직 내역이 안 된 정기 · 할부 지출도 미리 뺌 (0.44.0)
+    val recur by vm.recur.collectAsStateWithLifecycle()
+    val planned = remember(recur, month, current) {
+        val s = vm.periods.start(month); val e = vm.periods.end(month)
+        waitingExpenses(kr.co.chagok.ui.recur.PlanCalc.plan(recur, s, e, today), s, e, current).sumOf { it.amount }
+    }
     val selection by vm.selection.collectAsStateWithLifecycle()
     val pending by vm.pendingInbox.collectAsStateWithLifecycle()
     val selecting = selection.isNotEmpty()
@@ -114,7 +120,7 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
             else item { Header(label = if (yearly) "${month.year}년" else if (month.year == LocalDate.now().year) "${month.monthValue}월" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now()), onSearch = onSearch) }
             item { TabPills(listOf("목록", "달력", "월별", "결산"), view.tab, vm::setTab) }
             item { SummaryHero(heroSum, label = if (yearly) "${month.year}년 지출" else if (current) "이번 달 지출" else "${month.monthValue}월 지출",
-                budgetLabel = if (current) "이번 달 예산" else "${month.monthValue}월 예산", budget, daysLeft, upcoming.sumOf { it.expenseAmount }, onBudget) }
+                budgetLabel = if (current) "이번 달 쓸 수 있는 돈" else "${month.monthValue}월 예산", budget, daysLeft, upcoming.sumOf { it.expenseAmount }, planned, onBudget) }
             // 확인할 알림이 있을 때만 배너
             if (pending.isNotEmpty() && !selecting) item { InboxBanner(pending.size, onInbox) }
             when (view.tab) {
@@ -213,20 +219,24 @@ private fun TabPills(items: List<String>, selected: Int, onSelect: (Int) -> Unit
 }
 
 /**
- * 요약. 예산이 있으면 남은 돈을 크게 (0.43.0 시안 1-③): "79.3만원 남았어요", 막대, 쓴 돈 · 하루에 쓸 수 있는 돈.
- * 남은 돈은 다가올 내역(오늘 뒤 날짜 지출)까지 빼고 셈. 예산이 없으면 지출을 크게, 수입과 차이는 문장으로.
+ * 요약. 예산이 있으면 남은 돈을 크게 (0.43.0 시안 1-③): "11만원 남았어요", 막대, 쓴 돈 · 하루에 쓸 수 있는 돈.
+ * 남은 돈 = 홈 '쓸 수 있는 돈': 예산 − 오늘까지 쓴 돈 − 다가올 내역(오늘 뒤 날짜) − 아직 내역이 안 된 정기 · 할부 (0.44.0). 예산이 없으면 지출을 크게, 수입과 차이는 문장으로.
  * 누르면 예산 화면.
  */
 @Composable
-private fun SummaryHero(sum: Summary, label: String, budgetLabel: String, budget: Long, daysLeft: Long, upcoming: Long, onBudget: () -> Unit) {
+private fun SummaryHero(sum: Summary, label: String, budgetLabel: String, budget: Long, daysLeft: Long, upcoming: Long, planned: Long, onBudget: () -> Unit) {
     val c = LocalAppColors.current
-    val used = sum.expense + upcoming
+    val used = sum.expense + upcoming + planned
     val pct = if (budget > 0) (used * 100 / budget).toInt() else 0
     val left = budget - used
     val gap = sum.balance
     val gapText = when { gap < 0 && sum.income > 0 -> "수입보다 ${num(-gap)}원 더 씀"; gap > 0 -> "${num(gap)}원 남음"; else -> "" }
     val perDay = if (budget > 0 && left > 0 && daysLeft > 0) "하루 ${shortWon(left / daysLeft)}원씩 · ${daysLeft}일" else ""
-    val aheadText = if (upcoming > 0) "다가올 내역 ${num(upcoming)}원" + if (budget > 0) "도 빼고 셌어요" else "은 따로 세요" else ""
+    val aheadText = when {
+        budget > 0 && upcoming + planned > 0 -> "지출 예정 ${num(upcoming + planned)}원도 빼고 셌어요"
+        budget <= 0 && upcoming > 0 -> "다가올 내역 ${num(upcoming)}원은 따로 세요"
+        else -> ""
+    }
     val amount = num(sum.expense)
     Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 12.dp).clip(RoundedCornerShape(18.dp))
         .then(if (budget > 0) Modifier.clickable(role = Role.Button, onClick = onBudget) else Modifier)

@@ -9,8 +9,10 @@ export interface Prefs {
   lastEntryDate: string
   lastEntrySavedOn: string
   statsFixedOpen: boolean
+  /** 홈 '쓸 수 있는 돈' 아래 남은 예산 · 지출 예정 펼침 */
+  homeSpendOpen: boolean
 }
-const DEFAULTS: Prefs = { theme: 'system', weekStart: 0, calendarView: 'month', assetView: 'list', lastEntryDate: '', lastEntrySavedOn: '', statsFixedOpen: false }
+const DEFAULTS: Prefs = { theme: 'system', weekStart: 0, calendarView: 'month', assetView: 'list', lastEntryDate: '', lastEntrySavedOn: '', statsFixedOpen: false, homeSpendOpen: false }
 const KEY = 'chagok.prefs'
 
 function load(): Prefs {

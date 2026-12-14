@@ -8,7 +8,7 @@ import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
 import { leave, rename, signOut } from './store'
 
-export const VERSION = '0.45.0'
+export const VERSION = '0.46.0'
 
 const Back = TopBar
 
@@ -25,7 +25,8 @@ function Line({ icon, tone, title, status, onClick }: { icon: IconName; tone: nu
 
 export type MorePage = 'family' | 'settings' | 'budget' | 'recur' | 'categories' | 'assets' | 'sms'
 
-export function MoreScreen({ open }: { open: (p: MorePage) => void }) {
+/** 더보기: 홈 위 톱니에서 여는 화면 (안드로이드와 같이 하단 탭에서 뺌) */
+export function MoreScreen({ open, onBack }: { open: (p: MorePage) => void; onBack: () => void }) {
   const s = useStore()
   const members = s.household?.members ?? []
   const ms = s.monthStart
@@ -34,7 +35,7 @@ export function MoreScreen({ open }: { open: (p: MorePage) => void }) {
   const spent = inRange(s.entries, periodStart(month, ms), periodEnd(month, ms)).reduce((a, e) => a + (e.kind === Kind.TRANSFER ? e.fee : e.kind === Kind.INCOME ? 0 : e.amount), 0)
   return (
     <div class="page">
-      <h1 class="title">더보기</h1>
+      <Back title="더보기" onBack={onBack} />
       <button class="card fam" onClick={() => open('family')}>
         {members.length ? (
           <span style={{ position: 'relative', width: 36 + (Math.min(3, members.length) - 1) * 24, height: 36, flex: 'none' }}>

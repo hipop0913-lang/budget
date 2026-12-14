@@ -54,6 +54,7 @@ export function amountClass(e: Entry) { return e.kind === Kind.INCOME ? 'inc' : 
 
 // ───── 선 아이콘 (안드로이드 Icons 와 같은 그림) ─────
 const P: Record<string, string> = {
+  home: 'M4 10.5L12 4L20 10.5V20H14.5V14H9.5V20H4Z', rows: 'M4 6H20M4 12H20M4 18H14',
   left: 'M15 6L9 12L15 18', right: 'M9 6L15 12L9 18', close: 'M6 6L18 18M18 6L6 18', plus: 'M12 5V19M5 12H19',
   search: 'M18 11A7 7 0 1 1 4 11A7 7 0 1 1 18 11M20 20L16.5 16.5',
   book: 'M5 4H16A3 3 0 0 1 19 7V20H8A3 3 0 0 1 5 17ZM5 17A3 3 0 0 1 8 14H19',
@@ -92,16 +93,16 @@ export function Icon({ name, size = 22, color = 'currentColor' }: { name: IconNa
   )
 }
 
-/** 떠 있는 하단 탭 (가계부 · 통계 · + · 자산 · 더보기) */
-export const TABS: [IconName, string][] = [['book', '가계부'], ['chart', '통계'], ['wallet', '자산'], ['more', '더보기']]
+/** 떠 있는 하단 탭 (홈 · 달력 · 기록(+) · 통계 · 자산). 안드로이드 FloatingNav 와 같이 아이콘 + 글자 늘 보임 */
+export const TABS: [IconName, string][] = [['home', '홈'], ['calendar', '달력'], ['chart', '통계'], ['wallet', '자산']]
 export function Nav({ active, onSelect, onAdd }: { active: number; onSelect: (i: number) => void; onAdd: () => void }) {
   return (
     <nav class="nav"><div>
       {TABS.map(([icon, label], i) => [
-        i === 2 && <button key="add" class="add" aria-label="내역 추가" onClick={onAdd}><Icon name="plus" size={24} /></button>,
-        i === active
-          ? <button key={label} class="it on" role="tab" aria-selected="true" aria-label={`${label}, 선택됨`} onClick={() => onSelect(i)}><Icon name={icon} size={19} />{label}</button>
-          : <button key={label} class="it" role="tab" aria-label={label} onClick={() => onSelect(i)}><Icon name={icon} size={21} /></button>,
+        i === 2 && <button key="add" class="add" aria-label="내역 추가" onClick={onAdd}><span class="pl"><Icon name="plus" size={20} /></span><span class="lb">기록</span></button>,
+        <button key={label} class={`it ${i === active ? 'on' : ''}`} role="tab" aria-selected={i === active} aria-label={i === active ? `${label}, 선택됨` : label} onClick={() => onSelect(i)}>
+          <span class="pl"><Icon name={icon} size={21} /></span><span class="lb">{label}</span>
+        </button>,
       ])}
     </div></nav>
   )

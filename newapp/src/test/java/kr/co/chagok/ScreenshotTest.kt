@@ -761,7 +761,13 @@ class ScreenshotTest {
         org.junit.Assert.assertTrue(rule.onAllNodesWithText("1,284,500원", substring = true).fetchSemanticsNodes().isNotEmpty()) // 달력 탭에도 같은 합계
         if (java.time.LocalDate.now() == java.time.LocalDate.of(2026, 12, 8)) {
             // 명세 3.2 예시 숫자
-            listOf("51.4%", "1,215,500원", "-283,500원", "932,000원", "오늘 포함 24일 · 하루 약 38,833원").forEach { rule.onNodeWithText(it, substring = true).assertExists() }
+            // 0.44.0: 쓸 수 있는 돈만 보이고 남은 예산 · 지출 예정은 눌러야 펼침
+            listOf("51.4%", "932,000원", "하루에 38,833원 쓸 수 있어요 · 24일").forEach { rule.onNodeWithText(it, substring = true).assertExists() }
+            rule.onNodeWithContentDescription("쓸 수 있는 돈", substring = true).performClick()
+            settle()
+            listOf("1,215,500원", "-283,500원").forEach { rule.onNodeWithText(it, substring = true).assertExists() }
+            rule.onNodeWithContentDescription("쓸 수 있는 돈", substring = true).performClick()
+            settle()
         }
         rule.onAllNodesWithText("확인할 거래 알림").onFirst().assertExists()
         rule.onAllNodesWithText("인터넷 요금").onFirst().assertExists()

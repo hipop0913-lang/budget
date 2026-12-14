@@ -38,6 +38,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,7 +95,7 @@ fun Dashboard(
     val spent = periodEntries.sumOf { it.expenseAmount }
     val plan = remember(recur, start, end) { PlanCalc.plan(recur, start, end, today) }
     // 예정 지출: 지금 · 다음 기간만 (지난 기간엔 의미 없음). 이체 · 수입 일정은 소비가 아니라 뺌
-    val waiting = if (current || future) plan.items.filter { it.status in WAITING && it.kind == Kind.EXPENSE && !it.date.isBefore(start) && !it.date.isAfter(end) } else emptyList()
+    val waiting = waitingExpenses(plan, start, end, current || future)
     val budgetsOfMonth = data.budgets.filter { it.month == month.toString() }
     val b = Insights.budget(spent, budgetsOfMonth.firstOrNull { it.category.isEmpty() }?.amount ?: 0, budgetsOfMonth.filter { it.category.isNotEmpty() }.sumOf { it.amount },
         waiting.sumOf { it.amount }, waiting.any { it.approx }, start, end, today)
@@ -107,6 +110,11 @@ fun Dashboard(
         val t = today.toString()
         vm.inPeriod(data.entries, month).filter { it.date <= t }.take(5)
     }
+    // 확인 안 한 정기지출 (날짜가 지났는데 아직 입력 안 함): 다가오는 정기지출에서 '미확인'으로 표시 (0.44.0 시안 ①)
+    val unconfirmed = remember(recur, today) {
+        PlanCalc.plan(recur, today, today.plusDays(40), today).items.count { it.status == PlanStatus.CONFIRM && it.date.isBefore(today) && it.kind != Kind.INCOME }
+    }
+    var spendOpen by remember { mutableStateOf(vm.settings.homeSpendOpen) }
     val icons = remember(data.categories) { data.categories.filter { it.isRoot }.associate { (if (it.income) "1:" else "0:") + it.name to it.icon } }
 
     LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 104.dp)) {
@@ -140,12 +148,12 @@ fun Dashboard(
             }
         }
         // 3) 이번 달 지출 요약
-        item { SpendCard(b, cmp, current, future, month, onBudget) }
+        item { SpendCard(b, cmp, current, future, month, onBudget, spendOpen) { spendOpen = !spendOpen; vm.settings.homeSpendOpen = spendOpen } }
         // 4) 확인할 거래 알림 (0건이면 숨김)
         if (pending.isNotEmpty()) item { InboxBanner(pending.size, onInbox) }
         // 5) 다가오는 정기지출
         item {
-            Section("다가오는 정기지출", Icons.Calendar, "전체 보기", onRecur) {
+            Section("다가오는 정기지출", Icons.Calendar, "전체 보기", onRecur, badge = if (unconfirmed > 0) "미확인 $unconfirmed" else "") {
                 if (upcoming.isEmpty()) Text("예정된 정기지출이 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
                 upcoming.forEachIndexed { i, p -> if (i > 0) Line(); UpcomingRow(p, today, onRecur) }
             }
@@ -161,9 +169,14 @@ fun Dashboard(
     if (picking) MonthPicker(month, onPick = { m -> vm.showMonth(m); picking = false }) { picking = false }
 }
 
-/** 지출 요약 카드: 큰 금액 · 6개월 평균 대비 · 예산 막대 · 남은 예산 · 예정 지출 · 사용 가능 · 하루 예산 */
+/**
+ * 지출 요약 카드 (0.44.0 시안 ①): 큰 지출 · 이전 6개월 평균 대비(+ 파랑, - 코랄) · 예산 막대
+ * → 쓸 수 있는 돈 (남은 예산 − 지출 예정). 누르면 남은 예산 · 지출 예정이 펼쳐짐 (기본 접음, 상태 기억)
+ * → 하루에 쓸 수 있는 돈 (녹색 금액).
+ */
 @Composable
-private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolean, future: Boolean, month: YearMonth, onBudget: () -> Unit) {
+private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolean, future: Boolean, month: YearMonth, onBudget: () -> Unit,
+                      open: Boolean, onToggle: () -> Unit) {
     val c = LocalAppColors.current
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp).card(c, 18.dp).clickable(role = Role.Button, onClick = onBudget).padding(16.dp)) {
         Row(verticalAlignment = Alignment.Top) {
@@ -173,12 +186,12 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
                     modifier = Modifier.padding(top = 2.dp))
             }
             if (cmp.months > 0 && !future) {
-                val up = cmp.diff > 0
                 Column(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(12.dp)).background(c.card2).padding(horizontal = 10.dp, vertical = 6.dp)
                     .semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.End) {
                     Text("이전 ${cmp.months}개월 평균 대비", color = c.sub, fontSize = 11.sp)
+                    // 늘면 수입 색(파랑), 줄면 지출 색(코랄)
                     Text(Insights.pctLabel(cmp.pct, cmp.now > 0 && cmp.avg == 0L) + if (cmp.diff > 0) " ↑" else if (cmp.diff < 0) " ↓" else "",
-                        color = if (up) c.pri else if (cmp.diff < 0) c.save else c.sub, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                        color = if (cmp.diff > 0) c.inc else if (cmp.diff < 0) c.pri else c.sub, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
@@ -201,16 +214,42 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
         }
         Box(Modifier.fillMaxWidth().padding(top = 14.dp).height(1.dp).background(c.line))
         val left = b.left ?: 0
-        Stat(if (left >= 0) "남은 예산" else "예산 초과", (if (left < 0) "-" else "") + num(kotlin.math.abs(left)) + "원", if (left >= 0) c.save else c.pri, big = true)
-        if (current || future) {
-            Stat("예정 지출", (if (b.upcoming > 0) "-" else "") + num(b.upcoming) + "원", c.sub)
-            val usable = b.usable ?: 0
-            Stat("사용 가능", (if (usable < 0) "-" else "") + num(kotlin.math.abs(usable)) + "원", if (usable >= 0) c.ink else c.pri)
+        val plan = current || future
+        if (!plan) {
+            // 지난 달: 예정 지출이 없으니 남은 예산 하나
+            Stat(if (left >= 0) "남은 예산" else "예산 초과", (if (left < 0) "-" else "") + num(kotlin.math.abs(left)) + "원", if (left >= 0) c.ink else c.pri, big = true)
+            return@Column
         }
-        if (b.perDay != null && b.daysLeft != null)
-            Text("오늘 포함 ${b.daysLeft}일 · 하루 약 ${num(b.perDay)}원", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        val usable = b.usable ?: 0
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onToggle)
+            .semantics(mergeDescendants = true) { contentDescription = "쓸 수 있는 돈 ${num(usable)}원, " + if (open) "남은 예산 · 지출 예정 접기" else "남은 예산 · 지출 예정 펼치기" },
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("쓸 수 있는 돈", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            Text(if (open) " ⌃" else " ⌄", color = c.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text((if (usable < 0) "-" else "") + num(kotlin.math.abs(usable)) + "원", color = if (usable < 0) c.pri else c.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        androidx.compose.animation.AnimatedVisibility(open) {
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(c.card2).padding(horizontal = 12.dp, vertical = 4.dp)) {
+                Stat(if (left >= 0) "남은 예산" else "예산 초과", (if (left < 0) "-" else "") + num(kotlin.math.abs(left)) + "원", if (left >= 0) c.ink else c.pri)
+                Stat("지출 예정", (if (b.upcoming > 0) "-" else "") + (if (b.upcomingApprox) "약 " else "") + num(b.upcoming) + "원", c.sub)
+            }
+        }
+        if (b.perDay != null && b.daysLeft != null) Text(buildAnnotatedString {
+            append("하루에 ")
+            withStyle(SpanStyle(color = c.save, fontWeight = FontWeight.ExtraBold)) { append(num(b.perDay) + "원") }
+            append(" 쓸 수 있어요 · ${b.daysLeft}일")
+        }, color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+        else if (usable < 0) Text("지출 예정까지 더하면 예산을 넘어요", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
     }
 }
+
+/** 확인 안 한 정기지출 표시 색 (주황) */
+internal fun warnColor(c: kr.co.chagok.ui.theme.AppColors) = if (c.dark) androidx.compose.ui.graphics.Color(0xFFF0A46A) else androidx.compose.ui.graphics.Color(0xFFD9822B)
+
+/** 이번 기간 아직 내역이 안 된 정기 · 할부 지출 (지금 · 다음 기간만). 홈 지출 카드와 목록 탭 요약이 같이 씀 */
+internal fun waitingExpenses(plan: kr.co.chagok.ui.recur.Plan, start: LocalDate, end: LocalDate, active: Boolean): List<PlanItem> =
+    if (active) plan.items.filter { it.status in WAITING && it.kind == Kind.EXPENSE && !it.date.isBefore(start) && !it.date.isAfter(end) } else emptyList()
 
 @Composable
 private fun Stat(label: String, value: String, color: androidx.compose.ui.graphics.Color, big: Boolean = false) {
@@ -222,12 +261,14 @@ private fun Stat(label: String, value: String, color: androidx.compose.ui.graphi
 }
 
 @Composable
-private fun Section(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, more: String, onMore: () -> Unit, content: @Composable () -> Unit) {
+private fun Section(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, more: String, onMore: () -> Unit, badge: String = "", content: @Composable () -> Unit) {
     val c = LocalAppColors.current
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c, 18.dp).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, c.ink, 20.dp)
-            Text(title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 8.dp).semantics { heading() })
+            Text(title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp).semantics { heading() })
+            if (badge.isNotEmpty()) Text(badge, color = warnColor(c), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
+            Spacer(Modifier.weight(1f))
             Text(more, color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onMore).padding(horizontal = 10.dp, vertical = 15.dp)
                     .semantics { contentDescription = "$title $more" })
@@ -243,13 +284,20 @@ private fun Line() { val c = LocalAppColors.current; Box(Modifier.fillMaxWidth()
 private fun UpcomingRow(p: PlanItem, today: LocalDate, onClick: () -> Unit) {
     val c = LocalAppColors.current
     val d = java.time.temporal.ChronoUnit.DAYS.between(today, p.date)
-    val dday = when { p.status == PlanStatus.CONFIRM && d <= 0 -> "확인 필요"; d == 0L -> "오늘"; d > 0 -> "D-$d"; else -> "" }
+    // 날짜가 지났는데 아직 확인(입력) 안 한 정기지출은 '미확인' (0.44.0 시안 ①)
+    val overdue = p.status == PlanStatus.CONFIRM && d < 0
+    val dday = when { overdue -> "${-d}일 지남"; p.status == PlanStatus.CONFIRM && d <= 0 -> "확인 필요"; d == 0L -> "오늘"; d > 0 -> "D-$d"; else -> "" }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp)
         .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.card2), contentAlignment = Alignment.Center) { Icon(Icons.Repeat, c.sub, 20.dp) }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(p.title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${p.date.monthValue}월 ${p.date.dayOfMonth}일 ($dday)", color = c.sub, fontSize = 13.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(p.title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (overdue) Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(warnColor(c)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                    Text("미확인", color = c.card, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+            Text(if (overdue) "${p.date.monthValue}월 ${p.date.dayOfMonth}일 · $dday" else "${p.date.monthValue}월 ${p.date.dayOfMonth}일 ($dday)", color = c.sub, fontSize = 13.sp)
         }
         Text((if (p.approx) "약 " else "") + num(p.amount) + "원", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
     }

@@ -52,6 +52,10 @@ await env.withSecurityRulesDisabled(async ctx => {
   await e('e5', 1, 0, 38000, '식비', '저녁 모임', '생활 신용카드', 'A')
   // 오늘 뒤 날짜 (할부 2/2 같은 것) → 목록 '다가올 내역' (0.45.0)
   if (d0 <= 25) await e('e6', d0 + 5, 0, 7000, '식비', '유산균(2/2)', '생활 신용카드', 'A')
+  // 날짜가 지났는데 확인 안 한 정기지출 → 홈 '미확인' (0.46.0)
+  if (d0 >= 3) await put(`households/${HID}/schedules/s0`, { name: '정수기 구독료', kind: 0, amount: 48900, category: '고정지출', account: '생활비통장', freq: 'monthly',
+    anchor: d0 - 2, nextDate: day(d0 - 2), mode: 'confirm', enabled: true, deleted: false, toAccount: '', note: '', counterparty: '', fee: 0, startDate: day(d0 - 2), position: 0 })
+  if (d0 >= 3) await put(`households/${HID}/schedule_runs/s0_${day(d0 - 2)}`, { schedule: 's0', date: day(d0 - 2), state: 'pending', entry: '' })
   await put(`households/${HID}/budgets/${ym}_`, { month: ym, category: '', amount: 2000000 })
   await put(`households/${HID}/config/ledger`, { monthStart: 1, weekStart: 0 })
   await setDoc(doc(db, 'invites/ABCD2345'), { hid: HID, createdBy: 'A', expiresAt: Timestamp.fromMillis(now + 86400e3), householdName: '우리집', inviterName: '엄마', memberCount: 1 })
@@ -77,6 +81,7 @@ try {
     page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') console.log('console:', m.text().slice(0, 200)) })
     const shot = async name => { await page.waitForTimeout(300); await page.screenshot({ path: join(out, `${scheme}-${name}.png`) }) }
     const uid = scheme === 'light' ? 'W' : 'W2'
+    const d0 = +today.slice(8, 10)
     await page.goto(URL)
     await page.getByText('홈 화면에 추가해서 써요').waitFor()
     if (scheme === 'light') await shot('1-intro')
@@ -89,9 +94,48 @@ try {
     await page.getByText("'우리집'").waitFor()
     if (scheme === 'light') await shot('3-join')
     await page.getByRole('button', { name: '들어가기' }).click()
+    const key = async ks => { for (const k of ks) await page.getByRole('button', { name: k === '00' ? '숫자 00' : `숫자 ${k}`, exact: true }).click() }
+    // 탭 이동 (덮인 화면이면 뒤로 가서 탭이 보이게)
+    const nav = async name => {
+      for (let i = 0; i < 4 && !(await page.locator('nav.nav').isVisible()); i++) await page.getByLabel('뒤로').first().click()
+      await page.locator('nav').getByRole('tab', { name: new RegExp('^' + name) }).click()
+    }
+    const openMore = async () => { await nav('홈'); await page.getByRole('button', { name: /^더보기/ }).click() }
+
+    // 0.46.0 홈 (안드로이드 Dashboard 와 같은 구성): 하단 탭 홈 · 달력 · 기록 · 통계 · 자산, 더보기는 톱니
+    await page.getByRole('heading', { name: '최근 내역' }).waitFor()
+    await page.waitForTimeout(400)
+    check((await page.locator('nav.nav').textContent()).replace(/\s/g, '') === '홈달력기록통계자산', `${scheme}: 하단 탭 글자 '홈 · 달력 · 기록 · 통계 · 자산'`)
+    const use = page.locator('.sp-use')
+    check(await use.getAttribute('aria-expanded') === 'false' && await page.locator('.sp-more').count() === 0, `${scheme}: 쓸 수 있는 돈 아래는 처음엔 접힘`)
+    const dayCol = await page.locator('.sp-day b').evaluate(el => getComputedStyle(el).color)
+    check(dayCol === (scheme === 'light' ? 'rgb(22, 128, 91)' : 'rgb(101, 186, 154)'), `${scheme}: 하루에 쓸 수 있는 돈은 녹색 (${dayCol})`)
+    check(/^하루에 [\d,]+원 쓸 수 있어요 · \d+일$/.test(await page.locator('.sp-day').textContent()), `${scheme}: '하루에 N원 쓸 수 있어요 · N일'`)
+    if (d0 >= 3) {
+      check(await page.locator('.dsec .badge-w').textContent() === '미확인 1' && await page.locator('.drow', { hasText: '정수기 구독료' }).locator('.chip-w').count() === 1,
+        `${scheme}: 다가오는 정기지출에 '미확인 1' · 줄에 미확인 표시`)
+      check((await page.locator('.drow', { hasText: '정수기 구독료' }).first().textContent()).includes('2일 지남'), `${scheme}: 미확인 줄은 'N일 지남'`)
+    }
+    if (scheme === 'light') await shot('4h-home')
+    await use.click()
+    await page.locator('.sp-more').waitFor()
+    check((await page.locator('.sp-more').textContent()).includes('남은 예산') && (await page.locator('.sp-more').textContent()).includes('지출 예정'), `${scheme}: 누르면 남은 예산 · 지출 예정 펼침`)
+    check(await page.evaluate(() => JSON.parse(localStorage.getItem('chagok.prefs') || '{}').homeSpendOpen === true), `${scheme}: 펼침 상태를 기억`)
+    await shot('4i-home-open')
+    await use.click()
+    const usable = +(await use.locator('strong').textContent()).replace(/[^\d-]/g, '')
+    await page.getByRole('button', { name: /^더보기/ }).click()
+    await page.getByText('정기·할부').waitFor()
+    await shot('8-more')
+    await page.getByLabel('뒤로').click()
+
+    await nav('달력')
     await page.getByText('저녁 모임').first().waitFor()
     await page.waitForTimeout(400)
     await shot('4-list')
+    const hero0 = await page.locator('.hero').first().textContent()
+    const sw = v => v >= 10000 ? `${Math.round(v / 1000) / 10}만` : v.toLocaleString('ko-KR')
+    check(hero0.includes(`${sw(Math.abs(usable))}원 ${usable < 0 ? '넘었어요' : '남았어요'}`), `${scheme}: 달력 탭 요약 = 홈 쓸 수 있는 돈 (${sw(usable)})`)
     check(await page.locator('.adot').count() >= 5, `${scheme}: 쓴 사람 동그라미 (2명이 되면 보임)`)
     const tcard = page.locator('section.today')
     check(await tcard.count() === 1 && (await tcard.locator('.thead').textContent()).includes('오늘'), `${scheme}: 목록 맨 위 오늘 카드`)
@@ -105,16 +149,15 @@ try {
     check(/\d{1,2}\.\d{1,2}\./.test(await tcard.locator('.thead').textContent()), `${scheme}: 오늘 카드도 '12.14.' 표기`)
     if (+today.slice(8, 10) <= 25) {
       check(await page.locator('.soon-wrap').getByText('유산균(2/2)').count() === 1 && (await page.locator('.soon-wrap .dday').textContent()) === 'D-5', `${scheme}: 다가올 내역은 오늘 아래 따로, D-5`)
-      check(hero.includes('다가올 내역 7,000원도 빼고 셌어요'), `${scheme}: 남은 예산은 다가올 내역까지 빼고`)
+      const ahead = +(hero.match(/지출 예정 ([\d,]+)원도 빼고 셌어요/)?.[1] ?? '0').replace(/,/g, '')
+      check(ahead >= 7000 + (d0 >= 3 ? 48900 : 0), `${scheme}: 남은 돈은 다가올 내역 · 확인 안 한 정기지출까지 빼고 (${ahead})`)
       check(await page.locator('.card.days:not(.soon)').getByText('유산균(2/2)').count() === 0, `${scheme}: 지난 내역엔 안 섞임`)
       await page.locator('.soon-wrap').scrollIntoViewIfNeeded(); await shot('4a-soon'); await page.evaluate(() => window.scrollTo(0, 0))
     }
 
-    const key = async ks => { for (const k of ks) await page.getByRole('button', { name: k === '00' ? '숫자 00' : `숫자 ${k}`, exact: true }).click() }
-    const nav = name => page.locator('nav').getByRole('tab', { name: new RegExp('^' + name) }).click()
 
     // 가계부 탭: 달력 · 월별 · 결산
-    await page.getByRole('tab', { name: '달력' }).click()
+    await page.locator('.tabs').getByRole('tab', { name: '달력' }).click()
     await page.locator('.cal').waitFor()
     await shot('4b-calendar')
     await page.getByRole('button', { name: '주간 보기' }).click()
@@ -218,9 +261,8 @@ try {
     check(await page.locator('.ibx-banner').count() === 0, `${scheme}: 다 확인하면 홈 알림 카드 숨김`)
 
     // 더보기 › 문자로 넣기 › 붙여넣기 (하나는 이미 있는 내역)
-    await nav('더보기')
+    await openMore()
     await page.getByText('정기·할부').waitFor()
-    await shot('8-more')
     await page.getByText('문자로 넣기').click()
     await page.getByText('문자 붙여넣기').click()
     const md = today.slice(5).replace('-', '/')
@@ -278,7 +320,7 @@ try {
     check(await page.locator('.shortcut', { hasText: '승인|결제' }).count() === 1, `${scheme}: 카톡 복사하고 닫기 안내`)
     await page.getByLabel('뒤로').click()
     await page.getByLabel('뒤로').click()
-    await nav('가계부')
+    await nav('달력')
     // 밝은 화면 차례엔 이마트를 골라 저장. 어두운 화면 차례엔 이마트가 이미 있어(같은 거래처라 분류도 채워짐) 주유소를 고름
     const [picked, skipped] = scheme === 'light' ? ['6,500', 'GS칼텍스주유소'] : ['23,000', '이마트성수']
     await page.locator('.erow', { hasText: '생활비' }).filter({ hasText: picked }).first().waitFor()
@@ -302,7 +344,7 @@ try {
 
     // 설정 › 테마 (라이트 기기에서 다크로 바꾸면 바로 바뀜)
     if (scheme === 'light') {
-      await nav('더보기')
+      await openMore()
       await page.getByText('설정', { exact: true }).click()
       await page.getByText('테마', { exact: true }).click()
       await page.getByRole('radio', { name: /다크/ }).click()
@@ -313,7 +355,7 @@ try {
       await page.getByLabel('뒤로').click()
       await page.getByLabel('뒤로').click()
     }
-    await nav('가계부')
+    await nav('달력')
 
     // 찾기
     await page.getByRole('button', { name: '내역 찾기' }).click()
@@ -331,7 +373,7 @@ try {
     // ───── 2단계: 예산 · 정기·할부 · 할부 나누기 · 분류 관리 · 자산 추가 · 여러 건 고르기 (라이트에서 쓰고, 다크는 화면만) ─────
     const fsq = async fn => { let r; await env.withSecurityRulesDisabled(async c => { r = await fn(c.firestore(), await import('firebase/firestore')) }); return r }
     const poll = async (fn, what) => { let ok = false; for (let i = 0; i < 40 && !(ok = await fn()); i++) await page.waitForTimeout(150); check(ok, what) }
-    const more = async name => { await nav('더보기'); await page.locator('button.line', { hasText: name }).click() }
+    const more = async name => { await openMore(); await page.locator('button.line', { hasText: name }).click() }
     const hex = t => Buffer.from(t, 'utf8').toString('hex').toUpperCase()
     if (scheme === 'light') {
       await more('예산')
@@ -369,7 +411,7 @@ try {
       await page.getByRole('button', { name: '저장하기' }).click()
       await page.locator('.prow', { hasText: '관리비' }).filter({ hasText: '입력됨' }).first().waitFor()
       await fsq(async (fs, { getDocs, collection, getDoc, doc }) => {
-        const sch = (await getDocs(collection(fs, `households/${HID}/schedules`))).docs
+        const sch = (await getDocs(collection(fs, `households/${HID}/schedules`))).docs.filter(d => d.id !== 's0')
         check(sch.length === 2, '정기 일정 2개')
         const KEYS = ['account', 'amount', 'anchor', 'category', 'counterparty', 'deleted', 'enabled', 'fee', 'freq', 'kind', 'mode', 'name', 'nextDate', 'note', 'position', 'startDate', 'toAccount', 'updatedAt', 'updatedBy']
         for (const d of sch) {
@@ -405,7 +447,7 @@ try {
       await page.getByLabel('뒤로').click()
 
       // 할부 나누기: 카드 지출 120만원 3개월
-      await nav('가계부')
+      await nav('달력')
       await page.getByRole('button', { name: '내역 추가' }).click()
       await key(['1', '2', '00', '00', '0'])
       await page.getByRole('button', { name: '완료' }).click()
@@ -490,7 +532,7 @@ try {
       check(true, 'light: 자산 숨기기')
 
       // 여러 건 고르기: 길게 눌러 시작 → 삭제 → 되돌리기, 오늘로 복사
-      await nav('가계부')
+      await nav('달력')
       const hold = async text => {
         // 실제 손가락처럼 터치로 길게 누름
         const row = page.locator('.erow', { hasText: text }).first()
@@ -536,7 +578,7 @@ try {
     await shot('s-fixed')
     if (scheme === 'dark') {
       // 내 이름 바꾸기 (구성원은 내 이름만)
-      await nav('더보기')
+      await openMore()
       await page.locator('button.card.fam').click()
       await page.getByRole('button', { name: '이름 바꾸기' }).click()
       check(await page.getByLabel('가족 이름').count() === 0, 'dark: 구성원에게는 가족 이름 칸이 없음')
@@ -547,7 +589,7 @@ try {
       await page.locator('.card', { hasText: '딸' }).first().waitFor()
       await page.getByLabel('뒤로').click()
     }
-    await nav('가계부')
+    await nav('달력')
 
     // 인터넷 끊김 → 적어 두면 연결될 때 올라감
     await ctx.setOffline(true)

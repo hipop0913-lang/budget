@@ -63,6 +63,11 @@ class Settings(context: Context) {
         get() = prefs.getString("imported_at", "") ?: ""
         set(v) = prefs.edit().putString("imported_at", v).apply()
 
+    /** 홈 지출 카드: 쓸 수 있는 돈 아래 남은 예산 · 지출 예정을 펼쳐 둘지 (기본 접음) */
+    var homeSpendOpen: Boolean
+        get() = prefs.getBoolean("home_spend_open", false)
+        set(v) = prefs.edit().putBoolean("home_spend_open", v).apply()
+
     /** 통계 정기지출 카드를 펼쳐 둘지 */
     var statsFixedOpen: Boolean
         get() = prefs.getBoolean("stats_fixed_open", true)

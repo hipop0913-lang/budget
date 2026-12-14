@@ -293,6 +293,17 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         done(id > 0)
     }
 
+    /** 이 알림과 같은 정기지출 (0.40.0) */
+    fun recurMatch(item: InboxEntity, d: LedgerData = data.value, r: RecurData = recur.value): kr.co.chagok.collect.RecurMatch.Match? =
+        kr.co.chagok.collect.RecurMatch.find(item.kind, item.amount, item.party, item.date, r.schedules, r.runs, d.entries)
+
+    /** 정기지출과 합치기: 이미 적힌 정기지출을 실제 금액 · 날짜 · 시각 · 카드로 고치거나, 아직이면 정기지출로 적음 */
+    fun mergeInbox(item: InboxEntity, m: kr.co.chagok.collect.RecurMatch.Match, sms: EntryEntity, done: (Boolean) -> Unit = {}) = viewModelScope.launch {
+        val (entry, run) = kr.co.chagok.collect.RecurMatch.merged(m, sms)
+        val id = runCatching { dao.mergeFromInbox(item.id, entry, run, System.currentTimeMillis()) }.getOrDefault(-1L)
+        done(id > 0)
+    }
+
     /** 취소 알림을 원래 내역에 반영. 결과 문구를 돌려줌 */
     fun applyCancel(item: InboxEntity, original: EntryEntity, force: Boolean = false, done: (String, Boolean) -> Unit) = viewModelScope.launch {
         when (val r = kr.co.chagok.collect.Matching.applyCancel(original, item.amount, item.date, force)) {
@@ -331,6 +342,15 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         val sameInbox = kr.co.chagok.collect.Matching.sameInInbox(pendingInbox.value)
         for (item in pendingInbox.value) {
             val sg = suggest(item, d)
+            // 정기지출과 확실히 같으면(금액이 같거나 이름이 맞음) 새로 적지 않고 합침
+            val rm = kr.co.chagok.collect.RecurMatch.find(item.kind, item.amount, item.party, item.date, recur.value.schedules, recur.value.runs, d.entries + added)
+            if (rm != null && item.id !in sameInbox) {
+                if (!rm.strong) { left++; continue }
+                val (entry, run) = kr.co.chagok.collect.RecurMatch.merged(rm, sg.entry)
+                val id = runCatching { dao.mergeFromInbox(item.id, entry, run, System.currentTimeMillis()) }.getOrDefault(-1L)
+                if (id <= 0) { left++; continue }
+                added += entry.copy(id = id); saved++; continue
+            }
             if (!sg.quick) { left++; continue }
             if (item.id in sameInbox || kr.co.chagok.collect.Matching.duplicate(sg.entry, d.entries + added) != null) { left++; continue }
             val id = runCatching { dao.saveFromInbox(item.id, sg.entry, System.currentTimeMillis()) }.getOrDefault(-1L)

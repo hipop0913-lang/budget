@@ -5,7 +5,8 @@ import { EditorProps } from './editor'
 import { Entry, Kind, SEP, assetLabel, numFmt, todaySeoul, addDays } from './model'
 import { label } from './parser'
 import { Badge, Icon, TopBar, toast, useStore } from './parts'
-import { InboxItem, removeInbox, restoreInbox, saveEntry } from './store'
+import { InboxItem, mergeRecurring, removeInbox, restoreInbox, saveEntry } from './store'
+import { RecurMatch, describeMatch, recurMatch } from './recur'
 import { Suggestion, duplicate, suggestInbox } from './suggest'
 
 type Open = (p: Omit<EditorProps, 'onClose'>) => void
@@ -56,16 +57,19 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
   const icons = useMemo(() => new Map(s.categories.map(c => [`${c.income ? 1 : 0}:${c.name}`, c.icon])), [s.categories])
   const rows = useMemo(() => s.inbox.map(it => {
     const g = act.suggest(it)
-    return { it, g, dupe: g.entry.amount > 0 ? duplicate(g.entry, s.entries) : undefined }
-  }), [s.inbox, s.entries, s.categories, s.assets])
-  const quick = rows.filter(r => r.g.quick && !r.dupe)
+    const rm = recurMatch(it.kind, it.amount, it.party, it.date, { schedules: s.schedules, runs: s.runs, installments: [], parts: [] }, s.entries, todaySeoul())
+    return { it, g, rm, dupe: g.entry.amount > 0 && !rm ? duplicate(g.entry, s.entries) : undefined }
+  }), [s.inbox, s.entries, s.categories, s.assets, s.schedules, s.runs])
+  // 한 번에 저장: 확실한 것 + 정기지출과 확실히 같은 것(합침)
+  const quick = rows.filter(r => (r.rm ? r.rm.strong : r.g.quick && !r.dupe))
+  const merge = (it: InboxItem, m: RecurMatch, e: Entry) => { mergeRecurring(m, e, it.id); toast(`정기지출 '${m.schedule.name}'에 합쳤어요`) }
 
   return (
     <div class="screen ibx-page">
       <TopBar title="확인할 거래 알림" onBack={onBack} />
       <p class="sub small" style={{ margin: '2px 8px 12px' }}>단축어로 받은 카드·은행 문자예요. 문자 원문은 저장하지 않고, 읽은 금액·가게·날짜만 담아 둬요.</p>
       {quick.length > 0 && <>
-        <button class="btn" onClick={() => { quick.forEach(r => { saveEntry(r.g.entry); removeInbox(r.it.id) }); toast(`${quick.length}건을 저장했어요`) }}>
+        <button class="btn" onClick={() => { quick.forEach(r => { if (r.rm) mergeRecurring(r.rm, r.g.entry, r.it.id); else { saveEntry(r.g.entry); removeInbox(r.it.id) } }); toast(`${quick.length}건을 저장했어요`) }}>
           확실한 내역만 한 번에 저장 ({quick.length}건)
         </button>
         {rows.length > quick.length && <p class="sub small" style={{ margin: '8px 8px 0' }}>확인이 필요한 {rows.length - quick.length}건은 남겨요 (취소·이체·이미 있는 내역·분류 없음)</p>}
@@ -76,7 +80,7 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
           <div class="t">카드·은행 문자가 오면 단축어가 여기에 모아 둬요.</div>
           <button class="btn ghost" style={{ marginTop: 16, background: 'var(--card2)' }} onClick={onGuide}>단축어 만들기</button>
         </div>
-      ) : rows.map(({ it, g, dupe }) => {
+      ) : rows.map(({ it, g, rm, dupe }) => {
         const e = g.entry
         const root = e.category.split(SEP)[0]
         const tone = kindTone(e.kind)
@@ -96,12 +100,16 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
               </div>
               <div class={`amt ${tone}`}><b>{it.amount > 0 ? `${sign}${numFmt(it.amount)}` : '금액 ?'}</b><small>{label(it.kind)}</small></div>
             </div>
+            {rm && <div class="ibx-recur"><span aria-hidden="true">🔁</span><div><b>정기지출 '{rm.schedule.name}'와 같아요</b><small>{describeMatch(rm, it.amount)}</small></div></div>}
             {dupe && <div class="hint warn">ⓘ 같은 금액 내역이 이미 있어요 · {+dupe.date.slice(5, 7)}.{+dupe.date.slice(8)} {dupe.counterparty || dupe.note || dupe.category || ''}</div>}
             {g.note ? <div class="hint warn">ⓘ {g.note}</div> : g.reason ? <div class="hint">추천 근거: {g.reason}</div> : null}
             <div class="acts">
               {it.kind === 'transfer' ? <>
                 <button class="solid" style={{ flex: 1.1 }} onClick={() => act.edit(it, g, Kind.EXPENSE)}>지출로 저장</button>
                 <button style={{ flex: 1.1 }} onClick={() => act.edit(it, g)}>이체로 저장</button>
+              </> : rm ? <>
+                <button class={`solid ${tone}`} style={{ flex: 1.4 }} onClick={() => merge(it, rm, g.entry)}>합치기</button>
+                <button style={{ flex: 1.2 }} onClick={() => (g.quick ? act.quick(it, g) : act.edit(it, g))}>따로 적기</button>
               </> : <>
                 {sure && <button class={`solid ${tone}`} style={{ flex: 1.4 }} onClick={() => act.quick(it, g)}>바로 저장</button>}
                 <button class={sure ? '' : 'solid'} style={{ flex: 1.2 }} onClick={() => act.edit(it, g)}>고쳐서 저장</button>

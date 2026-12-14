@@ -14,7 +14,7 @@ import {
   favoriteToDoc, groupFromDoc, newUid, noteFromDoc, todaySeoul, SEP, Kind, AssetKind, Ownership,
 } from './model'
 import {
-  Installment, Part, Recur, Run, Schedule, installmentFromDoc, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
+  Installment, Part, Recur, RecurMatch, Run, Schedule, installmentFromDoc, mergedEntry, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
 } from './recur'
 
 export interface User { uid: string; name: string; email: string }
@@ -573,6 +573,15 @@ export function confirmRun(s: Schedule, date: string, e: Entry) {
   const entry = { ...e, id: e.id || Recur.scheduleEntryUid(s.id, date) }
   commit([entryWrite(entry), put('schedule_runs', runId(s.id, date), { schedule: s.id, date, state: 'done', entry: entry.id, deleted: false })], '저장하지 못했어요')
   return entry.id
+}
+/** 문자를 정기지출과 합치기 (0.40.0): 내역(고치거나 새로) + 그날 기록을 한 묶음으로. 알림은 지움 */
+export function mergeRecurring(m: RecurMatch, sms: Entry, inboxId: string) {
+  const { entry, run } = mergedEntry(m, sms)
+  const ws: Write[] = [entryWrite(entry)]
+  if (run) ws.push(put('schedule_runs', runId(run.schedule, run.date), { ...run, deleted: false }))
+  commit(ws, '정기지출과 합치지 못했어요')
+  removeInbox(inboxId)
+  return entry
 }
 export function skipRun(s: Schedule, date: string) {
   commit([put('schedule_runs', runId(s.id, date), { schedule: s.id, date, state: 'skipped', entry: '', deleted: false })], '건너뛰지 못했어요')

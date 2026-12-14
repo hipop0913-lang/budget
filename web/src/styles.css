@@ -563,3 +563,6 @@ svg { display: block; flex: none; }
 .shortcut.tree { white-space: pre; word-break: normal; overflow-x: auto; line-height: 1.6; }
 details.old { margin: 18px 6px 8px; }
 details.old summary { cursor: pointer; padding: 6px 0; }
+.ibx-recur { display: flex; gap: 8px; align-items: center; background: var(--card2); border-radius: 12px; padding: 9px 12px; margin-top: 10px; font-size: 15px; }
+.ibx-recur b { display: block; font-size: 13px; }
+.ibx-recur small { display: block; font-size: 12px; color: var(--sub); }

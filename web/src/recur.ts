@@ -267,3 +267,82 @@ export function installmentName(e: Entry): string {
   return e.note.trim() || e.counterparty.trim() || leafOf(e.category) || rootOf(e.category) || '할부'
 }
 
+
+// ───── 정기지출 ↔ 카드·은행 문자 합치기 (0.40.0, 시안 ①). 안드로이드 collect/RecurMatch.kt 와 같은 규칙 ─────
+
+export type MatchState = 'POSTED' | 'WAITING' | 'EARLY'
+export interface RecurMatch {
+  schedule: Schedule
+  /** 정기지출이 돌아오는 날 */
+  date: string
+  state: MatchState
+  /** POSTED 일 때 그날 적힌 내역 */
+  entry?: Entry
+  /** 금액이 똑같거나 가게 이름이 맞음: 일괄 저장에서 바로 합침 */
+  strong: boolean
+}
+
+const normName = (s: string) => s.replace(/ /g, '').toLowerCase()
+export function sameScheduleName(party: string, s: Schedule): boolean {
+  const p = normName(party)
+  if (p.length < 2) return false
+  return [s.name, s.counterparty, s.note].map(normName).some(x => x.length >= 2 && (x.includes(p) || p.includes(x)))
+}
+/** ±10% */
+export const nearAmount = (amount: number, planned: number) => planned > 0 && amount > 0 && Math.abs(amount - planned) * 10 <= planned
+
+/**
+ * 같은 종류(지출 · 수입), 금액 ±10%, 돌아오는 날이 문자 날짜 앞뒤 3일 안. 매일 반복은 뺌.
+ * 건너뛴 날, 이미 문자로 확인한 내역(시각이 채워진 내역)은 묶지 않음
+ */
+export function recurMatch(kind: string, amount: number, party: string, date: string, r: RecurData, entries: Entry[], today: string): RecurMatch | null {
+  const k = kind === 'expense' ? Kind.EXPENSE : kind === 'income' ? Kind.INCOME : null
+  if (k === null || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
+  const runs = new Map(r.runs.map(x => [runId(x.schedule, x.date), x]))
+  const byId = new Map(entries.map(e => [e.id, e]))
+  const found: [RecurMatch, number][] = []
+  for (const s of r.schedules) {
+    if (!s.enabled || s.kind !== k || s.freq === Freq.DAILY || !nearAmount(amount, s.amount)) continue
+    for (const at of Recur.between(s.startDate, s.freq, s.anchor, plusDays(date, -3), plusDays(date, 3))) {
+      const run = runs.get(runId(s.id, at))
+      const strong = amount === s.amount || sameScheduleName(party, s)
+      let m: RecurMatch | null = null
+      if (!run) m = { schedule: s, date: at, state: at > today ? 'EARLY' : 'WAITING', strong }
+      else if (run.state === 'pending') m = { schedule: s, date: at, state: 'WAITING', strong }
+      else if (run.state === 'done') {
+        const e = byId.get(run.entry)
+        if (e && !e.time && e.kind === k) m = { schedule: s, date: at, state: 'POSTED', entry: e, strong }
+      }
+      if (m) found.push([m, Math.abs(daysBetween(date, at))])
+    }
+  }
+  found.sort((a, b) => Number(b[0].schedule.amount === amount) - Number(a[0].schedule.amount === amount)
+    || Number(sameScheduleName(party, b[0].schedule)) - Number(sameScheduleName(party, a[0].schedule)) || a[1] - b[1])
+  return found[0]?.[0] ?? null
+}
+
+/** 합친 결과: 저장할 내역과 남길 기록(POSTED 는 기록 그대로라 null). 분류 · 메모 · 이름은 정기지출 것 */
+export function mergedEntry(m: RecurMatch, sms: Entry): { entry: Entry; run: Run | null } {
+  const account = sms.account && sms.account !== '미지정' ? sms.account : ''
+  if (m.state === 'POSTED' && m.entry) {
+    const e = m.entry
+    return { entry: { ...e, amount: sms.amount, date: sms.date, time: sms.time, account: account || e.account, counterparty: e.counterparty || sms.counterparty }, run: null }
+  }
+  const base = Recur.entryOf(m.schedule, m.date, sms.amount)
+  return {
+    entry: { ...base, date: sms.date, time: sms.time, account: account || base.account, counterparty: base.counterparty || sms.counterparty },
+    run: { schedule: m.schedule.id, date: m.date, state: 'done', entry: base.id },
+  }
+}
+
+/** 카드에 쓰는 한 줄 */
+export function describeMatch(m: RecurMatch, amount: number): string {
+  const md = `${+m.date.slice(5, 7)}월 ${+m.date.slice(8, 10)}일`
+  const won = (v: number) => `${v.toLocaleString('ko-KR')}원`
+  const diff = amount !== m.schedule.amount
+  switch (m.state) {
+    case 'POSTED': return diff ? `${won(m.entry?.amount ?? m.schedule.amount)} → 실제 금액 ${won(amount)}으로 고쳐요` : `${md} 자동으로 적힌 ${won(m.entry?.amount ?? amount)}`
+    case 'WAITING': return `${md} 정기지출로 적어요` + (diff ? ` · 실제 금액 ${won(amount)}` : '')
+    default: return `${md} 예정 · 미리 적고 그날은 다시 안 적어요`
+  }
+}

@@ -127,15 +127,22 @@ fun InboxScreen(vm: LedgerViewModel, onBack: () -> Unit, onSettings: () -> Unit,
             }
         }
         if (tab == 0) {
+            val recurData by vm.recur.collectAsStateWithLifecycle()
             val same = remember(pending) { kr.co.chagok.collect.Matching.sameInInbox(pending) }
             val suggestions = pending.map { it to vm.suggest(it, data) }
-            // 일괄 저장 대상: 확실하고(분류·금액·종류) 다른 알림 · 기존 내역과 겹치지 않는 것만
-            val quickIds = suggestions.filter { (i, sg) -> sg.quick && i.id !in same && kr.co.chagok.collect.Matching.duplicate(sg.entry, data.entries) == null }.map { it.first.id }.toSet()
+            val matches = suggestions.associate { (i, _) -> i.id to vm.recurMatch(i, data, recurData) }
+            // 일괄 저장 대상: 확실하고(분류·금액·종류) 다른 알림 · 기존 내역과 겹치지 않는 것, 그리고 정기지출과 확실히 같은 것(합침)
+            val quickIds = suggestions.filter { (i, sg) ->
+                val rm = matches[i.id]
+                i.id !in same && if (rm != null) rm.strong else sg.quick && kr.co.chagok.collect.Matching.duplicate(sg.entry, data.entries) == null
+            }.map { it.first.id }.toSet()
             val quickCount = quickIds.size
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
                 if (pending.isEmpty()) item { EmptyInbox(Collector.enabled(context), onSettings) }
                 items(suggestions, key = { it.first.id }) { (item, sg) ->
-                    InboxCard(item, sg, icons, same[item.id], onOriginal = { original = item },
+                    InboxCard(item, sg, icons, same[item.id], matches[item.id], onOriginal = { original = item },
+                        onMerge = { m -> vm.mergeInbox(item, m, sg.entry) { ok -> if (ok) toast("정기지출 '${m.schedule.name}'에 합쳤어요") } },
+                        onSeparate = { if (sg.quick) vm.saveInbox(item, sg.entry) else onEdit(item, sg.entry) },
                         onQuick = { quickSave(item, sg.entry) }, onEdit = { onEdit(item, sg.entry) }, onIgnore = { vm.ignoreInbox(item) },
                         onAsExpense = { onEdit(item, sg.entry.copy(kind = Kind.EXPENSE, toAccount = "", counterparty = item.party)) },
                         onFindOriginal = { cancelFor = item })
@@ -218,7 +225,8 @@ private fun EmptyInbox(enabled: Boolean, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun InboxCard(item: InboxEntity, sg: kr.co.chagok.collect.Suggestion, icons: Map<String, String>, sameAs: InboxEntity?, onOriginal: () -> Unit, onQuick: () -> Unit, onEdit: () -> Unit, onIgnore: () -> Unit,
+private fun InboxCard(item: InboxEntity, sg: kr.co.chagok.collect.Suggestion, icons: Map<String, String>, sameAs: InboxEntity?, rm: kr.co.chagok.collect.RecurMatch.Match?,
+                      onOriginal: () -> Unit, onMerge: (kr.co.chagok.collect.RecurMatch.Match) -> Unit, onSeparate: () -> Unit, onQuick: () -> Unit, onEdit: () -> Unit, onIgnore: () -> Unit,
                       onAsExpense: () -> Unit, onFindOriginal: () -> Unit) {
     val c = LocalAppColors.current
     val e = sg.entry
@@ -246,6 +254,14 @@ private fun InboxCard(item: InboxEntity, sg: kr.co.chagok.collect.Suggestion, ic
         if (sameAs != null) Text("ⓘ " + (if (kr.co.chagok.collect.Matching.approvalNo(item.body).isNotEmpty() && kr.co.chagok.collect.Matching.approvalNo(item.body) == kr.co.chagok.collect.Matching.approvalNo(sameAs.body))
             "승인번호가 같은 알림이 ${sameAs.appName.ifBlank { "다른 앱" }}에서도 왔어요 · 하나만 저장하세요" else "${sameAs.appName.ifBlank { "다른 앱" }} 알림과 같은 거래로 보여요 (같은 금액 · 3분 안)"),
             color = Color(0xFF8A5A00), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        if (rm != null) Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).background(c.card2).padding(horizontal = 12.dp, vertical = 9.dp)
+            .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+            Text("🔁", fontSize = 15.sp)
+            Column(Modifier.padding(start = 8.dp)) {
+                Text("정기지출 '${rm.schedule.name}'와 같아요", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(kr.co.chagok.collect.RecurMatch.describe(rm, item.amount), color = c.sub, fontSize = 12.sp)
+            }
+        }
         if (sg.note.isNotEmpty()) Text("ⓘ " + sg.note, color = Color(0xFF8A5A00), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         else if (sg.reason.isNotEmpty()) Text("✨ 추천 근거: " + sg.reason, color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -254,7 +270,10 @@ private fun InboxCard(item: InboxEntity, sg: kr.co.chagok.collect.Suggestion, ic
                 "cancel" -> Btn("원거래 찾기", c.pri, c.onPri, 1.4f, onFindOriginal)
                 // 송금 · 이체: 지출인지 이체인지 고름
                 "transfer" -> { Btn("지출로 저장", c.pri, c.onPri, 1.1f, onAsExpense); Btn("이체로 저장", c.card2, c.ink, 1.1f, onEdit) }
-                else -> {
+                else -> if (rm != null) {
+                    Btn("합치기", kc, Color.White, 1.4f) { onMerge(rm) }
+                    Btn("따로 적기", c.card2, c.ink, 1.2f, onSeparate)
+                } else {
                     if (sg.quick && sameAs == null) Btn("바로 저장", kc, Color.White, 1.4f, onQuick)
                     Btn("고쳐서 저장", if (sg.quick && sameAs == null) c.card2 else c.pri, if (sg.quick && sameAs == null) c.ink else c.onPri, 1.2f, onEdit)
                 }

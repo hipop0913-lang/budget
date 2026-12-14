@@ -246,7 +246,9 @@ try {
     const admin = { Authorization: 'Bearer owner' } // 에뮬레이터 관리자 (규칙 무시)
     const left = await (await fetch(dropAt, { headers: admin })).json()
     check(!(left.documents ?? []).length, `${scheme}: 읽은 뒤 우편함 비움`)
-    if (got) await fetch(`http://127.0.0.1:8085/v1/projects/demo-chagok/databases/(default)/documents/users/${uid}/inbox/${got.id}`, { method: 'DELETE', headers: admin }) // 뒤 시험에 안 남게
+    const realUid = await page.evaluate(() => window.__state().user.uid) // 로그인 sub 와 실제 uid 는 다름
+    if (got) await fetch(`http://127.0.0.1:8085/v1/projects/demo-chagok/databases/(default)/documents/users/${realUid}/inbox/${got.id}`, { method: 'DELETE', headers: admin }) // 뒤 시험에 안 남게
+    if (got) await page.waitForFunction(id => !window.__state().inbox.some(x => x.id === id), got.id)
     await page.getByLabel('뒤로').click()
     await page.getByLabel('뒤로').click()
     await nav('가계부')
@@ -353,6 +355,26 @@ try {
           check(en.exists() && en.get('amount') === d.get('amount') && en.get('date') === today && en.get('category') === d.get('category'), `${d.get('name')}: 내역 id 가 안드로이드와 같은 sch_{일정}_{날짜}`)
         }
       })
+      await page.getByLabel('뒤로').click()
+
+      // 정기지출과 같은 문자 → 합치기: 새로 적지 않고 자동으로 적힌 넷플릭스를 실제 시각 · 카드로 고침
+      const nfx = `[Web발신]\n현대카드(1234)승인 김*곡 17,000원(일시불)${today.slice(5).replace('-', '/')} 09:12 넷플릭스 누적1,307,000원`
+      await page.goto(`${URL}/add#sms=${encodeURIComponent(nfx)}`)
+      await page.getByText('확인할 거래 알림에 담았어요').waitFor()
+      await page.getByRole('button', { name: '가계부 열기' }).click()
+      await page.locator('.ibx-banner').click()
+      const nCard = page.locator('.ibx').filter({ hasText: "정기지출 '넷플릭스'와 같아요" })
+      await nCard.waitFor()
+      check(await nCard.getByRole('button', { name: '따로 적기' }).count() === 1, 'light: 정기지출과 같은 문자엔 합치기 · 따로 적기')
+      await shot('6c-recur-merge')
+      const before = await fsq(async (fs, { getDocs, collection }) => (await getDocs(collection(fs, `households/${HID}/entries`))).size)
+      await nCard.getByRole('button', { name: '합치기' }).click()
+      await page.getByText('확인할 거래 알림이 없어요').waitFor()
+      await poll(() => fsq(async (fs, { getDocs, collection, query, where }) => {
+        const all = (await getDocs(collection(fs, `households/${HID}/entries`))).docs
+        const n = all.filter(d => d.get('amount') === 17000 && d.get('date') === today && !d.get('deleted'))
+        return all.length === before && n.length === 1 && n[0].id.startsWith('sch_') && n[0].get('time') === '09:12' && n[0].get('account') === '생활 신용카드'
+      }), 'light: 합치기 → 넷플릭스 한 건만, 실제 시각 09:12 · 생활 신용카드로 고침')
       await page.getByLabel('뒤로').click()
 
       // 할부 나누기: 카드 지출 120만원 3개월

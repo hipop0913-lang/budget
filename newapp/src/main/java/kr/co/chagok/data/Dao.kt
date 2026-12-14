@@ -82,6 +82,19 @@ interface LedgerDao {
         return id
     }
 
+    /**
+     * 알림 → 정기지출과 합치기 (0.40.0). entry.id 가 있으면 그 내역을 고치고, 없으면 새로 넣음.
+     * run 이 있으면 그날 기록을 이 내역으로 남겨 정기지출이 다시 적지 않게 함. 이미 처리된 알림이면 -1
+     */
+    @androidx.room.Transaction
+    suspend fun mergeFromInbox(itemId: Long, entry: EntryEntity, run: ScheduleRunEntity?, at: Long): Long {
+        if (inboxStatus(itemId) != InboxStatus.PENDING) return -1
+        val id = if (entry.id != 0L) { saveEntry(entry); entry.id } else saveEntry(entry.copy(createdAt = at))
+        if (run != null) saveRun(run.copy(entryId = id))
+        markInbox(itemId, InboxStatus.SAVED, id, at)
+        return id
+    }
+
     /** 취소 알림을 원래 내역에 반영 (부분: updated 저장, 전액: remove 지움). 이미 처리된 알림이면 false */
     @androidx.room.Transaction
     suspend fun applyCancelFromInbox(itemId: Long, updated: EntryEntity?, remove: EntryEntity?, at: Long): Boolean {

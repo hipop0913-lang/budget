@@ -119,4 +119,31 @@ class MigrationTest {
         assertEquals("A", room.dao().allAssets().single().owner)
         room.close()
     }
+
+    /** 6 → 7: 정기지출에 owner 칸. 기존 정기지출은 모두 가족 공통("") */
+    @Test fun v6ToV7AddsScheduleOwner() = runBlocking {
+        val ctx = RuntimeEnvironment.getApplication()
+        val file = ctx.getDatabasePath("mig-test-6.db").also { it.parentFile!!.mkdirs(); it.delete() }
+        val schema = JSONObject(File("schemas/kr.co.chagok.data.AppDatabase/6.json").readText()).getJSONObject("database")
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            val ents = schema.getJSONArray("entities")
+            for (i in 0 until ents.length()) {
+                val e = ents.getJSONObject(i)
+                db.execSQL(e.getString("createSql").replace("\${TABLE_NAME}", e.getString("tableName")))
+                val idx = e.optJSONArray("indices")
+                if (idx != null) for (j in 0 until idx.length()) db.execSQL(idx.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", e.getString("tableName")))
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
+            db.execSQL("INSERT INTO schedules(uid, name, kind, amount, category, account, toAccount, note, counterparty, fee, freq, anchor, startDate, nextDate, mode, enabled, position) VALUES " +
+                "('0123456789abcdef0123456789abcdef', '보험료', 0, 89000, '고정지출 › 보험', '생활비통장', '', '보험료', '', 0, 'monthly', 25, '2026-01-25', '2026-12-25', 'auto', 1, 1)")
+            db.version = 6
+        }
+        val room = Room.databaseBuilder(ctx, AppDatabase::class.java, file.absolutePath).addMigrations(*MIGRATIONS).addCallback(SyncTriggers.callback).allowMainThreadQueries().build()
+        val s = room.dao().allSchedules().single()
+        assertEquals("보험료", s.name); assertEquals(89_000L, s.amount); assertEquals(25, s.anchor); assertEquals("", s.owner)
+        room.dao().saveSchedule(s.copy(owner = "A"))
+        assertEquals("A", room.dao().allSchedules().single().owner)
+        room.close()
+    }
 }

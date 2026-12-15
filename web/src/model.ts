@@ -312,6 +312,8 @@ export class Ownership {
   mine(a: Asset) { return !this.me || !a.owner || a.owner === this.me || !this.names.has(a.owner) }
   ownerName(a: Asset) { return this.mine(a) ? null : this.names.get(a.owner) ?? null }
   onlyMe(a: Asset) { return this.inFamily && a.owner === this.me }
+  /** 정기지출 주인 이름 (가족 공통 · 나간 사람 것이면 null) */
+  scheduleOwner(s: { owner: string }) { return this.inFamily && s.owner ? this.names.get(s.owner) || null : null }
   clashText(other: Asset) {
     const who = this.ownerName(other)
     return who ? `${who}의 '${other.name}'와 이름이 같아요. '${(this.names.get(this.me) ?? '내').slice(0, 4)} ${other.name}'처럼 다르게 지어 주세요` : '같은 이름의 자산이 이미 있어요'

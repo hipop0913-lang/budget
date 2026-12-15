@@ -5,7 +5,7 @@ import { BudgetCalc, Freq, Installment, Mode, Part, PlanCalc, Recur, RecurData, 
 
 const sch = (p: Partial<Schedule>): Schedule => ({
   id: 's', name: '', kind: Kind.EXPENSE, amount: 0, category: '', account: '미지정', toAccount: '', note: '', counterparty: '', fee: 0,
-  freq: Freq.MONTHLY, anchor: 1, startDate: '2026-01-01', mode: Mode.AUTO, enabled: true, position: 0, ...p,
+  freq: Freq.MONTHLY, anchor: 1, startDate: '2026-01-01', mode: Mode.AUTO, enabled: true, position: 0, owner: '', ...p,
 })
 const inst = (p: Partial<Installment>): Installment => ({ id: 'i', name: '', total: 0, months: 1, startDate: '2026-01-01', category: '', account: '미지정', note: '', counterparty: '', closed: false, ...p })
 const ent = (id: string, kind: number, amount: number, category: string, date: string): Entry => ({ ...blankEntry(date), id, kind, amount, category })
@@ -107,5 +107,23 @@ describe('BudgetCalc', () => {
     const list = [e('식비 › 점심식대', 9_500, '2026-11-03'), e('쇼핑', 52_000, '2026-11-04'), e('쇼핑 › 옷', 1_000, '2026-11-05'),
       e('문화/여가', 27_000, '2026-11-04'), e('급여', 100, '2026-11-01', Kind.INCOME), e('', 5_000, '2026-11-02')]
     expect(BudgetCalc.unbudgeted(list, new Set(['식비']))).toEqual([['쇼핑', 53_000], ['문화/여가', 27_000]])
+  })
+})
+
+// 0.52.0 정기지출 누구 것 (안드로이드 ScheduleDocs owner 와 같은 칸)
+import { scheduleFromDoc, scheduleToDoc } from '../src/recur'
+import { Ownership } from '../src/model'
+describe('정기지출 누구 것', () => {
+  it('문서 ↔ 값, 옛 문서는 가족 공통, 만든 내역은 그 사람이 쓴 것', () => {
+    const s = scheduleFromDoc('w1', { name: '아내 보험료', amount: 89000, freq: 'monthly', anchor: 25, startDate: '2026-01-25', owner: 'W' }, '2026-12-15')
+    expect(s.owner).toBe('W')
+    expect(scheduleToDoc(s, '2026-12-15').owner).toBe('W')
+    expect(scheduleFromDoc('o1', { name: '관리비', amount: 180000, freq: 'monthly', anchor: 10 }, '2026-12-15').owner).toBe('')
+    expect(Recur.entryOf(s, '2026-12-25').createdBy).toBe('W')
+    expect(Recur.entryOf({ ...s, owner: '' }, '2026-12-25').createdBy).toBe('')
+  })
+  it('이름 표시: 가족 공통 · 나간 사람 것은 없음', () => {
+    const own = new Ownership('A', new Map([['A', '엄마'], ['W', '아내']]))
+    expect([own.scheduleOwner({ owner: 'W' }), own.scheduleOwner({ owner: 'A' }), own.scheduleOwner({ owner: '' }), own.scheduleOwner({ owner: 'X' })]).toEqual(['아내', '엄마', null, null])
   })
 })

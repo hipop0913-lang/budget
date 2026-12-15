@@ -477,7 +477,7 @@ svg { display: block; flex: none; }
 .icons button.on { background: var(--pri-soft); box-shadow: inset 0 0 0 2px var(--pri); }
 .underline { border-bottom: 2px solid var(--pri); padding-bottom: 6px; }
 .underline input { width: 100%; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 20px; font-weight: 800; outline: none; }
-.textbtn { display: block; width: 100%; height: 44px; margin-top: 6px; border-radius: 14px; color: var(--sub); font-size: 14px; font-weight: 700; }
+.textbtn { display: block; width: 100%; height: 44px; margin-top: 6px; border-radius: 14px; color: var(--sub); font-size: 14px; font-weight: 700; text-align: center; }
 .textbtn.danger { color: var(--pri); }
 .sheetlist { max-height: 56dvh; overflow-y: auto; margin: 0 -4px; }
 .pickrow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 12px; border-radius: 12px; text-align: left; font-size: 15px; }
@@ -794,3 +794,7 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .oc-cand .t { font-size: 15px; font-weight: 700; margin-top: 6px; }
 .oc-cand .why { color: var(--sub); font-size: 12.5px; margin-top: 2px; }
 .oc-link { flex: none; min-height: 40px; padding: 0 16px; border-radius: 12px; background: var(--pri); color: var(--on-pri, #fff); font-size: 14px; font-weight: 800; }
+/* 정기지출 누구 것 (0.52.0) */
+.own-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.own-chips button { height: 38px; padding: 0 14px; border-radius: 12px; background: var(--card2); color: var(--ink); font-size: 14px; font-weight: 600; }
+.own-chips button.on { background: var(--pri); color: var(--on-pri); font-weight: 800; }

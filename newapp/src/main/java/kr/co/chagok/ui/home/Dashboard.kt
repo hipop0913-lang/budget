@@ -298,7 +298,9 @@ private fun UpcomingRow(p: PlanItem, today: LocalDate, onClick: () -> Unit) {
                     Text("미확인", color = c.card, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
-            Text(if (overdue) "${p.date.monthValue}월 ${p.date.dayOfMonth}일 · $dday" else "${p.date.monthValue}월 ${p.date.dayOfMonth}일 ($dday)", color = c.sub, fontSize = 13.sp)
+            val who = p.schedule?.let { kr.co.chagok.ui.common.LocalOwnership.current.scheduleOwner(it) }
+            Text((if (overdue) "${p.date.monthValue}월 ${p.date.dayOfMonth}일 · $dday" else "${p.date.monthValue}월 ${p.date.dayOfMonth}일 ($dday)") + (who?.let { " · $it" } ?: ""),
+                color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text((if (p.approx) "약 " else "") + num(p.amount) + "원", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
     }

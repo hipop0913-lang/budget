@@ -10,6 +10,8 @@ data class Ownership(val me: String = "", val names: Map<String, String> = empty
     fun mine(a: AssetEntity): Boolean = me.isEmpty() || a.owner.isEmpty() || a.owner == me || a.owner !in names
     /** 다른 구성원 것이면 그 사람 이름 */
     fun ownerName(a: AssetEntity): String? = if (mine(a)) null else names[a.owner]
+    /** 정기지출 주인 이름 (0.47.0): 가족 공통이거나 가족이 아니면 null. 나간 사람 것도 null(공통) */
+    fun scheduleOwner(s: ScheduleEntity): String? = if (!inFamily || s.owner.isEmpty()) null else names[s.owner]?.ifBlank { null }
     /** "나만" 으로 표시할지 */
     fun onlyMe(a: AssetEntity): Boolean = inFamily && a.owner == me
     /** 이름이 겹칠 때 알림 */

@@ -12,6 +12,8 @@ export const Mode = { AUTO: 'auto', CONFIRM: 'confirm' } as const
 export interface Schedule {
   id: string; name: string; kind: number; amount: number; category: string; account: string; toAccount: string
   note: string; counterparty: string; fee: number; freq: string; anchor: number; startDate: string; mode: string; enabled: boolean; position: number
+  /** 누구 것 (0.52.0): '' 가족 공통, uid 면 그 구성원 것 (보험료처럼 각자 내는 것) */
+  owner: string
 }
 /** 일정이 돌아온 날: done(내역 uid) · skipped · pending(확인 대기) */
 export interface Run { schedule: string; date: string; state: 'done' | 'skipped' | 'pending'; entry: string }
@@ -31,7 +33,7 @@ export function scheduleFromDoc(id: string, d: Doc, today: string): Schedule {
     id, name: str(d, 'name'), kind, amount: num(d, 'amount'), category: str(d, 'category'), account: str(d, 'account') || '미지정',
     toAccount: str(d, 'toAccount'), note: str(d, 'note'), counterparty: str(d, 'counterparty'), fee: num(d, 'fee'), freq, anchor: num(d, 'anchor'),
     startDate: str(d, 'startDate') || str(d, 'nextDate') || today, mode: str(d, 'mode') === Mode.CONFIRM ? Mode.CONFIRM : Mode.AUTO,
-    enabled: typeof d.enabled === 'boolean' ? d.enabled : true, position: num(d, 'position'),
+    enabled: typeof d.enabled === 'boolean' ? d.enabled : true, position: num(d, 'position'), owner: str(d, 'owner'),
   }
 }
 
@@ -40,7 +42,7 @@ export function scheduleToDoc(s: Schedule, today: string): Doc {
   return {
     name: s.name, kind: s.kind, amount: s.amount, category: s.category, account: s.account, freq: s.freq, anchor: s.anchor,
     nextDate: Recur.firstOnOrAfter(s.startDate > today ? s.startDate : today, s.freq, s.anchor), mode: s.mode, enabled: s.enabled, deleted: false,
-    toAccount: s.toAccount, note: s.note, counterparty: s.counterparty, fee: s.fee, startDate: s.startDate, position: s.position,
+    toAccount: s.toAccount, note: s.note, counterparty: s.counterparty, fee: s.fee, startDate: s.startDate, position: s.position, owner: s.owner,
   }
 }
 
@@ -135,6 +137,8 @@ export const Recur = {
     return {
       ...blankEntry(date), id: Recur.scheduleEntryUid(s.id, date), kind: s.kind, amount, category: t ? '' : s.category, note: s.note || s.name,
       account: s.account || '미지정', toAccount: t ? s.toAccount : '', counterparty: t ? '' : s.counterparty, fee: t ? s.fee : 0, createdAt: Date.now(),
+      // 구성원 것이면 그 사람이 쓴 내역으로 (가족 목록의 쓴 사람 동그라미)
+      createdBy: s.owner || '',
     }
   },
 
@@ -283,6 +287,12 @@ export interface RecurMatch {
   /** 묻지 않고 바로 합쳐도 되는 것: 이름이 맞거나, 금액이 똑같고 하루 안 */
   auto?: boolean
 }
+
+/**
+ * 내 알림과 비교할 정기지출인지 (0.52.0, 안드로이드 RecurMatch.forMe): 가족 공통 · 내 것 · 가족을 나간 사람 것.
+ * 다른 구성원 것(각자 내는 보험료 등)은 빼서 같은 금액의 남의 정기지출에 묶이지 않게
+ */
+export const forMe = (s: Schedule, me: string, members: Set<string>) => !me || !s.owner || s.owner === me || !members.has(s.owner)
 
 /** 문자 날짜 앞뒤 며칠까지 같은 회차로 볼지 */
 export const MATCH_WINDOW = 5

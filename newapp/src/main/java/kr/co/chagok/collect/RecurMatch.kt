@@ -50,6 +50,12 @@ object RecurMatch {
     fun amountOk(amount: Long, planned: Long, named: Boolean) =
         near(amount, planned) || (named && planned > 0 && amount > 0 && amount * 2 >= planned && amount <= planned * 2)
 
+    /**
+     * 내 알림과 비교할 정기지출인지 (0.47.0): 가족 공통 · 내 것 · 가족을 나간 사람 것. 다른 구성원 것(보험료처럼 각자 내는 것)은 빼서
+     * 같은 금액의 남의 정기지출에 묶이지 않게. me 가 비면(가족 가계부가 아니면) 모두
+     */
+    fun forMe(s: ScheduleEntity, me: String, members: Set<String>) = me.isEmpty() || s.owner.isEmpty() || s.owner == me || s.owner !in members
+
     /** 합친 뒤 기억할 이름: 정기지출 거래처가 비어 있고, 이름이 아직 안 맞을 때만 */
     fun learn(s: ScheduleEntity, party: String): ScheduleEntity? {
         val p = party.trim()

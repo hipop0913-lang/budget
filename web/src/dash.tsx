@@ -6,7 +6,7 @@ import { useAssetNames, useIcons } from './home'
 import { InboxBanner } from './inbox'
 import { BudgetInfo, Compare, budgetInfo, compare, pctLabel } from './insights'
 import { Entry, Kind, YM, addDays, daysBetween, expenseAmount, inRange, numFmt, periodEnd, periodOf, periodStart, rootOf, todaySeoul, ymKey } from './model'
-import { Badge, Icon, IconName, Sheet, useStore } from './parts'
+import { Badge, Icon, IconName, Sheet, useOwnership, useStore } from './parts'
 import { PlanCalc, PlanItem, PlanStatus } from './recur'
 import { setPrefs, usePrefs } from './prefs'
 import { moveMonth, showMonth, useView } from './view'
@@ -183,12 +183,14 @@ function UpcomingRow({ p, today, onClick }: { p: PlanItem; today: string; onClic
   const overdue = p.status === 'CONFIRM' && d < 0
   const dday = overdue ? `${-d}일 지남` : p.status === 'CONFIRM' && d <= 0 ? '확인 필요' : d === 0 ? '오늘' : d > 0 ? `D-${d}` : ''
   const md = `${+p.date.slice(5, 7)}월 ${+p.date.slice(8)}일`
+  const own = useOwnership()
+  const who = p.schedule ? own.scheduleOwner(p.schedule) : null
   return (
     <button class="drow" onClick={onClick}>
       <span class="ib"><Icon name="repeat" size={20} color="var(--sub)" /></span>
       <span class="grow">
         <span class="t"><span class="ell">{p.title}</span>{overdue && <span class="chip-w">미확인</span>}</span>
-        <span class="m">{overdue ? `${md} · ${dday}` : `${md} (${dday})`}</span>
+        <span class="m">{overdue ? `${md} · ${dday}` : `${md} (${dday})`}{who ? ` · ${who}` : ''}</span>
       </span>
       <b class="a">{p.approx ? '약 ' : ''}{numFmt(p.amount)}원</b>
     </button>

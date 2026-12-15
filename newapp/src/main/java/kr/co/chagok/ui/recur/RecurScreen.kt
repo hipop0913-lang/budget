@@ -70,6 +70,7 @@ fun RecurScreen(
     onConfirm: (ScheduleEntity, LocalDate) -> Unit, onNewEntry: () -> Unit,
 ) {
     val c = LocalAppColors.current
+    val own = kr.co.chagok.ui.common.LocalOwnership.current
     val r by vm.recur.collectAsStateWithLifecycle()
     val data by vm.data.collectAsStateWithLifecycle()
     var month by remember { mutableStateOf(vm.periods.period(LocalDate.now())) }
@@ -140,7 +141,7 @@ fun RecurScreen(
                 item { Section("정기·반복 ${r.schedules.size}개") }
                 items(r.schedules, key = { "s${it.id}" }) { s ->
                     ListRow(icons[(if (s.kind == Kind.INCOME) "1:" else "0:") + s.category.substringBefore(" › ")] ?: "", s.category.substringBefore(" › "), s.kind,
-                        s.name + if (!s.enabled) " (멈춤)" else "", Recur.label(s.freq, s.anchor) + " · " + if (s.mode == ScheduleMode.AUTO) "자동 입력" else "확인하고 입력",
+                        s.name + if (!s.enabled) " (멈춤)" else "", (own.scheduleOwner(s)?.let { "$it · " } ?: "") + Recur.label(s.freq, s.anchor) + " · " + if (s.mode == ScheduleMode.AUTO) "자동 입력" else "확인하고 입력",
                         (if (s.mode == ScheduleMode.CONFIRM) "약 " else "") + num(s.amount)) { onSchedule(s) }
                 }
             }
@@ -306,7 +307,8 @@ private fun PlanRow(p: PlanItem, icons: Map<String, String>, onClick: () -> Unit
             CategoryBadge(root, icons[(if (p.kind == Kind.INCOME) "1:" else "0:") + root] ?: "", p.kind, 38.dp)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text(p.title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(p.sub, color = c.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val who = p.schedule?.let { kr.co.chagok.ui.common.LocalOwnership.current.scheduleOwner(it) }
+                Text((who?.let { "$it · " } ?: "") + p.sub, color = c.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text((if (p.approx) "약 " else "") + (if (p.kind == Kind.INCOME) "+" else if (p.kind == Kind.TRANSFER) "" else "-") + num(p.amount), color = amountColor, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)

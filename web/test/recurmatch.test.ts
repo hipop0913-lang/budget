@@ -1,11 +1,11 @@
 // 0.40.0 정기지출 ↔ 문자 합치기 (시안 ①). 안드로이드 RecurMatchTest 와 같은 장면
 import { describe, expect, it } from 'vitest'
 import { Entry, Kind, blankEntry } from '../src/model'
-import { Freq, Mode, RecurData, Run, Schedule, describeMatch, learnName, mergedEntry, occurrenceCandidates, occurrenceMatch, recurMatch } from '../src/recur'
+import { Freq, Mode, RecurData, Run, Schedule, describeMatch, forMe, learnName, mergedEntry, occurrenceCandidates, occurrenceMatch, recurMatch } from '../src/recur'
 
 const today = '2026-12-10'
 const sch = (p: Partial<Schedule>): Schedule => ({ id: '', name: '', kind: Kind.EXPENSE, amount: 0, category: '', account: '미지정', toAccount: '', note: '', counterparty: '',
-  fee: 0, freq: Freq.MONTHLY, anchor: 1, startDate: '2026-01-01', mode: Mode.AUTO, enabled: true, position: 0, ...p })
+  fee: 0, freq: Freq.MONTHLY, anchor: 1, startDate: '2026-01-01', mode: Mode.AUTO, enabled: true, position: 0, owner: '', ...p })
 const netflix = sch({ id: 's1', name: '넷플릭스', amount: 17000, category: '문화/여가 › 구독', account: '현대카드', anchor: 10, startDate: '2026-01-10' })
 const phone = sch({ id: 's2', name: '통신요금', amount: 57000, category: '고정지출 › 통신료', account: '생활비통장', counterparty: 'KT', anchor: 12, startDate: '2026-01-12', mode: Mode.CONFIRM })
 const posted: Entry = { ...blankEntry('2026-12-10'), id: 'sch_s1_20261210', kind: Kind.EXPENSE, amount: 17000, category: '문화/여가 › 구독', note: '넷플릭스', account: '현대카드' }
@@ -100,5 +100,16 @@ describe('정기지출과 같은 문자', () => {
     expect(occurrenceMatch(rent, '2026-12-25', [{ schedule: 's3', date: '2026-12-25', state: 'skipped', entry: '' }], [], '2026-12-30')).toBeNull()
     expect(occurrenceMatch(netflix, '2026-12-10', runs, [posted], today)!.state).toBe('POSTED')
     expect(occurrenceMatch(netflix, '2026-12-10', runs, [{ ...posted, time: '12:03' }], today)).toBeNull()
+  })
+
+  it('누구 것: 다른 구성원 정기지출은 내 알림과 안 묶음 (0.52.0)', () => {
+    const members = new Set(['A', 'W'])
+    const wife = sch({ id: 'w1', name: '보험료', amount: 89000, anchor: 25, startDate: '2026-01-25', owner: 'W' })
+    const mom = sch({ id: 'a1', name: '보험료', amount: 89000, anchor: 25, startDate: '2026-01-25', owner: 'A' })
+    expect([forMe(wife, 'A', members), forMe(mom, 'A', members), forMe(rent, 'A', members)]).toEqual([false, true, true])
+    expect(forMe({ ...wife, owner: 'gone' }, 'A', members)).toBe(true) // 나간 사람 것은 공통
+    expect(forMe(wife, '', members)).toBe(true)
+    const mine = [wife, mom].filter(x => forMe(x, 'A', members))
+    expect(recurMatch('expense', 89000, '삼성화재', '2026-12-25', { schedules: mine, runs: [], installments: [], parts: [] }, [], '2026-12-30')!.schedule.id).toBe('a1')
   })
 })

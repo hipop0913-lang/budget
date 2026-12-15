@@ -93,6 +93,9 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
     var anchor by rememberSaveable { mutableIntStateOf(original?.anchor ?: today.dayOfMonth) }
     var mode by rememberSaveable { mutableStateOf(original?.mode ?: ScheduleMode.AUTO) }
     var enabled by rememberSaveable { mutableStateOf(original?.enabled ?: true) }
+    // 누구 것 (0.47.0): 가족 공통 또는 구성원 한 사람 (보험료처럼 각자 내는 것)
+    val own = kr.co.chagok.ui.common.LocalOwnership.current
+    var owner by rememberSaveable { mutableStateOf(original?.owner ?: "") }
     var picker by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var askDelete by remember { mutableStateOf(false) }
@@ -112,6 +115,7 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
         vm.saveSchedule((original ?: ScheduleEntity(name = "", amount = 0, startDate = start, nextDate = start)).copy(
             name = name.trim(), kind = kind, amount = a, category = if (kind == Kind.TRANSFER) "" else category, account = account, toAccount = if (kind == Kind.TRANSFER) toAccount else "",
             note = name.trim(), freq = freq, anchor = anchor, startDate = start, mode = mode, enabled = enabled,
+            owner = if (own.inFamily) owner else original?.owner ?: "",
         )) { onClose() }
     }
 
@@ -152,6 +156,7 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
                 PickRow(if (kind == Kind.TRANSFER) "출금" else "자산", assetLabel(account)) { picker = "account" }
                 if (kind == Kind.TRANSFER) { Line(); PickRow("입금", if (toAccount.isBlank()) "입금 자산 고르기" else assetLabel(toAccount), toAccount.isBlank()) { picker = "to" } }
             }
+            if (own.inFamily) OwnerChips(own, owner) { owner = it }
             // 반복
             Column(Modifier.fillMaxWidth().padding(top = 10.dp).card(c).padding(16.dp)) {
                 Text("반복", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -235,7 +240,8 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
         }
         "account", "to" -> ModalBottomSheet(onDismissRequest = { picker = "" }, containerColor = c.card) {
             AssetPicker(data.assets.filter { !it.archived && !it.hidden },
-                data.groups.sortedBy { it.position }.map { it.name }, if (picker == "to") toAccount else account, others = picker == "to") { if (picker == "to") toAccount = it else account = it; picker = "" }
+                data.groups.sortedBy { it.position }.map { it.name }, if (picker == "to") toAccount else account,
+                others = picker == "to" || (owner.isNotEmpty() && owner != own.me)) { if (picker == "to") toAccount = it else account = it; picker = "" }
         }
         "start" -> DayPickerDialog(LocalDate.parse(start), vm.periods.weekStart, onDismiss = { picker = "" }) { d ->
             start = d.toString(); anchor = anchorFor(freq, d).let { if (freq == Freq.MONTHLY && anchor in 1..31 && original != null) anchor else it }; picker = ""
@@ -261,3 +267,26 @@ private fun PickRow(label: String, value: String, muted: Boolean = false, onClic
     }
 }
 
+/** 누구 것: 가족 공통 · 구성원 (나 먼저). 고른 사람 것이면 그 사람 폰에 온 알림하고만 맞춰 봐요 */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun OwnerChips(own: kr.co.chagok.data.Ownership, owner: String, onPick: (String) -> Unit) {
+    val c = LocalAppColors.current
+    val people = listOf("" to "가족 공통") + own.names.entries.sortedBy { it.key != own.me }.map { it.key to (it.value.ifBlank { "이름 없음" } + if (it.key == own.me) " (나)" else "") }
+    // 가족을 나간 사람 것은 공통으로 보여 줌
+    val current = if (owner.isNotEmpty() && owner !in own.names) "" else owner
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp).card(c).padding(16.dp)) {
+        Text("누구 것", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            people.forEach { (uid, label) ->
+                val on = uid == current
+                Box(Modifier.height(38.dp).clip(RoundedCornerShape(12.dp)).background(if (on) c.pri else c.card2)
+                    .clickable(role = Role.RadioButton) { onPick(uid) }.semantics { contentDescription = "누구 것 $label" + if (on) ", 선택됨" else "" }
+                    .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    Text(label, color = if (on) c.onPri else c.ink, fontSize = 14.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}

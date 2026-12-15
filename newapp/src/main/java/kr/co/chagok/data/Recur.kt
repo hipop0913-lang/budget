@@ -59,6 +59,8 @@ object Recur {
         date = date.toString(), account = s.account.ifBlank { "미지정" }, toAccount = if (s.kind == Kind.TRANSFER) s.toAccount else "",
         counterparty = if (s.kind == Kind.TRANSFER) "" else s.counterparty, fee = if (s.kind == Kind.TRANSFER) s.fee else 0,
         createdAt = System.currentTimeMillis(), uid = scheduleEntryUid(s.uid, date),
+        // 구성원 것이면 그 사람이 쓴 내역으로 (가족 목록의 쓴 사람 동그라미)
+        createdBy = s.owner,
     )
 
     /** 정기지출이 그날 만든 내역의 전역 id. 가족 폰 여러 대가 각자 입력해도 같은 id 라 한 건으로 합쳐짐 */

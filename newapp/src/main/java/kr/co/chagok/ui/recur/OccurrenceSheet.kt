@@ -53,7 +53,8 @@ fun OccurrenceSheet(
     val cands = remember(pending, s, date) { vm.occurrenceCandidates(s, date.toString(), pending) }
     val days = ChronoUnit.DAYS.between(LocalDate.now(), date)
     val when_ = when { days < 0 -> "${-days}일 지남"; days == 0L -> "오늘"; else -> "D-$days" }
-    val sub = listOf("${date.monthValue}월 ${date.dayOfMonth}일 ($when_)", num(s.amount) + "원", s.account.takeIf { it.isNotBlank() && it != "미지정" })
+    val who = kr.co.chagok.ui.common.LocalOwnership.current.scheduleOwner(s)
+    val sub = listOf("${date.monthValue}월 ${date.dayOfMonth}일 ($when_)", num(s.amount) + "원", s.account.takeIf { it.isNotBlank() && it != "미지정" }, who)
         .filterNotNull().joinToString(" · ")
     BudSheet(onDismiss, s.name, sub) {
         Text("맞을 만한 알림", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))

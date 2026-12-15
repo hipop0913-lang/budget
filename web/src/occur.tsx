@@ -3,7 +3,7 @@
 import { useMemo } from 'preact/hooks'
 import { daysBetween, numFmt, todaySeoul } from './model'
 import { Freq, Recur, Schedule, occurrenceCandidates } from './recur'
-import { Sheet, toast, useStore } from './parts'
+import { Sheet, toast, useOwnership, useStore } from './parts'
 import { confirmRun, linkOccurrence, skipRun } from './store'
 import { whenLabel } from './inbox'
 
@@ -12,7 +12,8 @@ export function OccurrenceSheet({ s, date, onEdit, onClose }: { s: Schedule; dat
   const cands = useMemo(() => occurrenceCandidates(s, date, st.inbox.filter(i => i.kind !== 'cancel')), [st.inbox, s, date])
   const d = daysBetween(todaySeoul(), date)
   const when = d < 0 ? `${-d}일 지남` : d === 0 ? '오늘' : `D-${d}`
-  const sub = [`${+date.slice(5, 7)}월 ${+date.slice(8)}일 (${when})`, `${numFmt(s.amount)}원`, s.account && s.account !== '미지정' ? s.account : ''].filter(Boolean).join(' · ')
+  const who = useOwnership().scheduleOwner(s)
+  const sub = [`${+date.slice(5, 7)}월 ${+date.slice(8)}일 (${when})`, `${numFmt(s.amount)}원`, s.account && s.account !== '미지정' ? s.account : '', who ?? ''].filter(Boolean).join(' · ')
   const done = (t: string) => { onClose(); toast(t) }
   return (
     <Sheet title={s.name} text={sub} onClose={onClose}>

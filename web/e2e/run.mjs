@@ -656,6 +656,22 @@ try {
         return run.get('state') === 'done' && sc.get('counterparty') === '코웨이' && sc.get('name') === '정수기 구독료' && en?.get('amount') === 48900 && en?.get('time') === '09:02'
       }), "dark: 연결 → 회차 입력됨 · 정기지출 거래처에 '코웨이' 기억 · 실제 시각")
       check(await page.locator('.drow', { hasText: '정수기 구독료' }).locator('.chip-w').count() === 0, 'dark: 연결하면 미확인 표시가 사라짐')
+      // 누구 것 (0.52.0): 정기지출을 엄마 것으로 → 엄마 카드도 고를 수 있고, 서버 owner, 목록 · 홈에 이름
+      await more('정기·할부')
+      await page.locator('.prow', { hasText: '정수기 구독료' }).filter({ hasText: '확인하고 입력' }).click()
+      const ownGroup = page.getByRole('radiogroup', { name: '누구 것' })
+      check(await ownGroup.getByRole('radio', { name: '가족 공통' }).getAttribute('aria-checked') === 'true', 'dark: 기존 정기지출은 가족 공통')
+      await ownGroup.getByRole('radio', { name: '엄마' }).click()
+      await page.getByRole('button', { name: '자산', exact: true }).click()
+      await page.locator('.arow', { hasText: '엄마 국민카드' }).click()
+      await shot('r-owner')
+      await page.getByRole('button', { name: '저장하기' }).click()
+      await poll(() => fsq(async (fs, { getDoc, doc }) => {
+        const sc = await getDoc(doc(fs, `households/${HID}/schedules/s0`))
+        return sc.get('owner') === 'A' && sc.get('account') === '엄마 국민카드'
+      }), 'dark: 정기지출 누구 것 → schedules.owner (안드로이드와 같은 칸), 엄마 카드 고름')
+      check(await page.locator('.prow', { hasText: '정수기 구독료' }).filter({ hasText: '엄마 · ' }).count() >= 1, "dark: 정기 목록에 '엄마 · …'")
+      await page.getByLabel('뒤로').click()
     }
     if (scheme === 'dark') {
       // 내 이름 바꾸기 (구성원은 내 이름만)

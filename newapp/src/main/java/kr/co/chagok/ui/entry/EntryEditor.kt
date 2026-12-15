@@ -160,7 +160,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             memo = memo.trim(), remark = original?.remark ?: "", photoUri = photos,
             time = seed?.time ?: "", tags = original?.tags ?: "", autoDebit = original?.autoDebit ?: false,
             createdAt = original?.createdAt ?: System.currentTimeMillis(),
-            uid = seed?.uid ?: "", createdBy = original?.createdBy ?: "", updatedBy = original?.updatedBy ?: "",
+            uid = seed?.uid ?: "", createdBy = original?.createdBy ?: seed?.createdBy ?: "", updatedBy = original?.updatedBy ?: "",
         )
     }
 

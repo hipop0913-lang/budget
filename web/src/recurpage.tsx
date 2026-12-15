@@ -4,7 +4,7 @@ import { recurOf } from './budget'
 import { AssetPicker, CategoryPicker, DayPicker } from './editor'
 import { useAssetNames, useIcons } from './home'
 import { Entry, Kind, WEEKDAYS, YM, addMonths, numFmt, periodEnd, periodOf, periodStart, rootOf, todaySeoul, weekday } from './model'
-import { Badge, ConfirmSheet, Icon, Segmented, Sheet, Tag, Toggle, TopBar, Tone, useStore } from './parts'
+import { Badge, ConfirmSheet, Icon, Segmented, Sheet, Tag, Toggle, TopBar, Tone, useOwnership, useStore } from './parts'
 import { Freq, Installment, Mode, PlanCalc, PlanItem, PlanStatus, Recur, Schedule } from './recur'
 import { deleteInstallment, deleteSchedule, payOffInstallment, saveSchedule, skipRun, stopInstallment } from './store'
 
@@ -16,6 +16,7 @@ export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onNewE
   onConfirm: (s: Schedule, date: string) => void; onNewEntry: () => void
 }) {
   const s = useStore()
+  const own = useOwnership()
   const today = todaySeoul()
   const [month, setMonth] = useState<YM>(() => periodOf(today, s.monthStart))
   const [tab, setTab] = useState(0) // 0 전체 · 1 정기 · 2 할부
@@ -68,7 +69,7 @@ export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onNewE
       {tab !== 2 && r.schedules.length > 0 && <>
         <div class="sec">정기·반복 {r.schedules.length}개</div>
         {r.schedules.map(x => <ListRow key={x.id} icon={iconOf(x.kind, x.category)} root={rootOf(x.category)} kind={x.kind} title={x.name + (x.enabled ? '' : ' (멈춤)')}
-          sub={`${Recur.label(x.freq, x.anchor)} · ${x.mode === Mode.AUTO ? '자동 입력' : '확인하고 입력'}`} amount={(x.mode === Mode.CONFIRM ? '약 ' : '') + numFmt(x.amount)} onClick={() => onSchedule(x)} />)}
+          sub={`${own.scheduleOwner(x) ? own.scheduleOwner(x) + ' · ' : ''}${Recur.label(x.freq, x.anchor)} · ${x.mode === Mode.AUTO ? '자동 입력' : '확인하고 입력'}`} amount={(x.mode === Mode.CONFIRM ? '약 ' : '') + numFmt(x.amount)} onClick={() => onSchedule(x)} />)}
       </>}
       {tab === 2 && <>
         <div class="sec">진행 중</div>
@@ -176,6 +177,8 @@ const STATUS: Record<PlanStatus, [string, Tone]> = {
 
 function PlanRow({ p, icon, onClick, onConfirm, onSkip }: { p: PlanItem; icon: string; onClick: () => void; onConfirm: () => void; onSkip: () => void }) {
   const [label0, tone] = STATUS[p.status]
+  const own = useOwnership()
+  const who = p.schedule ? own.scheduleOwner(p.schedule) : null
   const label = p.status === 'SOON' ? `${p.daysLeft}일 남음` : label0
   const color = p.status === 'SKIPPED' ? 'var(--mut)' : p.kind === Kind.INCOME ? 'var(--inc)' : p.kind === Kind.TRANSFER ? 'var(--transfer)' : 'var(--pri)'
   const ask = p.status === 'CONFIRM' || (p.status === 'TODAY' && p.schedule?.mode === Mode.CONFIRM)
@@ -185,7 +188,7 @@ function PlanRow({ p, icon, onClick, onConfirm, onSkip }: { p: PlanItem; icon: s
       <button class="r" style={{ width: '100%', textAlign: 'left' }} onClick={onClick} aria-label={`${+p.date.slice(8)}일 ${p.title} ${won(p.amount)}, ${label}`}>
         <div class="d"><b>{+p.date.slice(8)}</b><span>일</span></div>
         <Badge category={root} icon={icon} kind={p.kind} size={38} />
-        <div class="grow" style={{ minWidth: 0 }}><div class="t ell">{p.title}</div><div class="m ell">{p.sub}</div></div>
+        <div class="grow" style={{ minWidth: 0 }}><div class="t ell">{p.title}</div><div class="m ell">{who ? `${who} · ` : ''}{p.sub}</div></div>
         <div class="rt">
           <div class="a" style={{ color }}>{(p.approx ? '약 ' : '') + (p.kind === Kind.INCOME ? '+' : p.kind === Kind.TRANSFER ? '' : '-') + numFmt(p.amount)}</div>
           <Tag text={label} tone={tone} />
@@ -226,6 +229,9 @@ export function ScheduleEditorPage({ original, onClose }: { original: Schedule |
   const [anchor, setAnchor] = useState(original?.anchor ?? +today.slice(8))
   const [mode, setMode] = useState<string>(original?.mode ?? Mode.AUTO)
   const [enabled, setEnabled] = useState(original?.enabled ?? true)
+  // 누구 것 (0.52.0): 가족 공통 또는 구성원 한 사람 (보험료처럼 각자 내는 것)
+  const own = useOwnership()
+  const [owner, setOwner] = useState(original?.owner ?? '')
   const [picker, setPicker] = useState<'' | 'category' | 'account' | 'to' | 'start'>('')
   const [error, setError] = useState('')
   const [askDelete, setAskDelete] = useState(false)
@@ -236,9 +242,9 @@ export function ScheduleEditorPage({ original, onClose }: { original: Schedule |
     if (a <= 0) { setError('금액을 입력해주세요'); return }
     if (kind !== Kind.TRANSFER && !category) { setError('분류를 골라주세요'); return }
     if (kind === Kind.TRANSFER && (!toAccount || toAccount === account)) { setError('입금 자산을 출금과 다르게 골라주세요'); return }
-    const base: Schedule = original ?? { id: '', name: '', kind: Kind.EXPENSE, amount: 0, category: '', account: '미지정', toAccount: '', note: '', counterparty: '', fee: 0, freq, anchor, startDate: start, mode, enabled: true, position: 0 }
+    const base: Schedule = original ?? { id: '', name: '', kind: Kind.EXPENSE, amount: 0, category: '', account: '미지정', toAccount: '', note: '', counterparty: '', fee: 0, freq, anchor, startDate: start, mode, enabled: true, position: 0, owner: '' }
     saveSchedule({ ...base, name: name.trim(), kind, amount: a, category: kind === Kind.TRANSFER ? '' : category, account, toAccount: kind === Kind.TRANSFER ? toAccount : '',
-      note: name.trim(), freq, anchor, startDate: start, mode, enabled }, !original)
+      note: name.trim(), freq, anchor, startDate: start, mode, enabled, owner: own.inFamily ? owner : base.owner }, !original)
     onClose()
   }
   const next = Recur.firstOnOrAfter(!original || start > today ? start : today, freq, anchor)
@@ -264,6 +270,7 @@ export function ScheduleEditorPage({ original, onClose }: { original: Schedule |
         <button class="frow" aria-label={kind === Kind.TRANSFER ? '출금' : '자산'} onClick={() => setPicker('account')}><span class="l">{kind === Kind.TRANSFER ? '출금' : '자산'}</span><span class="v">{names(account)}</span><span class="mut"><Icon name="right" size={16} /></span></button>
         {kind === Kind.TRANSFER && <button class="frow" aria-label="입금" onClick={() => setPicker('to')}><span class="l">입금</span><span class={`v ${toAccount ? '' : 'mut'}`}>{toAccount ? names(toAccount) : '입금 자산 고르기'}</span><span class="mut"><Icon name="right" size={16} /></span></button>}
       </div>
+      {own.inFamily && <OwnerChips owner={owner} onPick={setOwner} />}
       <div class="card box">
         <div class="k" style={{ fontWeight: 700 }}>반복</div>
         <div class="freqs" role="radiogroup">
@@ -312,7 +319,7 @@ export function ScheduleEditorPage({ original, onClose }: { original: Schedule |
 
       {picker === 'category' && <CategoryPicker list={s.categories.filter(c => c.income === (kind === Kind.INCOME) && !c.archived)} kind={kind} onClose={() => setPicker('')}
         onPick={c => { setCategory(c); if (!name.trim()) setName(c.split(' › ').pop() ?? c); setPicker(''); setError('') }} />}
-      {(picker === 'account' || picker === 'to') && <AssetPicker current={picker === 'to' ? toAccount : account} others={picker === 'to'} onClose={() => setPicker('')}
+      {(picker === 'account' || picker === 'to') && <AssetPicker current={picker === 'to' ? toAccount : account} others={picker === 'to' || (!!owner && owner !== own.me)} onClose={() => setPicker('')}
         onPick={n => { if (picker === 'to') setToAccount(n); else setAccount(n); setPicker('') }} />}
       {picker === 'start' && <DayPicker initial={start} onClose={() => setPicker('')} onPick={d => {
         setStart(d); setAnchor(freq === Freq.MONTHLY && original && anchor >= 1 && anchor <= 31 ? anchor : anchorFor(freq, d)); setPicker('')
@@ -385,6 +392,22 @@ export function InstallmentPage({ id, onClose, onEdit }: { id: string; onClose: 
           <button class="textbtn danger" onClick={() => { deleteInstallment(i); setAsk(''); onClose() }}>내역까지 삭제</button>
         </Sheet>
       )}
+    </div>
+  )
+}
+
+/** 누구 것: 가족 공통 · 구성원 (나 먼저). 고른 사람 것이면 그 사람 폰에 온 알림하고만 맞춰 봄 (안드로이드 OwnerChips) */
+function OwnerChips({ owner, onPick }: { owner: string; onPick: (uid: string) => void }) {
+  const own = useOwnership()
+  const people: [string, string][] = [['', '가족 공통'], ...[...own.names.entries()].sort((a, b) => Number(a[0] !== own.me) - Number(b[0] !== own.me))
+    .map(([u, n]): [string, string] => [u, (n || '이름 없음') + (u === own.me ? ' (나)' : '')])]
+  const current = owner && !own.names.has(owner) ? '' : owner
+  return (
+    <div class="card box">
+      <div class="k" style={{ fontWeight: 700 }}>누구 것</div>
+      <div class="own-chips" role="radiogroup" aria-label="누구 것">
+        {people.map(([u, l]) => <button key={u || 'all'} role="radio" aria-checked={u === current} class={u === current ? 'on' : ''} onClick={() => onPick(u)}>{l}</button>)}
+      </div>
     </div>
   )
 }

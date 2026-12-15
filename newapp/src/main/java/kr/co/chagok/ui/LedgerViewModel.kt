@@ -296,7 +296,15 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 이 알림과 같은 정기지출 (0.40.0) */
     fun recurMatch(item: InboxEntity, d: LedgerData = data.value, r: RecurData = recur.value): kr.co.chagok.collect.RecurMatch.Match? =
-        kr.co.chagok.collect.RecurMatch.find(item.kind, item.amount, item.party, item.date, r.schedules, r.runs, d.entries)
+        kr.co.chagok.collect.RecurMatch.find(item.kind, item.amount, item.party, item.date, mySchedules(r), r.runs, d.entries)
+
+    /** 내 알림과 비교할 정기지출 (가족 공통 · 내 것) */
+    private fun mySchedules(r: RecurData = recur.value): List<ScheduleEntity> {
+        val f = chagok.family.ui.value
+        val me = if (f.inFamily) f.user?.uid ?: "" else ""
+        val members = f.members.map { it.uid }.toSet()
+        return r.schedules.filter { kr.co.chagok.collect.RecurMatch.forMe(it, me, members) }
+    }
 
     /** 정기지출과 합치기: 이미 적힌 정기지출을 실제 금액 · 날짜 · 시각 · 카드로 고치거나, 아직이면 정기지출로 적음 */
     fun mergeInbox(item: InboxEntity, m: kr.co.chagok.collect.RecurMatch.Match, sms: EntryEntity, done: (Boolean) -> Unit = {}) = viewModelScope.launch {
@@ -409,7 +417,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         for (item in pendingInbox.value) {
             val sg = suggest(item, d)
             // 정기지출과 확실히 같으면(금액이 같거나 이름이 맞음) 새로 적지 않고 합침
-            val rm = kr.co.chagok.collect.RecurMatch.find(item.kind, item.amount, item.party, item.date, recur.value.schedules, recur.value.runs, d.entries + added)
+            val rm = kr.co.chagok.collect.RecurMatch.find(item.kind, item.amount, item.party, item.date, mySchedules(), recur.value.runs, d.entries + added)
             if (rm != null && item.id !in sameInbox) {
                 if (!rm.strong) { left++; continue }
                 val (entry, _) = kr.co.chagok.collect.RecurMatch.merged(rm, sg.entry)

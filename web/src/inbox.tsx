@@ -7,7 +7,7 @@ import { Entry, Kind, SEP, assetLabel, numFmt, todaySeoul, addDays } from './mod
 import { label } from './parser'
 import { Badge, ConfirmSheet, Icon, Sheet, TopBar, toast, useStore } from './parts'
 import { InboxItem, clearInboxHistory, deleteEntry, ignoreInbox, mergeRecurring, restoreInbox, saveEntry, savedInbox, unsaveInbox } from './store'
-import { RecurMatch, describeMatch, recurMatch } from './recur'
+import { RecurMatch, describeMatch, forMe, recurMatch } from './recur'
 import { Dup, Suggestion, applyCancel, cancelCandidates, duplicateOf, sameInInbox, suggestInbox } from './suggest'
 
 type Open = (p: Omit<EditorProps, 'onClose'>) => void
@@ -62,11 +62,13 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
   useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 6000); return () => clearTimeout(t) }, [undo])
   const icons = useMemo(() => new Map(s.categories.map(c => [`${c.income ? 1 : 0}:${c.name}`, c.icon])), [s.categories])
   const same = useMemo(() => sameInInbox(s.inbox), [s.inbox])
+  // 내 알림과 비교할 정기지출: 가족 공통 · 내 것 (다른 구성원 것은 뺌)
+  const mine = useMemo(() => { const ms = new Set((s.household?.members ?? []).map(m => m.uid)); return s.schedules.filter(x => forMe(x, s.user?.uid ?? '', ms)) }, [s.schedules, s.household, s.user])
   const rows = useMemo(() => s.inbox.map(it => {
     const g = act.suggest(it)
-    const rm = it.kind === 'cancel' ? undefined : recurMatch(it.kind, it.amount, it.party, it.date, { schedules: s.schedules, runs: s.runs, installments: [], parts: [] }, s.entries, todaySeoul())
+    const rm = it.kind === 'cancel' ? undefined : recurMatch(it.kind, it.amount, it.party, it.date, { schedules: mine, runs: s.runs, installments: [], parts: [] }, s.entries, todaySeoul())
     return { it, g, rm, dupe: g.entry.amount > 0 && !rm ? duplicateOf(g.entry, s.entries) : undefined }
-  }), [s.inbox, s.entries, s.categories, s.assets, s.schedules, s.runs])
+  }), [s.inbox, s.entries, s.categories, s.assets, mine, s.runs])
   // 일괄 저장: 확실하고 다른 알림 · 기존 내역과 겹치지 않는 것, 그리고 정기지출과 확실히 같은 것(합침)
   const quick = rows.filter(r => !same.has(r.it.id) && r.it.kind !== 'cancel' && (r.rm ? r.rm.strong : r.g.quick && !r.dupe))
   const merge = (it: InboxItem, m: RecurMatch, e: Entry) => { mergeRecurring(m, e, it.id, it.party); toast(`정기지출 '${m.schedule.name}'에 합쳤어요`) }

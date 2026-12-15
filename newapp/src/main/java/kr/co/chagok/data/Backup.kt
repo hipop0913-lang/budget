@@ -214,7 +214,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
         tables.put("schedules", JSONArray(dao.allSchedules().map {
             JSONObject().put("id", it.id).put("uid", it.uid).put("name", it.name).put("kind", it.kind).put("amount", it.amount).put("category", it.category).put("account", it.account)
                 .put("toAccount", it.toAccount).put("note", it.note).put("counterparty", it.counterparty).put("fee", it.fee).put("freq", it.freq).put("anchor", it.anchor)
-                .put("startDate", it.startDate).put("nextDate", it.nextDate).put("mode", it.mode).put("enabled", it.enabled).put("position", it.position)
+                .put("startDate", it.startDate).put("nextDate", it.nextDate).put("mode", it.mode).put("enabled", it.enabled).put("position", it.position).put("owner", it.owner)
         }))
         tables.put("schedule_runs", JSONArray(dao.allScheduleRuns().map { JSONObject().put("scheduleId", it.scheduleId).put("date", it.date).put("entryId", it.entryId) }))
         tables.put("installments_v2", JSONArray(dao.allInstallments().map {
@@ -258,6 +258,7 @@ class Backup(private val context: Context, private val db: AppDatabase) {
             account = o.optString("account", "미지정"), toAccount = o.optString("toAccount"), note = o.optString("note"), counterparty = o.optString("counterparty"),
             fee = o.optLong("fee"), freq = o.optString("freq", Freq.MONTHLY), anchor = o.optInt("anchor", 1), startDate = o.getString("startDate"),
             nextDate = o.getString("nextDate"), mode = o.optString("mode", ScheduleMode.AUTO), enabled = o.optBoolean("enabled", true), position = o.optInt("position"),
+            owner = o.optString("owner", ""),
         ))
         for (o in rows(tables, "schedule_runs")) dao.saveRun(ScheduleRunEntity(o.getLong("scheduleId"), o.getString("date"), o.optLong("entryId")))
         for (o in rows(tables, "installments_v2")) dao.saveInstallment(InstallmentEntity(

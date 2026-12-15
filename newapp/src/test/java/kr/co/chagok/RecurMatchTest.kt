@@ -114,6 +114,17 @@ class RecurMatchTest {
         assertNull(RecurMatch.occurrence(netflix, "2026-12-10", runs, listOf(posted.copy(time = "12:03")), today))
     }
 
+    @Test fun otherMembersSchedule_notMatchedWithMyAlert() {
+        val members = setOf("A", "W")
+        val wife = rent.copy(id = 7, name = "보험료", amount = 89_000, owner = "W")
+        val mom = rent.copy(id = 8, name = "보험료", amount = 89_000, owner = "A")
+        assertFalse(RecurMatch.forMe(wife, "A", members)); assertTrue(RecurMatch.forMe(mom, "A", members)); assertTrue(RecurMatch.forMe(rent, "A", members))
+        assertTrue(RecurMatch.forMe(wife.copy(owner = "gone"), "A", members)) // 나간 사람 것은 공통
+        assertTrue(RecurMatch.forMe(wife, "", members))
+        val mine = listOf(wife, mom).filter { RecurMatch.forMe(it, "A", members) }
+        assertEquals(8L, RecurMatch.find("expense", 89_000, "삼성화재", "2026-12-25", mine, emptyList(), emptyList(), LocalDate.of(2026, 12, 30))!!.schedule.id)
+    }
+
     @Test fun similarAmountWithoutName_isWeak() {
         val m = find(16_500, "2026-12-10", "편의점")!!
         assertFalse(m.strong)

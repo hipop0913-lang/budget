@@ -86,7 +86,7 @@ users/{uid}/inbox/{id}                   { kind, amount, party, date, time, date
 | deleted | bool | |
 | updatedAt | timestamp | 서버 시각 |
 
-규격 밖 칸(cal. 은 무시해도 됨): `toAccount, note, counterparty, fee, startDate, position, updatedBy`.
+규격 밖 칸(cal. 은 무시해도 됨): `toAccount, note, counterparty, fee, startDate, position, owner, updatedBy`. `owner`(0.47.0)는 누구 것인지: "" 가족 공통, uid 면 그 구성원 것.
 
 ### nextDate 를 '항상 최신'으로
 

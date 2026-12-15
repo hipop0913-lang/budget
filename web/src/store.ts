@@ -16,7 +16,7 @@ import {
   favoriteToDoc, groupFromDoc, newUid, noteFromDoc, todaySeoul, SEP, Kind, AssetKind, Ownership,
 } from './model'
 import {
-  Installment, Part, Recur, RecurMatch, Run, Schedule, installmentFromDoc, learnName, occurrenceMatch, recurMatch, mergedEntry, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
+  Installment, Part, Recur, RecurMatch, Run, Schedule, installmentFromDoc, forMe, learnName, occurrenceMatch, recurMatch, mergedEntry, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
 } from './recur'
 
 export interface User { uid: string; name: string; email: string }
@@ -746,7 +746,8 @@ export function autoLinkInbox(): RecurMatch[] {
   const twice = sameInInbox(state.inbox)
   const used = new Set<string>()
   const done: RecurMatch[] = []
-  const r = { schedules: state.schedules, runs: state.runs, installments: [], parts: [] }
+  const me = state.user.uid, members = new Set((state.household?.members ?? []).map(m => m.uid))
+  const r = { schedules: state.schedules.filter(s => forMe(s, me, members)), runs: state.runs, installments: [], parts: [] }
   for (const it of [...state.inbox].sort((a, b) => a.receivedAt - b.receivedAt)) {
     if (it.noAuto || it.kind === 'cancel' || twice.has(it.id) || it.amount <= 0) continue
     const m = recurMatch(it.kind, it.amount, it.party, it.date, r, state.entries, today)

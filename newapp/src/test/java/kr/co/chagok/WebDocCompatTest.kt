@@ -100,4 +100,32 @@ class WebDocCompatTest {
         val old = db.dao().allAssets().first { it.uid == oid }
         assertEquals("", old.owner); assertEquals(true, own.mine(old))
     }
+
+    /** 정기지출 누구 것(owner, 0.47.0): 웹 문서 ↔ 안드로이드, 옛 문서는 가족 공통. 그 정기지출이 만든 내역은 그 사람이 쓴 것으로 */
+    @Test fun scheduleOwnerRoundTrip() = runBlocking {
+        val server = FakeRemote()
+        val h = server.createHousehold(FamilyUser("A", "", ""), "우리집", "엄마")
+        server.households[h.id] = h.copy(members = h.members + Member("W", "아내", "member"))
+        val sync = FamilySync(db, server.as_("A"))
+        sync.activate(queueAll = true)
+        val today = LocalDate.of(2026, 12, 4)
+        val wid = "cccccccccccccccccccccccccccccccc"
+        server.push(h.id, "W", "schedules", listOf(wid to mapOf(
+            "name" to "아내 보험료", "kind" to 0L, "amount" to 89_000L, "category" to "고정지출 › 보험", "account" to "아내 신한카드", "freq" to "monthly",
+            "anchor" to 25L, "nextDate" to "2026-12-25", "mode" to "auto", "enabled" to true, "deleted" to false, "toAccount" to "", "note" to "아내 보험료",
+            "counterparty" to "", "fee" to 0L, "startDate" to "2026-01-25", "position" to 1L, "owner" to "W",
+        )))
+        sync.sync(h.id, "A", today)
+        val s = db.dao().allSchedules().first { it.uid == wid }
+        assertEquals("W", s.owner)
+        assertEquals("W", kr.co.chagok.data.Recur.entryOf(s, LocalDate.of(2026, 12, 25)).createdBy)
+        db.dao().saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "엄마 보험료", amount = 70_000, startDate = "2026-01-20", nextDate = "2026-12-20", owner = "A"))
+        sync.sync(h.id, "A", today)
+        val mine = db.dao().allSchedules().first { it.name == "엄마 보험료" }
+        assertEquals("A", server.doc(h.id, "schedules", mine.uid)!!["owner"])
+        val oid = "dddddddddddddddddddddddddddddddd"
+        server.push(h.id, "W", "schedules", listOf(oid to mapOf("name" to "관리비", "amount" to 180_000L, "freq" to "monthly", "anchor" to 10L, "startDate" to "2026-01-10", "deleted" to false)))
+        sync.sync(h.id, "A", today)
+        assertEquals("", db.dao().allSchedules().first { it.uid == oid }.owner)
+    }
 }

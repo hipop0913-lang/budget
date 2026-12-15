@@ -99,7 +99,7 @@ object ScheduleDocs {
         "enabled" to s.enabled, "deleted" to false,
         // 규격 밖 (cal. 은 무시)
         "toAccount" to s.toAccount, "note" to s.note, "counterparty" to s.counterparty, "fee" to s.fee,
-        "startDate" to s.startDate, "position" to s.position.toLong(),
+        "startDate" to s.startDate, "position" to s.position.toLong(), "owner" to s.owner,
     )
 
     fun deleted(): Map<String, Any?> = mapOf("deleted" to true)
@@ -114,7 +114,7 @@ object ScheduleDocs {
             amount = d.long("amount"), category = d.str("category"), account = d.str("account").ifBlank { "미지정" },
             toAccount = d.str("toAccount"), note = d.str("note"), counterparty = d.str("counterparty"), fee = d.long("fee"),
             freq = freq, anchor = anchor, startDate = start, nextDate = "", mode = if (d.str("mode") == ScheduleMode.CONFIRM) ScheduleMode.CONFIRM else ScheduleMode.AUTO,
-            enabled = d["enabled"] as? Boolean ?: true, position = d.long("position").toInt(),
+            enabled = d["enabled"] as? Boolean ?: true, position = d.long("position").toInt(), owner = d.str("owner"),
         )
         val keep = existing != null && existing.freq == s.freq && existing.anchor == s.anchor && existing.startDate == s.startDate
         val next = if (keep) existing!!.nextDate else Recur.firstOnOrAfter(maxOf(runCatching { LocalDate.parse(start) }.getOrDefault(today), today), freq, anchor).toString()

@@ -201,6 +201,8 @@ data class ScheduleEntity(
     val mode: String = ScheduleMode.AUTO,
     val enabled: Boolean = true,
     val position: Int = 0,
+    /** 누구 것인지 (0.47.0, 가족 가계부): "" 가족 공통, uid 면 그 구성원 것 (보험료처럼 각자 내는 것) */
+    @ColumnInfo(defaultValue = "") val owner: String = "",
 )
 
 object Freq { const val DAILY = "daily"; const val WEEKLY = "weekly"; const val MONTHLY = "monthly"; const val YEARLY = "yearly" }

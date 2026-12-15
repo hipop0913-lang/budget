@@ -447,7 +447,7 @@ try {
       await fsq(async (fs, { getDocs, collection, getDoc, doc }) => {
         const sch = (await getDocs(collection(fs, `households/${HID}/schedules`))).docs.filter(d => d.id !== 's0')
         check(sch.length === 2, '정기 일정 2개')
-        const KEYS = ['account', 'amount', 'anchor', 'category', 'counterparty', 'deleted', 'enabled', 'fee', 'freq', 'kind', 'mode', 'name', 'nextDate', 'note', 'position', 'startDate', 'toAccount', 'updatedAt', 'updatedBy']
+        const KEYS = ['account', 'amount', 'anchor', 'category', 'counterparty', 'deleted', 'enabled', 'fee', 'freq', 'kind', 'mode', 'name', 'nextDate', 'note', 'owner', 'position', 'startDate', 'toAccount', 'updatedAt', 'updatedBy']
         for (const d of sch) {
           check(JSON.stringify(Object.keys(d.data()).sort()) === JSON.stringify(KEYS), `schedules 칸이 안드로이드 ScheduleDocs 와 같음: ${d.get('name')}`)
           check(d.get('freq') === 'monthly' && d.get('anchor') === +today.slice(8) && d.get('nextDate') === today && d.get('startDate') === today, `${d.get('name')}: 매월 ${+today.slice(8)}일 · 다음 날짜 오늘`)
@@ -658,7 +658,7 @@ try {
       check(await page.locator('.drow', { hasText: '정수기 구독료' }).locator('.chip-w').count() === 0, 'dark: 연결하면 미확인 표시가 사라짐')
       // 누구 것 (0.52.0): 정기지출을 엄마 것으로 → 엄마 카드도 고를 수 있고, 서버 owner, 목록 · 홈에 이름
       await more('정기·할부')
-      await page.locator('.prow', { hasText: '정수기 구독료' }).filter({ hasText: '확인하고 입력' }).click()
+      await page.locator('button.prow', { hasText: '정수기 구독료' }).click()
       const ownGroup = page.getByRole('radiogroup', { name: '누구 것' })
       check(await ownGroup.getByRole('radio', { name: '가족 공통' }).getAttribute('aria-checked') === 'true', 'dark: 기존 정기지출은 가족 공통')
       await ownGroup.getByRole('radio', { name: '엄마' }).click()
@@ -670,7 +670,7 @@ try {
         const sc = await getDoc(doc(fs, `households/${HID}/schedules/s0`))
         return sc.get('owner') === 'A' && sc.get('account') === '엄마 국민카드'
       }), 'dark: 정기지출 누구 것 → schedules.owner (안드로이드와 같은 칸), 엄마 카드 고름')
-      check(await page.locator('.prow', { hasText: '정수기 구독료' }).filter({ hasText: '엄마 · ' }).count() >= 1, "dark: 정기 목록에 '엄마 · …'")
+      check(await page.locator('button.prow', { hasText: '정수기 구독료' }).filter({ hasText: '엄마 · ' }).count() === 1, "dark: 정기 목록에 '엄마 · …'")
       await page.getByLabel('뒤로').click()
     }
     if (scheme === 'dark') {

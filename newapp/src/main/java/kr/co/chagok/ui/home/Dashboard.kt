@@ -70,7 +70,7 @@ internal val WAITING = setOf(PlanStatus.TODAY, PlanStatus.SOON, PlanStatus.LATER
 
 /**
  * 홈 대시보드 (0.30.0 시안 첫 번째, 명세 3.2).
- * 위에서부터: 로고 · 검색 · 알림 · 더보기 → 달 고르기 → 이번 달 지출 요약 → 확인할 알림(있을 때만) → 다가오는 정기지출 → 최근 내역.
+ * 위에서부터: 로고 · 검색 · 알림 · 더보기 → 달 고르기 → 이번 달 지출 요약 → 확인할 알림(있을 때만) → 지출 예정(정기·할부) → 최근 내역.
  * 숫자는 모두 실제 자료에서 계산 (Insights · PlanCalc).
  */
 @Composable
@@ -105,7 +105,7 @@ fun Dashboard(
     val cmp = remember(data.entries, month, vm.periods) {
         Insights.compare(data.entries, month, { vm.periods.start(it) to vm.periods.end(it) }, StatsCalc::rootOf, today, sameDay = false)
     }
-    // 다가오는 정기지출: 오늘부터 40일 안, 가까운 3건
+    // 지출 예정(정기·할부): 오늘부터 40일 안, 가까운 3건
     val upcoming = remember(recur, today) {
         PlanCalc.plan(recur, today, today.plusDays(40), today).items.filter { it.status in WAITING && it.kind != Kind.INCOME }.distinctBy { it.title + "|" + it.sub }.take(3)
     }
@@ -113,7 +113,7 @@ fun Dashboard(
         val t = today.toString()
         vm.inPeriod(data.entries, month).filter { it.date <= t }.take(5)
     }
-    // 확인 안 한 정기지출 (날짜가 지났는데 아직 입력 안 함): 다가오는 정기지출에서 '미확인'으로 표시 (0.44.0 시안 ①)
+    // 확인 안 한 정기지출 (날짜가 지났는데 아직 입력 안 함): 지출 예정에서 '미확인'으로 표시 (0.44.0 시안 ①)
     val unconfirmed = remember(recur, today) {
         PlanCalc.plan(recur, today, today.plusDays(40), today).items.count { it.status == PlanStatus.CONFIRM && it.date.isBefore(today) && it.kind != Kind.INCOME }
     }
@@ -154,9 +154,9 @@ fun Dashboard(
         item { SpendCard(b, cmp, current, future, month, onBudget, spendOpen) { spendOpen = !spendOpen; vm.settings.homeSpendOpen = spendOpen } }
         // 4) 확인할 거래 알림 (0건이면 숨김)
         if (pending.isNotEmpty()) item { InboxBanner(pending.size, onInbox) }
-        // 5) 다가오는 정기지출
+        // 5) 지출 예정(정기·할부)
         item {
-            Section("다가오는 정기·할부", Icons.Calendar, "전체 보기", onRecur, badge = if (unconfirmed > 0) "미확인 $unconfirmed" else "") {
+            Section("지출 예정", Icons.Calendar, "전체 보기", onRecur, badge = if (unconfirmed > 0) "미확인 $unconfirmed" else "") {
                 if (upcoming.isEmpty()) Text("예정된 정기지출 · 할부가 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
                 upcoming.forEachIndexed { i, p -> if (i > 0) Line(); UpcomingRow(p, today) { onOccurrence(p) } }
             }

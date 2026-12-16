@@ -1,5 +1,5 @@
 // 홈 대시보드 (안드로이드 ui/home/Dashboard.kt 와 같은 구성 · 같은 계산)
-// 위에서부터: 로고 · 찾기 · 알림 · 더보기 → 달 고르기 → 지출 요약 → 확인할 알림(있을 때만) → 다가오는 정기지출 → 최근 내역
+// 위에서부터: 로고 · 찾기 · 알림 · 더보기 → 달 고르기 → 지출 요약 → 확인할 알림(있을 때만) → 지출 예정(정기·할부) → 최근 내역
 import { useMemo, useState } from 'preact/hooks'
 import { recurOf } from './budget'
 import { useAssetNames, useIcons } from './home'
@@ -58,7 +58,7 @@ export function Dashboard({ onSearch, onInbox, onMore, onBudget, onRecur, onOccu
     waiting.reduce((a, i) => a + i.amount, 0) + later.reduce((a, e) => a + expenseAmount(e), 0), waiting.some(i => i.approx), start, end, today)
   const cmp = useMemo(() => compare(s.entries, month, m => [periodStart(m, ms), periodEnd(m, ms)], e => rootOf(e.category), today, false),
     [s.entries, ymKey(month), ms, today])
-  // 다가오는 정기지출: 오늘부터 40일 안, 가까운 3건. 날짜가 지났는데 입력 안 한 것은 '미확인'
+  // 지출 예정(정기·할부): 오늘부터 40일 안, 가까운 3건. 날짜가 지났는데 입력 안 한 것은 '미확인'
   const ahead = useMemo(() => PlanCalc.plan(r, today, addDays(today, 40), today).items.filter(i => WAITING.includes(i.status) && i.kind !== Kind.INCOME), [r, today])
   const upcoming = useMemo(() => { const seen = new Set<string>(); return ahead.filter(i => { const k = i.title + '|' + i.sub; if (seen.has(k)) return false; seen.add(k); return true }).slice(0, 3) }, [ahead])
   const unconfirmed = ahead.filter(i => i.status === 'CONFIRM' && i.date < today).length
@@ -86,7 +86,7 @@ export function Dashboard({ onSearch, onInbox, onMore, onBudget, onRecur, onOccu
       <SpendCard b={b} cmp={cmp} current={current} future={future} month={month} onBudget={onBudget} open={p.homeSpendOpen}
         onToggle={() => setPrefs({ homeSpendOpen: !p.homeSpendOpen })} />
       <InboxBanner onOpen={onInbox} />
-      <Section title="다가오는 정기·할부" icon="calendar" onMore={onRecur} badge={unconfirmed > 0 ? `미확인 ${unconfirmed}` : ''}>
+      <Section title="지출 예정" icon="calendar" onMore={onRecur} badge={unconfirmed > 0 ? `미확인 ${unconfirmed}` : ''}>
         {!upcoming.length && <div class="dempty">예정된 정기지출 · 할부가 없어요</div>}
         {upcoming.map(i => <UpcomingRow key={i.date + i.title + i.sub} p={i} today={today} onClick={() => onOccurrence(i)} />)}
       </Section>

@@ -419,7 +419,7 @@ function OwnerChips({ owner, onPick }: { owner: string; onPick: (uid: string) =>
   )
 }
 
-/** 할부로 안 묶인 회차 내역 (예: '유산균 4개월치(2/2)'). 묶으면 할부 탭 · 다가오는 정기·할부에 나옴 */
+/** 할부로 안 묶인 회차 내역 (예: '유산균 4개월치(2/2)'). 묶으면 할부 탭 · 홈 지출 예정에 나옴 */
 function LooseCard({ list }: { list: LooseInstallment[] }) {
   return (
     <div class="card box loose" aria-label="할부로 안 묶인 내역">

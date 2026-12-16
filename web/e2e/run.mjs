@@ -126,7 +126,7 @@ try {
     check(/^하루에 [\d,]+원 쓸 수 있어요 · \d+일$/.test(await page.locator('.sp-day').textContent()), `${scheme}: '하루에 N원 쓸 수 있어요 · N일'`)
     if (d0 >= 3) {
       check(await page.locator('.dsec .badge-w').textContent() === '미확인 1' && await page.locator('.drow', { hasText: '정수기 구독료' }).locator('.chip-w').count() === 1,
-        `${scheme}: 다가오는 정기지출에 '미확인 1' · 줄에 미확인 표시`)
+        `${scheme}: 지출 예정에 '미확인 1' · 줄에 미확인 표시`)
       check((await page.locator('.drow', { hasText: '정수기 구독료' }).first().textContent()).includes('2일 지남'), `${scheme}: 미확인 줄은 'N일 지남'`)
     }
     if (scheme === 'light') await shot('4h-home')

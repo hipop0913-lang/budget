@@ -41,7 +41,9 @@ input, textarea { font: inherit; color: var(--ink); }
 svg { display: block; flex: none; }
 
 .app { max-width: 560px; margin: 0 auto; min-height: 100dvh; padding-top: env(safe-area-inset-top); }
-.page { padding-bottom: calc(env(safe-area-inset-bottom) + 112px); }
+/* 아래 탭 높이: 아이폰은 홈 막대 영역 안쪽으로 조금 내림 (0.54.5) */
+:root { --navlift: max(12px, calc(env(safe-area-inset-bottom) - 12px)); }
+.page { padding-bottom: calc(var(--navlift) + 96px); }
 .card { background: var(--card); border-radius: 22px; }
 .row { display: flex; align-items: center; }
 .grow { flex: 1; min-width: 0; }
@@ -57,7 +59,7 @@ svg { display: block; flex: none; }
 .icon-btn.bg { width: 40px; height: 40px; background: var(--card); }
 
 /* 떠 있는 하단 탭 (FloatingNav) */
-.nav { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 16px); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+.nav { position: fixed; left: 0; right: 0; bottom: var(--navlift); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
 .nav > div { pointer-events: auto; width: 100%; max-width: 528px; height: 64px; border-radius: 32px; background: var(--nav-bg); box-shadow: var(--nav-shadow);
   display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
 .nav > div { height: 68px; border-radius: 28px; padding: 0 4px; }
@@ -252,7 +254,7 @@ svg { display: block; flex: none; }
 .savebar .more { flex: 1; background: var(--card); font-size: 15px; font-weight: 700; }
 .toast.act { pointer-events: auto; display: flex; align-items: center; gap: 12px; width: max-content; }
 .toast.act button { background: none; border: 0; color: var(--inc); font: inherit; font-weight: 800; padding: 4px 0; flex: none; cursor: pointer; }
-.toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 96px); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 14px; font-size: 13px; font-weight: 700; z-index: 30; max-width: calc(100% - 40px); animation: fade .2s; pointer-events: none; }
+.toast { position: fixed; left: 50%; bottom: calc(var(--navlift) + 80px); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 14px; font-size: 13px; font-weight: 700; z-index: 30; max-width: calc(100% - 40px); animation: fade .2s; pointer-events: none; }
 
 /* 숫자판 (NumberPad) */
 .pad { position: sticky; bottom: 0; background: var(--card); border-radius: 24px 24px 0 0; padding: 0 8px calc(env(safe-area-inset-bottom) + 10px); box-shadow: 0 -6px 20px rgba(0,0,0,.06); animation: up .2s ease-out; }
@@ -521,7 +523,7 @@ svg { display: block; flex: none; }
 .selbar .cp { flex: 1; background: var(--card2); box-shadow: inset 0 0 0 1.5px var(--line); font-weight: 700; }
 [data-theme="dark"] .selbar .cp { background: var(--card); box-shadow: inset 0 0 0 1.5px #3A3F49; }
 .selbar .dl { flex: 1.2; background: var(--pri); color: #fff; font-weight: 800; }
-.undobar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 106px); width: calc(100% - 32px); max-width: 500px; z-index: 16;
+.undobar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--navlift) + 90px); width: calc(100% - 32px); max-width: 500px; z-index: 16;
   display: flex; align-items: center; height: 52px; padding: 0 6px 0 16px; border-radius: 16px; background: #2A2C31; color: #fff; font-size: 14px; box-shadow: 0 6px 18px rgba(0,0,0,.2); animation: up .2s ease-out; }
 .undobar span { flex: 1; } .undobar button { padding: 10px 12px; border-radius: 12px; color: #FFB3AC; font-size: 14px; font-weight: 800; }
 .ipreview { margin: 10px 0 0; padding: 12px 14px; border-radius: 16px; background: var(--pri-soft); }

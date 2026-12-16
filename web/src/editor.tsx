@@ -44,6 +44,8 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
   const [offer, setOffer] = useState<Entry | null>(null)
   const [months, setMonths] = useState(1) // 할부 개월 (1 = 일시불)
   const [askMonths, setAskMonths] = useState(false)
+  // 구성원 (0.55.1): 이미 적은 내역을 고칠 때, 가족을 만든 사람만 누가 쓴 건지 바꿀 수 있음
+  const [author, setAuthor] = useState(original?.createdBy ?? '')
   const iconOf = useIcons()
   const names = useAssetNames()
   const accent = kind === Kind.INCOME ? 'var(--inc)' : kind === Kind.TRANSFER ? 'var(--transfer)' : 'var(--pri)'
@@ -65,6 +67,7 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
       ...start, kind, amount: a, category: kind === Kind.TRANSFER ? '' : category, note: note.trim(), date, account: account || '미지정',
       toAccount: kind === Kind.TRANSFER ? toAccount : '', counterparty: kind === Kind.TRANSFER ? '' : party.trim(),
       fee: kind === Kind.INCOME ? 0 : evaluate(fee) ?? 0, memo: memo.trim(),
+      ...(original && canReassign && author ? { createdBy: author } : {}),
     }
   }
   const draftForDupe = useMemo(() => ({ ...start, kind, amount: evaluate(amount) ?? 0, date }), [kind, amount, date])
@@ -105,6 +108,7 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
   const showPoints = kind === Kind.EXPENSE && (fee !== '' || active === 'fee')
   const authors = authorsOf(s.household?.members ?? [])
   const wrote = original ? authors.get(original.createdBy) : undefined
+  const canReassign = !!original && !!s.user && s.household?.ownerUid === s.user.uid && authors.size >= 2
   const fixed = original && original.updatedBy !== original.createdBy ? authors.get(original.updatedBy) : undefined
   const at = original?.createdAt ? new Date(original.createdAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''
   const blurText = (f: 'note' | 'party') => setTimeout(() => setTyping(t => (t === f ? '' : t)), 120)
@@ -241,6 +245,7 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
         <div class="card memo">
           <TextRow label="메모" value={memo} hint="메모 남기기" multi onInput={setMemo} onFocus={() => setActive('')} />
         </div>
+        {canReassign && <AuthorChips members={s.household!.members} me={s.user!.uid} value={author} onPick={setAuthor} />}
         {wrote && (
           <div class="author">
             <Avatar letter={wrote.letter} color={wrote.color} size={18} />
@@ -486,5 +491,18 @@ export function AssetPicker({ current, onClose, onPick, footer, all, others }: {
       ))}
       {footer}
     </Sheet>
+  )
+}
+
+/** 구성원 고르기 (안드로이드 AuthorChips): 나 먼저. 가족을 만든 사람만 보임 */
+function AuthorChips({ members, me, value, onPick }: { members: { uid: string; name: string }[]; me: string; value: string; onPick: (uid: string) => void }) {
+  const people = [...members].sort((a, b) => Number(a.uid !== me) - Number(b.uid !== me))
+  return (
+    <div class="card box ed-who">
+      <div class="k" style={{ fontWeight: 700 }}>구성원</div>
+      <div class="own-chips" role="radiogroup" aria-label="구성원">
+        {people.map(m => <button key={m.uid} role="radio" aria-checked={m.uid === value} class={m.uid === value ? 'on' : ''} onClick={() => onPick(m.uid)}>{(m.name || '이름 없음') + (m.uid === me ? ' (나)' : '')}</button>)}
+      </div>
+    </div>
   )
 }

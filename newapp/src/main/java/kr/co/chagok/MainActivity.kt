@@ -146,8 +146,8 @@ class MainActivity : FragmentActivity() {
                         m.uid to kr.co.chagok.ui.common.Author(m.name.take(1).ifEmpty { "?" }, androidx.compose.ui.graphics.Color(kr.co.chagok.family.Family.COLORS[i % kr.co.chagok.family.Family.COLORS.size]), m.name)
                     }.toMap()
                 }
-                val ownership = remember(fam.inFamily, fam.user, fam.members) {
-                    kr.co.chagok.data.Ownership(if (fam.inFamily) fam.user?.uid ?: "" else "", fam.members.associate { it.uid to it.name })
+                val ownership = remember(fam.inFamily, fam.user, fam.members, fam.ownerUid) {
+                    kr.co.chagok.data.Ownership(if (fam.inFamily) fam.user?.uid ?: "" else "", fam.members.associate { it.uid to it.name }, fam.ownerUid)
                 }
                 androidx.compose.runtime.CompositionLocalProvider(kr.co.chagok.ui.common.LocalAuthors provides authors, kr.co.chagok.ui.common.LocalOwnership provides ownership) {
                 Box(Modifier.fillMaxSize()) {

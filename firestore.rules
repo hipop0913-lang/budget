@@ -90,8 +90,16 @@ service cloud.firestore {
 
       // 가계부 자료 (entries · categories · assets · budgets · schedules …): 구성원만
       match /{col}/{docId} {
+        // 내역의 쓴 사람(createdBy)은 그대로 두거나, 비어 있던 걸 채우거나, 가족을 만든 사람만 바꿈 (0.49.9)
+        function keepsAuthor() {
+          return col != 'entries'
+            || resource.data.get('createdBy', '') == ''
+            || request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '')
+            || householdData(hid).ownerUid == me();
+        }
         allow read: if isMember(hid);
-        allow create, update: if isMember(hid) && request.resource.data.updatedBy == me();
+        allow create: if isMember(hid) && request.resource.data.updatedBy == me();
+        allow update: if isMember(hid) && request.resource.data.updatedBy == me() && keepsAuthor();
         // 지울 때는 deleted: true 로 고쳐 쓴다. 문서를 아예 지우는 건 가족을 없앨 때 owner 만
         allow delete: if signedIn() && householdData(hid).ownerUid == me();
       }

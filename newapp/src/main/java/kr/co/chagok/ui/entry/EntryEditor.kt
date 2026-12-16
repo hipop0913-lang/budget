@@ -109,6 +109,10 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
     var party by rememberSaveable { mutableStateOf(seed?.counterparty ?: "") }
     var memo by rememberSaveable { mutableStateOf(seed?.memo ?: "") }
     var photos by rememberSaveable { mutableStateOf(seed?.photoUri ?: "") } // 영수증 사진 (줄바꿈으로 여러 장)
+    // 구성원 (0.49.9): 이미 적은 내역을 고칠 때, 가족을 만든 사람만 누가 쓴 건지 바꿀 수 있음
+    val own = kr.co.chagok.ui.common.LocalOwnership.current
+    val canReassign = original != null && own.canReassign
+    var author by rememberSaveable { mutableStateOf(original?.createdBy ?: "") }
     var active by remember { mutableStateOf(if (original == null) Field.AMOUNT else Field.NONE) }
     var picker by remember { mutableStateOf("") } // "category" | "account" | "to" | "date"
     var error by remember { mutableStateOf("") }
@@ -160,7 +164,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             memo = memo.trim(), remark = original?.remark ?: "", photoUri = photos,
             time = seed?.time ?: "", tags = original?.tags ?: "", autoDebit = original?.autoDebit ?: false,
             createdAt = original?.createdAt ?: System.currentTimeMillis(),
-            uid = seed?.uid ?: "", createdBy = original?.createdBy ?: seed?.createdBy ?: "", updatedBy = original?.updatedBy ?: "",
+            uid = seed?.uid ?: "", createdBy = if (canReassign && author.isNotEmpty()) author else original?.createdBy ?: seed?.createdBy ?: "", updatedBy = original?.updatedBy ?: "",
         )
     }
 
@@ -304,6 +308,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                         color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 }
             }
+            if (canReassign) AuthorChips(own, author) { author = it }
             // 추가 옵션 (메모 · 영수증 사진 · 적은 사람): 처음엔 접고, 이미 적힌 게 있으면 펴 둠 (명세 3.4)
             Row(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(c.card)
                 .clickable(role = Role.Button) { details = !details }.padding(horizontal = 16.dp)
@@ -756,6 +761,28 @@ internal fun AssetPicker(
         theirs.groupBy { own.ownerName(it) ?: "" }.forEach { (who, items) ->
             Text("$who 것", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp))
             items.sortedBy { it.position }.forEach { a -> Item(a, false) }
+        }
+    }
+}
+
+/** 구성원 고르기: 나 먼저. 가족을 만든 사람이 이미 적은 내역을 고칠 때만 보임 */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun AuthorChips(own: kr.co.chagok.data.Ownership, value: String, onPick: (String) -> Unit) {
+    val c = LocalAppColors.current
+    val people = own.names.entries.sortedBy { it.key != own.me }.map { it.key to (it.value.ifBlank { "이름 없음" } + if (it.key == own.me) " (나)" else "") }
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp).card(c).padding(16.dp)) {
+        Text("구성원", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            people.forEach { (uid, label) ->
+                val on = uid == value
+                Box(Modifier.height(38.dp).clip(RoundedCornerShape(12.dp)).background(if (on) c.pri else c.card2)
+                    .clickable(role = Role.RadioButton) { onPick(uid) }.semantics { contentDescription = "구성원 $label" + if (on) ", 선택됨" else "" }
+                    .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    Text(label, color = if (on) c.onPri else c.ink, fontSize = 14.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.SemiBold)
+                }
+            }
         }
     }
 }

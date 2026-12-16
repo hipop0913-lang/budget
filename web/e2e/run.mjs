@@ -414,6 +414,7 @@ try {
     // 엄마가 쓴 내역 → 쓴 사람 줄
     await page.getByText('장보기').first().click()
     await page.getByText('엄마가 적음', { exact: false }).waitFor()
+    check(await page.getByRole('radiogroup', { name: '구성원' }).count() === 0, `${scheme}: 구성원이면 내역의 쓴 사람을 못 바꿈 (가족을 만든 사람만)`)
     if (scheme === 'light') await shot('10-edit')
     await page.getByLabel('입력 닫기').click()
 
@@ -422,6 +423,27 @@ try {
     const poll = async (fn, what) => { let ok = false; for (let i = 0; i < 40 && !(ok = await fn()); i++) await page.waitForTimeout(150); check(ok, what) }
     const more = async name => { await openMore(); await page.locator('button.line', { hasText: name }).click() }
     const hex = t => Buffer.from(t, 'utf8').toString('hex').toUpperCase()
+    // 가족을 만든 사람은 이미 적은 내역의 구성원을 바꿀 수 있음 (0.55.1). 잠깐 나(W)를 owner 로 두고 시험
+    if (scheme === 'light') {
+      const setOwner = u => fsq((db, f) => f.updateDoc(f.doc(db, `households/${HID}`), { ownerUid: u }))
+      const by = () => fsq(async (db, f) => (await f.getDoc(f.doc(db, `households/${HID}/entries/e2`))).get('createdBy'))
+      await setOwner(uid)
+      await page.waitForTimeout(400)
+      await page.getByText('장보기').first().click()
+      const grp = page.getByRole('radiogroup', { name: '구성원' })
+      await grp.waitFor()
+      check(await grp.getByRole('radio', { name: '엄마' }).getAttribute('aria-checked') === 'true', 'light: owner 는 수정할 때 구성원 칸이 보이고 지금 쓴 사람이 골라져 있음')
+      await grp.getByRole('radio', { name: /\(나\)/ }).click()
+      await shot('10b-edit-member')
+      await page.getByRole('button', { name: '저장하기' }).click()
+      await poll(async () => (await by()) === uid, 'light: 구성원을 바꿔 저장하면 entries.createdBy 가 바뀜 (규칙 통과)')
+      await page.getByText('장보기').first().click()
+      await page.getByRole('radiogroup', { name: '구성원' }).getByRole('radio', { name: '엄마' }).click()
+      await page.getByRole('button', { name: '저장하기' }).click()
+      await poll(async () => (await by()) === 'A', 'light: 다시 엄마로 돌리면 createdBy = A')
+      await setOwner('A')
+      await page.waitForTimeout(400)
+    }
     if (scheme === 'light') {
       await more('예산')
       await page.getByRole('button', { name: '식비 예산 정하기' }).click()

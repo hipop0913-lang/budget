@@ -98,6 +98,24 @@ test('가계부 자료: 구성원만, updatedBy 는 나, 문서 지우기는 own
   await assertSucceeds(deleteDoc(s(as('mom'))));
 });
 
+test('내역 쓴 사람: 그대로 · 빈 칸 채우기는 누구나, 바꾸기는 owner 만', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'households', HID, 'entries', 'e1'), { amount: 1000, createdBy: 'dad', updatedBy: 'dad', updatedAt: now() });
+    await setDoc(doc(db, 'households', HID, 'entries', 'e2'), { amount: 2000, createdBy: '', updatedBy: 'dad', updatedAt: now() });
+  });
+  const e = (db, id) => doc(db, 'households', HID, 'entries', id);
+  await assertSucceeds(setDoc(e(as('dad'), 'e1'), { amount: 1500, createdBy: 'dad', updatedBy: 'dad', updatedAt: now() }));
+  await assertSucceeds(setDoc(e(as('dad'), 'e1'), { deleted: false, updatedBy: 'dad', updatedAt: now() }, { merge: true }));
+  await assertFails(setDoc(e(as('dad'), 'e1'), { amount: 1500, createdBy: 'mom', updatedBy: 'dad', updatedAt: now() }));
+  await assertFails(updateDoc(e(as('dad'), 'e1'), { createdBy: deleteField(), updatedBy: 'dad', updatedAt: now() }));
+  await assertSucceeds(setDoc(e(as('dad'), 'e2'), { amount: 2000, createdBy: 'dad', updatedBy: 'dad', updatedAt: now() }));
+  await assertSucceeds(setDoc(e(as('mom'), 'e1'), { amount: 1500, createdBy: 'mom', updatedBy: 'mom', updatedAt: now() }));
+  await assertSucceeds(setDoc(e(as('dad'), 'e3'), { amount: 3000, createdBy: 'mom', updatedBy: 'dad', updatedAt: now() })); // 새로 쓸 땐 (정기지출 주인 등) 그대로
+  // 다른 자료는 createdBy 를 보지 않음
+  await assertSucceeds(setDoc(doc(as('dad'), 'households', HID, 'schedules', 's1'), { name: '통신비', createdBy: 'x', updatedBy: 'dad', updatedAt: now() }));
+});
+
 test('초대 코드: 코드로 한 건만, 목록 금지, owner 가 만들고 만든 사람이 지움', async () => {
   await assertSucceeds(getDoc(doc(as('kid'), 'invites', 'K7QXM2PA')));
   await assertFails(getDoc(doc(anon(), 'invites', 'K7QXM2PA')));

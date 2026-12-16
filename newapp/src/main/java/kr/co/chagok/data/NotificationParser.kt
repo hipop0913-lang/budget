@@ -51,6 +51,8 @@ object NotificationParser {
     // 카드 이름 줄 ("현대카드 ZERO", "신한체크") · 끝에 붙은 가린 이름 ("홍*동") · 상태 말 ("결제 완료")
     private val CARD_LINE = Regex("(?:카드|체크)(?:\\s|$|\\()")
     private val MASKED_TAIL = Regex("\\s+\\S*[*●•]\\S*$")
+    /** 카드사 짧은 이름 + 상품명 + 승인 한 줄 ("현대 네이버 승인", 현대카드 카톡 알림). 가게 이름이 아님 */
+    private val ISSUER_LINE = Regex("^(?:현대|신한|삼성|국민|KB|롯데|하나|우리|비씨|BC|NH|농협|씨티|IBK|기업)\\s+[^\\n]{1,20}?\\s*(?:승인|결제)$")
     private val STATUS = Regex("(완료|정상\\s*처리|되었습니다|됐어요)")
     private val LINES = Regex("\\n|\\|")
     private val NUMBERS_ONLY = Regex("^[\\d\\s:/.*(),-]+$")
@@ -167,6 +169,7 @@ object NotificationParser {
                 r = r.trim().replace(Regex("^(?:승인|결제|사용|출금|입금)\\s*[:：]?\\s*"), "")
                     .replace(Regex("\\s*(?:일시불|할부\\s*\\d+\\s*개월|\\d+\\s*개월\\s*할부)\\s*$"), "").trim()
             }
+            if (!hasMoney && ISSUER_LINE.matches(r.trim())) continue
             r = r.trim().replace(Regex("\\s+(?:승인|결제|사용)$"), "") // "6,500원 이마트성수 사용" · "올리브영 승인"
             if (r.contains(Regex("\\(\\d{4}\\)")) || CARD_LINE.containsMatchIn(r)) continue // "KB국민체크(5678)" · "현대카드 ZERO" 같은 카드 이름 줄
             r = r.replace(MASKED_TAIL, "")

@@ -4,9 +4,9 @@ import { recurOf } from './budget'
 import { AssetPicker, CategoryPicker, DayPicker } from './editor'
 import { useAssetNames, useIcons } from './home'
 import { Entry, Kind, WEEKDAYS, YM, addMonths, numFmt, periodEnd, periodOf, periodStart, rootOf, todaySeoul, weekday } from './model'
-import { Badge, ConfirmSheet, Icon, Segmented, Sheet, Tag, Toggle, TopBar, Tone, useOwnership, useStore } from './parts'
-import { Freq, Installment, Mode, PlanCalc, PlanItem, PlanStatus, Recur, Schedule } from './recur'
-import { deleteInstallment, deleteSchedule, payOffInstallment, saveSchedule, skipRun, stopInstallment } from './store'
+import { Badge, ConfirmSheet, Icon, Segmented, Sheet, Tag, Toggle, TopBar, Tone, toast, useOwnership, useStore } from './parts'
+import { Freq, Installment, LooseInstallment, Mode, PlanCalc, PlanItem, PlanStatus, Recur, Schedule, looseInstallments } from './recur'
+import { bindInstallment, deleteInstallment, deleteSchedule, payOffInstallment, saveSchedule, skipRun, stopInstallment } from './store'
 
 const won = (v: number) => `${numFmt(v)}원`
 const md = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`
@@ -27,6 +27,7 @@ export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onOccu
   const from = periodStart(month, s.monthStart), to = periodEnd(month, s.monthStart)
   const plan = useMemo(() => PlanCalc.plan(r, from, to, today), [r, from, to, today])
   const active = r.installments.filter(i => !PlanCalc.finished(i, r))
+  const loose = useMemo(() => looseInstallments(s.entries, r, today), [s.entries, r, today])
   const ended = r.installments.filter(i => PlanCalc.finished(i, r))
   const shown = tab === 1 ? plan.items.filter(i => i.schedule) : tab === 2 ? plan.items.filter(i => i.installment) : plan.items
   const iconOf = (kind: number, category: string) => icons({ kind, category })
@@ -58,6 +59,7 @@ export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onOccu
         </div>
       )}
       {tab === 2 && <InstallmentSummary month={month} active={active} />}
+      {tab !== 1 && loose.length > 0 && <LooseCard list={loose} />}
 
       {tab !== 2 && <>
         <div class="sec">이번 달 일정</div>
@@ -413,6 +415,24 @@ function OwnerChips({ owner, onPick }: { owner: string; onPick: (uid: string) =>
       <div class="own-chips" role="radiogroup" aria-label="누구 것">
         {people.map(([u, l]) => <button key={u || 'all'} role="radio" aria-checked={u === current} class={u === current ? 'on' : ''} onClick={() => onPick(u)}>{l}</button>)}
       </div>
+    </div>
+  )
+}
+
+/** 할부로 안 묶인 회차 내역 (예: '유산균 4개월치(2/2)'). 묶으면 할부 탭 · 다가오는 정기·할부에 나옴 */
+function LooseCard({ list }: { list: LooseInstallment[] }) {
+  return (
+    <div class="card box loose" aria-label="할부로 안 묶인 내역">
+      <div class="k" style={{ fontWeight: 700 }}>할부로 안 묶인 내역</div>
+      {list.map(g => (
+        <div class="lrow" key={g.name + g.months + g.account}>
+          <div class="grow" style={{ minWidth: 0 }}>
+            <div class="t ell">{g.name}</div>
+            <div class="sub ell">{g.months}개월 · {g.found.map(x => x.n).join('·')}회차 내역 있음 · {+g.last.slice(5, 7)}월 {+g.last.slice(8, 10)}일 끝</div>
+          </div>
+          <button class="sbtn soft" onClick={() => { bindInstallment(g); toast(`'${g.name}'을 할부로 묶었어요`) }}>할부로 묶기</button>
+        </div>
+      ))}
     </div>
   )
 }

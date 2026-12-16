@@ -106,6 +106,16 @@ class RecurTest {
         assertEquals(listOf("건너뛴 회비", "실손보험"), PlanCalc.fixed(r, entries, d("2027-01-01"), d("2027-01-31"), d("2026-12-20")).items.map { it.name })
     }
 
+    @Test fun staleRunsAreNotUnconfirmed() {
+        // 정수기 구독료를 11일 → 10일로 바꿨는데 11일 확인 대기가 남은 경우 · 꺼진 일정 (0.49.10)
+        val water = ScheduleEntity(id = 1, name = "정수기 구독료", kind = Kind.EXPENSE, amount = 48_900, category = "고정", freq = Freq.MONTHLY, anchor = 10, startDate = "2026-10-10", nextDate = "2027-01-10", mode = kr.co.chagok.data.ScheduleMode.CONFIRM)
+        val off = ScheduleEntity(id = 2, name = "멈춘 구독", kind = Kind.EXPENSE, amount = 9_900, category = "문화", freq = Freq.MONTHLY, anchor = 5, startDate = "2026-10-05", nextDate = "2027-01-05", mode = kr.co.chagok.data.ScheduleMode.CONFIRM, enabled = false)
+        val runs = listOf(kr.co.chagok.data.ScheduleRunEntity(1, "2026-12-10", 7), kr.co.chagok.data.ScheduleRunEntity(1, "2026-12-11", 0),
+            kr.co.chagok.data.ScheduleRunEntity(1, "2026-11-10", 0), kr.co.chagok.data.ScheduleRunEntity(2, "2026-12-05", 0))
+        val plan = PlanCalc.plan(RecurData(listOf(water, off), runs, emptyList(), emptyList(), emptyList()), d("2026-12-16"), d("2027-01-25"), d("2026-12-16"))
+        assertEquals(listOf("2026-11-10"), plan.items.filter { it.status == PlanStatus.CONFIRM && it.date < d("2026-12-16") }.map { it.date.toString() })
+    }
+
     @Test fun installmentTab() {
         val i = InstallmentEntity(id = 1, name = "노트북", total = 1_200_000, months = 3, startDate = "2026-11-10")
         val part = { n: Int -> kr.co.chagok.data.InstallmentPartEntity(1, n, 100L + n, "2026-12-10") }

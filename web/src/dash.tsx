@@ -16,7 +16,7 @@ export const WAITING: PlanStatus[] = ['TODAY', 'SOON', 'LATER', 'CONFIRM']
 
 /** 이번 기간 아직 내역이 안 된 정기 · 할부 지출 (지금 · 다음 기간만). 홈 지출 카드와 달력 탭 요약이 같이 씀 */
 export function waitingExpenses(items: PlanItem[], start: string, end: string, active: boolean): PlanItem[] {
-  return active ? items.filter(i => WAITING.includes(i.status) && i.kind === Kind.EXPENSE && i.date >= start && i.date <= end) : []
+  return active ? items.filter(i => WAITING.includes(i.status) && i.kind === Kind.EXPENSE && !i.written && i.date >= start && i.date <= end) : []
 }
 
 /** moa. 글자 로고 (안드로이드 MoaLogo 와 같은 그림) */
@@ -47,13 +47,15 @@ export function Dashboard({ onSearch, onInbox, onMore, onBudget, onRecur, onOccu
   const [picking, setPicking] = useState(false)
   const r = useMemo(() => recurOf(s), [s.schedules, s.runs, s.installments, s.parts])
   const period = useMemo(() => inRange(s.entries, start, end), [s.entries, start, end])
-  const spent = period.reduce((a, e) => a + expenseAmount(e), 0)
+  // 이번 달 지출 = 오늘까지 쓴 돈. 오늘 뒤 날짜 내역(미리 적은 할부 등)은 '지출 예정'으로 (달력 탭 '쓴 돈'과 같게, 0.55.2)
+  const later = current ? period.filter(e => e.date > today) : []
+  const spent = period.reduce((a, e) => a + expenseAmount(e), 0) - later.reduce((a, e) => a + expenseAmount(e), 0)
   const plan = useMemo(() => PlanCalc.plan(r, start, end, today), [r, start, end, today])
   // 예정 지출: 지금 · 다음 기간만. 이체 · 수입 일정은 소비가 아니라 뺌
   const waiting = waitingExpenses(plan.items, start, end, current || future)
   const budgets = s.budgets.filter(b => b.month === ymKey(month))
   const b = budgetInfo(spent, budgets.find(x => x.category === '')?.amount ?? 0, budgets.filter(x => x.category !== '').reduce((a, x) => a + x.amount, 0),
-    waiting.reduce((a, i) => a + i.amount, 0), waiting.some(i => i.approx), start, end, today)
+    waiting.reduce((a, i) => a + i.amount, 0) + later.reduce((a, e) => a + expenseAmount(e), 0), waiting.some(i => i.approx), start, end, today)
   const cmp = useMemo(() => compare(s.entries, month, m => [periodStart(m, ms), periodEnd(m, ms)], e => rootOf(e.category), today, false),
     [s.entries, ymKey(month), ms, today])
   // 다가오는 정기지출: 오늘부터 40일 안, 가까운 3건. 날짜가 지났는데 입력 안 한 것은 '미확인'
@@ -84,8 +86,8 @@ export function Dashboard({ onSearch, onInbox, onMore, onBudget, onRecur, onOccu
       <SpendCard b={b} cmp={cmp} current={current} future={future} month={month} onBudget={onBudget} open={p.homeSpendOpen}
         onToggle={() => setPrefs({ homeSpendOpen: !p.homeSpendOpen })} />
       <InboxBanner onOpen={onInbox} />
-      <Section title="다가오는 정기지출" icon="calendar" onMore={onRecur} badge={unconfirmed > 0 ? `미확인 ${unconfirmed}` : ''}>
-        {!upcoming.length && <div class="dempty">예정된 정기지출이 없어요</div>}
+      <Section title="다가오는 정기·할부" icon="calendar" onMore={onRecur} badge={unconfirmed > 0 ? `미확인 ${unconfirmed}` : ''}>
+        {!upcoming.length && <div class="dempty">예정된 정기지출 · 할부가 없어요</div>}
         {upcoming.map(i => <UpcomingRow key={i.date + i.title + i.sub} p={i} today={today} onClick={() => onOccurrence(i)} />)}
       </Section>
       <Section title="최근 내역" icon="rows" onMore={onAll}>

@@ -52,6 +52,19 @@ describe('PlanCalc', () => {
     expect(plan.installmentLeft).toBe(2_390_000 - 199_174 - 199_166 * 2)
   })
 
+  it('날짜를 바꾼 일정 · 꺼진 일정에 남은 확인 대기는 미확인으로 안 나옴 (정수기 11일 → 10일)', () => {
+    const water = sch({ id: 'w', name: '정수기 구독료', amount: 48_900, category: '고정', anchor: 10, startDate: '2026-10-10', mode: Mode.CONFIRM })
+    const off = sch({ id: 'o', name: '멈춘 구독', amount: 9_900, category: '문화', anchor: 5, startDate: '2026-10-05', mode: Mode.CONFIRM, enabled: false })
+    const rr: RecurData = { schedules: [water, off], installments: [], parts: [], runs: [
+      { schedule: 'w', date: '2026-12-10', state: 'done', entry: 'x' },
+      { schedule: 'w', date: '2026-12-11', state: 'pending', entry: '' }, // 예전 날짜(11일)에 남은 것
+      { schedule: 'w', date: '2026-11-10', state: 'pending', entry: '' }, // 진짜 지난달 미확인
+      { schedule: 'o', date: '2026-12-05', state: 'pending', entry: '' },
+    ] }
+    const plan = PlanCalc.plan(rr, '2026-12-16', '2027-01-25', '2026-12-16')
+    expect(plan.items.filter(i => i.status === 'CONFIRM' && i.date < '2026-12-16').map(i => i.date)).toEqual(['2026-11-10'])
+  })
+
   it('통계 정기지출: 할부는 빼고 정기 일정 지출만', () => {
     const f = PlanCalc.fixed(r, entries, '2026-12-01', '2026-12-31', '2026-12-20')
     expect(f.items.map(i => i.name)).toEqual(['넷플릭스', '관리비'])

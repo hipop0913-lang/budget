@@ -16,7 +16,7 @@ import {
   favoriteToDoc, groupFromDoc, newUid, noteFromDoc, todaySeoul, SEP, Kind, AssetKind, Ownership,
 } from './model'
 import {
-  Installment, Part, Recur, RecurMatch, Run, Schedule, installmentFromDoc, forMe, learnName, occurrenceMatch, entryLinks, EntryLink, recurMatch, mergedEntry, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
+  Installment, LooseInstallment, Part, Recur, RecurMatch, Run, Schedule, installmentFromDoc, forMe, learnName, occurrenceMatch, entryLinks, EntryLink, recurMatch, mergedEntry, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
 } from './recur'
 
 export interface User { uid: string; name: string; email: string }
@@ -827,6 +827,20 @@ export function createInstallment(e: Entry, months: number, name: string, replac
     ws.push(entryWrite(full), put('installment_parts', partId(i.id, n), { installment: i.id, number: n, entry: pe.id, date: d, deleted: false }))
   }
   commit(ws, '할부를 저장하지 못했어요')
+}
+
+/** 할부로 안 묶인 회차 내역을 할부 하나로 묶음 (0.55.2). 있는 내역은 그대로 회차에 잇고, 내역 없는 지난 회차는 '이미 입력됨'으로 둬서 다시 안 들어가게 함 */
+export function bindInstallment(g: LooseInstallment) {
+  const today = todaySeoul()
+  const i: Installment = { id: newUid(), name: g.name, total: g.total, months: g.months, startDate: g.start, category: g.category, account: g.account, note: g.name, counterparty: g.counterparty, closed: false }
+  const ws: Write[] = [put('installments', i.id, installmentToDoc(i))]
+  for (let n = 1; n <= g.months; n++) {
+    const d = Recur.partDate(g.start, n)
+    const hit = g.found.find(x => x.n === n)
+    if (hit) ws.push(put('installment_parts', partId(i.id, n), { installment: i.id, number: n, entry: hit.e.id, date: hit.e.date, deleted: false }))
+    else if (d <= today) ws.push(put('installment_parts', partId(i.id, n), { installment: i.id, number: n, entry: '', date: d, deleted: false }))
+  }
+  commit(ws, '할부로 묶지 못했어요')
 }
 
 /** 남은 금액 한 번에 정리: 오늘 날짜 내역 하나 + 앞으로 회차 멈춤 */

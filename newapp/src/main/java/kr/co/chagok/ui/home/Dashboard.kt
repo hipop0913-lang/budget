@@ -93,13 +93,15 @@ fun Dashboard(
     var picking by remember { mutableStateOf(false) }
 
     val periodEntries = remember(data.entries, month, vm.periods) { vm.inPeriod(data.entries, month) }
-    val spent = periodEntries.sumOf { it.expenseAmount }
+    // 이번 달 지출 = 오늘까지 쓴 돈. 오늘 뒤 날짜 내역(미리 적은 할부 등)은 '지출 예정'으로 (달력 탭 '쓴 돈'과 같게, 0.49.10)
+    val ahead = if (current) periodEntries.filter { it.date > today.toString() } else emptyList()
+    val spent = periodEntries.sumOf { it.expenseAmount } - ahead.sumOf { it.expenseAmount }
     val plan = remember(recur, start, end) { PlanCalc.plan(recur, start, end, today) }
     // 예정 지출: 지금 · 다음 기간만 (지난 기간엔 의미 없음). 이체 · 수입 일정은 소비가 아니라 뺌
     val waiting = waitingExpenses(plan, start, end, current || future)
     val budgetsOfMonth = data.budgets.filter { it.month == month.toString() }
     val b = Insights.budget(spent, budgetsOfMonth.firstOrNull { it.category.isEmpty() }?.amount ?: 0, budgetsOfMonth.filter { it.category.isNotEmpty() }.sumOf { it.amount },
-        waiting.sumOf { it.amount }, waiting.any { it.approx }, start, end, today)
+        waiting.sumOf { it.amount } + ahead.sumOf { it.expenseAmount }, waiting.any { it.approx }, start, end, today)
     val cmp = remember(data.entries, month, vm.periods) {
         Insights.compare(data.entries, month, { vm.periods.start(it) to vm.periods.end(it) }, StatsCalc::rootOf, today, sameDay = false)
     }
@@ -154,8 +156,8 @@ fun Dashboard(
         if (pending.isNotEmpty()) item { InboxBanner(pending.size, onInbox) }
         // 5) 다가오는 정기지출
         item {
-            Section("다가오는 정기지출", Icons.Calendar, "전체 보기", onRecur, badge = if (unconfirmed > 0) "미확인 $unconfirmed" else "") {
-                if (upcoming.isEmpty()) Text("예정된 정기지출이 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
+            Section("다가오는 정기·할부", Icons.Calendar, "전체 보기", onRecur, badge = if (unconfirmed > 0) "미확인 $unconfirmed" else "") {
+                if (upcoming.isEmpty()) Text("예정된 정기지출 · 할부가 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
                 upcoming.forEachIndexed { i, p -> if (i > 0) Line(); UpcomingRow(p, today) { onOccurrence(p) } }
             }
         }
@@ -252,7 +254,7 @@ internal fun warnColor(c: kr.co.chagok.ui.theme.AppColors) = if (c.dark) android
 
 /** 이번 기간 아직 내역이 안 된 정기 · 할부 지출 (지금 · 다음 기간만). 홈 지출 카드와 목록 탭 요약이 같이 씀 */
 internal fun waitingExpenses(plan: kr.co.chagok.ui.recur.Plan, start: LocalDate, end: LocalDate, active: Boolean): List<PlanItem> =
-    if (active) plan.items.filter { it.status in WAITING && it.kind == Kind.EXPENSE && !it.date.isBefore(start) && !it.date.isAfter(end) } else emptyList()
+    if (active) plan.items.filter { it.status in WAITING && it.kind == Kind.EXPENSE && !it.written && !it.date.isBefore(start) && !it.date.isAfter(end) } else emptyList()
 
 @Composable
 private fun Stat(label: String, value: String, color: androidx.compose.ui.graphics.Color, big: Boolean = false) {

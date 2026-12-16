@@ -244,6 +244,10 @@ svg { display: block; flex: none; }
 .lastrec { margin-top: 12px; border-radius: 18px; background: var(--pri-soft); padding: 16px; }
 .memo { margin-top: 10px; border-radius: 18px; }
 .box.ed-who { margin: 10px 0 0; }
+.loose .lrow { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.loose .lrow .t { font-size: 15px; font-weight: 700; }
+.loose .lrow .sub { font-size: 12px; margin-top: 2px; }
+.loose .sbtn.soft { flex: none; height: 38px; padding: 0 14px; border-radius: 12px; background: var(--pri-soft); color: var(--pri-ink); font-size: 14px; font-weight: 800; }
 .author { display: flex; align-items: center; gap: 6px; color: var(--sub); font-size: 12px; margin: 12px 0 0 4px; }
 .err { color: var(--pri); font-weight: 700; font-size: 13px; margin: 10px 0 0 4px; }
 .smsbox { margin-top: 10px; background: var(--card); border-radius: 18px; padding: 14px 16px; font-size: 13px; }

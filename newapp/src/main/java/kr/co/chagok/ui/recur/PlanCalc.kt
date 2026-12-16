@@ -23,6 +23,8 @@ data class PlanItem(
     val schedule: ScheduleEntity? = null,
     val installment: InstallmentEntity? = null,
     val part: Int = 0,
+    /** 할부 회차가 이미 내역으로 적혀 있음 (미리 적은 앞날 회차 포함). 그 내역이 '다가올 내역'으로 세지므로 예정 지출에서는 뺌 */
+    val written: Boolean = false,
 )
 
 enum class PlanStatus { AUTO_DONE, DONE, CONFIRM, SKIPPED, TODAY, SOON, LATER }
@@ -76,7 +78,7 @@ object PlanCalc {
                 if (i.closed && made == null) continue
                 // 예전 앱이 미리 적어 둔 앞으로 회차는 '예정'으로 (0.49.4)
                 val (st, left) = if (made != null && !d.isAfter(today)) PlanStatus.AUTO_DONE to 0L else future(d)
-                items += PlanItem(d, i.name + " 할부", "${i.months}개월 중 ${n}회차", Recur.partAmount(i.total, i.months, n), Kind.EXPENSE, false, st, left, installment = i, part = n)
+                items += PlanItem(d, i.name + " 할부", "${i.months}개월 중 ${n}회차", Recur.partAmount(i.total, i.months, n), Kind.EXPENSE, false, st, left, installment = i, part = n, written = made != null)
             }
         }
         items.sortWith(compareBy<PlanItem> { it.date }.thenBy { it.title })
@@ -85,6 +87,9 @@ object PlanCalc {
         val byId = r.schedules.associateBy { it.id }
         val overdue = r.runs.filter { it.entryId == 0L && it.date < from.toString() }.mapNotNull { run ->
             val s = byId[run.scheduleId] ?: return@mapNotNull null
+            // 꺼진 일정이거나, 날짜를 바꿔서 지금은 그날 나가는 일정이 아니면 남은 '확인 대기'는 보이지 않음 (0.49.10)
+            val day = LocalDate.parse(run.date)
+            if (!s.enabled || kr.co.chagok.data.Recur.between(LocalDate.parse(s.startDate), s.freq, s.anchor, day, day).isEmpty()) return@mapNotNull null
             PlanItem(LocalDate.parse(run.date), s.name, "${LocalDate.parse(run.date).monthValue}월 ${LocalDate.parse(run.date).dayOfMonth}일 · 아직 확인 안 함", s.amount, s.kind, s.mode == ScheduleMode.CONFIRM, PlanStatus.CONFIRM, schedule = s)
         }.sortedBy { it.date }
         items.addAll(0, overdue)

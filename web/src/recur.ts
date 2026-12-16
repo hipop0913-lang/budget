@@ -156,6 +156,8 @@ export type PlanStatus = 'AUTO_DONE' | 'DONE' | 'CONFIRM' | 'SKIPPED' | 'TODAY' 
 export interface PlanItem {
   date: string; title: string; sub: string; amount: number; kind: number; approx: boolean; status: PlanStatus; daysLeft: number
   schedule?: Schedule; installment?: Installment; part?: number
+  /** 할부 회차가 이미 내역으로 적혀 있음 (미리 적은 앞날 회차 포함). 그 내역이 '다가올 내역'으로 세지므로 예정 지출에서는 뺌 */
+  written?: boolean
 }
 export interface Plan { items: PlanItem[]; total: number; paid: number; installmentLeft: number }
 export type FixedState = 'DONE' | 'CONFIRM' | 'PLANNED'
@@ -194,7 +196,7 @@ export const PlanCalc = {
         if (i.closed && !made) continue
         // 예전 앱이 미리 적어 둔 앞으로 회차는 '예정'으로 (0.54.4)
         const [st, left]: [PlanStatus, number] = made && d <= today ? ['AUTO_DONE', 0] : future(d)
-        items.push({ date: d, title: i.name + ' 할부', sub: `${i.months}개월 중 ${n}회차`, amount: Recur.partAmount(i.total, i.months, n), kind: Kind.EXPENSE, approx: false, status: st, daysLeft: left, installment: i, part: n })
+        items.push({ date: d, title: i.name + ' 할부', sub: `${i.months}개월 중 ${n}회차`, amount: Recur.partAmount(i.total, i.months, n), kind: Kind.EXPENSE, approx: false, status: st, daysLeft: left, installment: i, part: n, written: !!made })
       }
     }
     items.sort(byDateTitle(i => i.title))
@@ -203,7 +205,8 @@ export const PlanCalc = {
     const byId = new Map(r.schedules.map(s => [s.id, s]))
     const overdue: PlanItem[] = r.runs.filter(x => x.state === 'pending' && x.date < from).flatMap(x => {
       const s = byId.get(x.schedule)
-      if (!s) return []
+      // 꺼진 일정이거나, 날짜를 바꿔서 지금은 그날 나가는 일정이 아니면 남은 '확인 대기'는 보이지 않음 (0.55.2)
+      if (!s || !s.enabled || Recur.between(s.startDate, s.freq, s.anchor, x.date, x.date).length === 0) return []
       return [{ date: x.date, title: s.name, sub: `${+x.date.slice(5, 7)}월 ${+x.date.slice(8, 10)}일 · 아직 확인 안 함`, amount: s.amount, kind: s.kind, approx: s.mode === Mode.CONFIRM, status: 'CONFIRM' as PlanStatus, daysLeft: 0, schedule: s }]
     }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     const total = c.reduce((a, x) => a + x.amount, 0)
@@ -506,4 +509,48 @@ export function describeMatch(m: RecurMatch, amount: number): string {
     case 'WAITING': return `${md} 정기지출로 적어요` + (diff ? ` · 실제 금액 ${won(amount)}` : '')
     default: return `${md} 예정 · 미리 적고 그날은 다시 안 적어요`
   }
+}
+
+// ───── 할부로 안 묶인 회차 내역 (0.55.2) ─────
+// 예전 앱 등에서 '유산균 4개월치(2/2)' 처럼 회차 표시만 있고 할부 기록은 없는 내역. 할부 탭에서 '할부로 묶기'로 이어 줌
+
+export interface LooseInstallment { name: string; months: number; account: string; category: string; counterparty: string; start: string; total: number; last: string; found: { n: number; e: Entry }[] }
+
+const PART_NOTE = /^(.*?)\s*\((\d{1,3})\/(\d{1,3})\)\s*$/
+
+/** 내용 끝의 '(회차/개월)' → [이름, 회차, 개월] */
+export function partOfNote(note: string): [string, number, number] | null {
+  const m = PART_NOTE.exec(note.trim())
+  if (!m || !m[1].trim()) return null
+  const k = +m[2], n = +m[3]
+  return n >= 2 && n <= 120 && k >= 1 && k <= n ? [m[1].trim(), k, n] : null
+}
+
+/** 아직 끝나지 않은(마지막 회차가 오늘 이후) 묶이지 않은 할부 내역. 같은 이름의 할부가 이미 있으면 뺌 */
+export function looseInstallments(entries: Entry[], r: RecurData, today: string): LooseInstallment[] {
+  const linked = new Set(r.parts.map(p => p.entry).filter(Boolean))
+  const names = new Set(r.installments.map(i => i.name))
+  const groups = new Map<string, { n: number; e: Entry }[]>()
+  for (const e of entries) {
+    if (e.kind !== Kind.EXPENSE || linked.has(e.id)) continue
+    const p = partOfNote(e.note)
+    if (!p || names.has(p[0])) continue
+    const key = `${p[0]}|${p[2]}|${e.account}`
+    groups.set(key, [...(groups.get(key) ?? []), { n: p[1], e }])
+  }
+  const out: LooseInstallment[] = []
+  for (const [key, list] of groups) {
+    const [name, m] = key.split('|')
+    const months = +m
+    const found = [...new Map(list.map(x => [x.n, x])).values()].sort((a, b) => a.n - b.n)
+    const first = found[0]
+    const start = Recur.dayIn(addMonths(ymOf(first.e.date), -(first.n - 1)), +first.e.date.slice(8, 10))
+    const last = Recur.partDate(start, months)
+    if (last < today) continue
+    const each = (found.find(x => x.n > 1) ?? first).e.amount
+    let total = 0
+    for (let n = 1; n <= months; n++) total += found.find(x => x.n === n)?.e.amount ?? each
+    out.push({ name, months, account: first.e.account, category: first.e.category, counterparty: first.e.counterparty, start, total, last, found })
+  }
+  return out.sort((a, b) => (a.last < b.last ? -1 : 1))
 }

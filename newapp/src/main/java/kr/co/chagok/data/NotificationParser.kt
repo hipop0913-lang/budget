@@ -201,7 +201,18 @@ object NotificationParser {
             if (h.isNotEmpty() && h.length <= 40 && !Regex("\\(\\d{4}\\)").containsMatchIn(h) && !CARD_LINE.containsMatchIn(h) &&
                 !BAD_TAIL.matches(h) && !NUMBERS_ONLY.matches(h) && !BANK.matches(h)) heads += h
         }
-        return if (heads.size == 1) heads.first() else ""
+        if (heads.isNotEmpty()) return if (heads.size == 1) heads.first() else ""
+        // 한 줄 앱 알림: "자동납부 승인 홍*님 한국전력공사 12월-전기료 65,160원" → 승인 말과 금액 사이 (가린 이름 · 'N월-' 빼고)
+        val mids = LinkedHashSet<String>()
+        for (raw in body.split(LINES)) {
+            val mm = MONEY.matcher(raw)
+            if (!mm.find()) continue
+            val pre = raw.substring(0, mm.start())
+            val v = Regex("승인|결제|사용|납부").findAll(pre).lastOrNull() ?: continue
+            val t = cleanParty(pre.substring(v.range.last + 1).replace(Regex("\\S*[*●•]\\S*"), " ").replace(Regex("(?<!\\d)\\d{1,2}월\\s*-?\\s*"), " ").replace(Regex("\\s+"), " ").trim())
+            if (t.length in 2..40 && !BAD_TAIL.matches(t) && !NUMBERS_ONLY.matches(t) && !BANK.matches(t) && !CARD_LINE.containsMatchIn(t)) mids += t
+        }
+        return if (mids.size == 1) mids.first() else ""
     }
 
     /** 종류 이름 */

@@ -196,7 +196,19 @@ function party(body: string, title: string): string {
     const h = cleanParty(raw.slice(0, m.index).replace(TAGS, '').replace(ACCOUNT_HEAD, '').replace(MASKED_TAIL, '').trim())
     if (h && h.length <= 40 && !/\(\d{4}\)/.test(h) && !CARD_LINE.test(h) && !/(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|[*●•])/.test(h) && !/^[\d\s:/.*(),-]+$/.test(h) && !BANK.test(h)) heads.add(h)
   }
-  return heads.size === 1 ? [...heads][0] : ''
+  if (heads.size) return heads.size === 1 ? [...heads][0] : ''
+  // 한 줄 앱 알림: "자동납부 승인 홍*님 한국전력공사 12월-전기료 65,160원" → 승인 말과 금액 사이 (가린 이름 · 'N월-' 빼고)
+  const mids = new Set<string>()
+  for (const raw of body.split(LINES)) {
+    const m = MONEY().exec(raw)
+    if (!m) continue
+    const pre = raw.slice(0, m.index)
+    const v = [...pre.matchAll(/승인|결제|사용|납부/g)].pop()
+    if (!v) continue
+    const t = cleanParty(pre.slice(v.index! + v[0].length).replace(/\S*[*●•]\S*/g, ' ').replace(/(?<!\d)\d{1,2}월\s*-?\s*/g, ' ').replace(/\s+/g, ' ').trim())
+    if (t.length >= 2 && t.length <= 40 && !/(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|[*●•])/.test(t) && !/^[\d\s:/.*(),-]+$/.test(t) && !BANK.test(t) && !CARD_LINE.test(t)) mids.add(t)
+  }
+  return mids.size === 1 ? [...mids][0] : ''
 }
 
 /** 여러 문자를 한 번에 붙여넣었을 때 문자 하나씩으로 나눔 (빈 줄 · [Web발신] 기준, 한 줄에 하나씩 쓴 경우도) */

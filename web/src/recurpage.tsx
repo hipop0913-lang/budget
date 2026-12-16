@@ -134,7 +134,7 @@ function InstallmentRow({ i, month, icon, onClick }: { i: Installment; month: YM
   for (let n = 1; n <= i.months; n++) if (Recur.partDate(i.startDate, n).slice(0, 7) === key) { partNow = n; break }
   const n = partNow ?? PlanCalc.nextPart(i, r) ?? i.months
   const date = Recur.partDate(i.startDate, n)
-  const made = r.parts.some(p => p.installment === i.id && p.number === n)
+  const made = PlanCalc.paid(i, r, n, today)
   const left = PlanCalc.remaining(i, r)
   const dl = Math.round((Date.parse(date) - Date.parse(today)) / 864e5)
   const [label, tone]: [string, Tone] = finished ? [i.closed ? '멈춤' : '끝', 'mut'] : made ? ['자동 입력됨', 'inc'] : partNow === null ? ['이번 달 없음', 'mut']
@@ -347,10 +347,9 @@ export function InstallmentPage({ id, onClose, onEdit }: { id: string; onClose: 
   if (!i) return <div class="page"><TopBar title="할부" onBack={onClose} /><div class="secnote">이 할부는 지워졌어요.</div></div>
   const r = recurOf(s)
   const parts = new Map(s.parts.filter(p => p.installment === i.id).map(p => [p.number, p]))
-  const done = parts.size
+  const done = PlanCalc.doneCount(i, r)
   const remaining = PlanCalc.remaining(i, r)
-  let nextNumber: number | null = null
-  for (let n = 1; n <= i.months; n++) if (!parts.has(n)) { nextNumber = n; break }
+  const nextNumber = PlanCalc.nextPart(i, r)
   return (
     <div class="page">
       <TopBar title={`${i.name} 할부`} onBack={onClose} right={<button class="icon-btn" style={{ color: 'var(--sub)' }} aria-label="할부 삭제" onClick={() => setAsk('delete')}><Icon name="trash" /></button>} />
@@ -372,7 +371,7 @@ export function InstallmentPage({ id, onClose, onEdit }: { id: string; onClose: 
         const part = parts.get(n)
         const entry = part?.entry ? s.entries.find(e => e.id === part.entry) : undefined
         const d = Recur.partDate(i.startDate, n)
-        const [label, tone]: [string, Tone] = part ? ['입력됨', 'inc'] : i.closed ? ['안 함', 'mut'] : n === nextNumber ? ['다음 차례', 'pri'] : ['예정', 'gray']
+        const [label, tone]: [string, Tone] = part && d <= todaySeoul() ? ['입력됨', 'inc'] : part ? ['미리 적음', 'gray'] : i.closed ? ['안 함', 'mut'] : n === nextNumber ? ['다음 차례', 'pri'] : ['예정', 'gray']
         const amt = entry?.amount ?? Recur.partAmount(i.total, i.months, n)
         return (
           <button key={n} class="irow" disabled={!entry} onClick={() => entry && onEdit(entry)} aria-label={`${n}회 ${d.slice(0, 4)}년 ${md(d)} ${won(amt)}, ${label}`}>

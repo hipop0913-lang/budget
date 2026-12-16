@@ -1,6 +1,6 @@
 // 정기 일정 · 할부: 안드로이드 data/Recur.kt · ui/recur/PlanCalc.kt · ui/budget/BudgetScreen.kt(BudgetCalc) 를 그대로 옮김.
 // 문서 형식은 family/SyncTables.kt (schedules · schedule_runs · installments · installment_parts) 와 같음.
-import { Entry, Kind, SEP, YM, addMonths, blankEntry, daysBetween, daysIn, iso, rootOf, leafOf } from './model'
+import { Entry, Kind, SEP, YM, addMonths, blankEntry, daysBetween, daysIn, iso, rootOf, leafOf, todaySeoul } from './model'
 
 type Doc = Record<string, unknown>
 const str = (d: Doc, k: string) => (typeof d[k] === 'string' ? (d[k] as string) : '')
@@ -192,7 +192,8 @@ export const PlanCalc = {
         if (d > to) break
         const made = parts.get(partId(i.id, n))
         if (i.closed && !made) continue
-        const [st, left]: [PlanStatus, number] = made ? ['AUTO_DONE', 0] : future(d)
+        // 예전 앱이 미리 적어 둔 앞으로 회차는 '예정'으로 (0.54.4)
+        const [st, left]: [PlanStatus, number] = made && d <= today ? ['AUTO_DONE', 0] : future(d)
         items.push({ date: d, title: i.name + ' 할부', sub: `${i.months}개월 중 ${n}회차`, amount: Recur.partAmount(i.total, i.months, n), kind: Kind.EXPENSE, approx: false, status: st, daysLeft: left, installment: i, part: n })
       }
     }
@@ -207,7 +208,7 @@ export const PlanCalc = {
     }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     const total = c.reduce((a, x) => a + x.amount, 0)
     const paid = c.filter(isPaid).reduce((a, x) => a + x.amount, 0)
-    const left = r.installments.filter(i => !i.closed).reduce((a, i) => a + PlanCalc.remaining(i, r), 0)
+    const left = r.installments.filter(i => !i.closed).reduce((a, i) => a + PlanCalc.remaining(i, r, today), 0)
     return { items: [...overdue, ...items], total, paid, installmentLeft: left }
   },
 
@@ -230,20 +231,29 @@ export const PlanCalc = {
     return { items, total, done, planned: total - done }
   },
 
-  /** 할부 남은 금액 (아직 입력 안 된 회차) */
-  remaining(i: Installment, r: RecurData): number {
+  /**
+   * 할부 회차가 지난 것으로 볼지: 입력됐고 그 날이 지났음. 예전 차곡 앱은 앞으로 회차 내역까지 미리 적어 둬서
+   * 회차 수만 세면 진행 중인 할부가 '끝'으로 보였음 (0.54.4)
+   */
+  paid(i: Installment, r: RecurData, n: number, today: string = todaySeoul()): boolean {
+    return Recur.partDate(i.startDate, n) <= today && r.parts.some(p => p.installment === i.id && p.number === n)
+  },
+  /** 할부 남은 금액 (아직 안 지난 회차) */
+  remaining(i: Installment, r: RecurData, today: string = todaySeoul()): number {
     if (i.closed) return 0
-    const made = new Set(r.parts.filter(p => p.installment === i.id).map(p => p.number))
     let sum = 0
-    for (let n = 1; n <= i.months; n++) if (!made.has(n)) sum += Recur.partAmount(i.total, i.months, n)
+    for (let n = 1; n <= i.months; n++) if (!PlanCalc.paid(i, r, n, today)) sum += Recur.partAmount(i.total, i.months, n)
     return sum
   },
-  doneCount: (i: Installment, r: RecurData) => r.parts.filter(p => p.installment === i.id).length,
-  finished: (i: Installment, r: RecurData) => i.closed || PlanCalc.doneCount(i, r) >= i.months,
+  doneCount(i: Installment, r: RecurData, today: string = todaySeoul()): number {
+    let c = 0
+    for (let n = 1; n <= i.months; n++) if (PlanCalc.paid(i, r, n, today)) c++
+    return c
+  },
+  finished: (i: Installment, r: RecurData, today: string = todaySeoul()) => i.closed || PlanCalc.doneCount(i, r, today) >= i.months,
   lastDate: (i: Installment) => Recur.partDate(i.startDate, i.months),
-  nextPart(i: Installment, r: RecurData): number | null {
-    const made = new Set(r.parts.filter(p => p.installment === i.id).map(p => p.number))
-    for (let n = 1; n <= i.months; n++) if (!made.has(n)) return n
+  nextPart(i: Installment, r: RecurData, today: string = todaySeoul()): number | null {
+    for (let n = 1; n <= i.months; n++) if (!PlanCalc.paid(i, r, n, today)) return n
     return null
   },
   sum(items: PlanItem[]): [number, number] {

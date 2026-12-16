@@ -62,10 +62,11 @@ fun InstallmentDetail(vm: LedgerViewModel, installmentId: Long, onClose: () -> U
     BackHandler(onBack = onClose)
     if (i == null) { onClose(); return }
     val parts = r.parts.filter { it.installmentId == i.id }.associateBy { it.number }
-    val done = parts.size
+    val done = PlanCalc.doneCount(i, r)
     val remaining = PlanCalc.remaining(i, r)
     val start = LocalDate.parse(i.startDate)
-    val nextNumber = (1..i.months).firstOrNull { it !in parts }
+    val today = LocalDate.now()
+    val nextNumber = PlanCalc.nextPart(i, r)
     val icon = data.categories.firstOrNull { it.isRoot && !it.income && it.name == i.category.substringBefore(" › ") }?.icon ?: ""
 
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
@@ -98,7 +99,8 @@ fun InstallmentDetail(vm: LedgerViewModel, installmentId: Long, onClose: () -> U
                 val entry = part?.entryId?.takeIf { it > 0 }?.let { id -> data.entries.firstOrNull { it.id == id } }
                 val d = Recur.partDate(start, n)
                 val (label, bg, fg) = when {
-                    part != null -> Triple("입력됨", c.incSoft, c.incInk)
+                    part != null && !d.isAfter(today) -> Triple("입력됨", c.incSoft, c.incInk)
+                    part != null -> Triple("미리 적음", c.card2, c.sub)
                     i.closed -> Triple("안 함", c.card2, c.mut)
                     n == nextNumber -> Triple("다음 차례", c.priSoft, c.priInk)
                     else -> Triple("예정", c.card2, c.sub)

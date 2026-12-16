@@ -216,7 +216,7 @@ private fun InstallmentRow(i: InstallmentEntity, r: kr.co.chagok.ui.RecurData, m
     val next = PlanCalc.nextPart(i, r)
     val n = partNow ?: next ?: i.months
     val date = Recur.partDate(start, n)
-    val made = r.parts.any { it.installmentId == i.id && it.number == n }
+    val made = PlanCalc.paid(i, r, n)
     val left = PlanCalc.remaining(i, r)
     val today = LocalDate.now()
     val (label, bg, fg) = when {

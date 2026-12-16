@@ -74,7 +74,8 @@ object PlanCalc {
                 if (d.isAfter(to)) break
                 val made = parts[i.id to n]
                 if (i.closed && made == null) continue
-                val (st, left) = if (made != null) PlanStatus.AUTO_DONE to 0L else future(d)
+                // 예전 앱이 미리 적어 둔 앞으로 회차는 '예정'으로 (0.49.4)
+                val (st, left) = if (made != null && !d.isAfter(today)) PlanStatus.AUTO_DONE to 0L else future(d)
                 items += PlanItem(d, i.name + " 할부", "${i.months}개월 중 ${n}회차", Recur.partAmount(i.total, i.months, n), Kind.EXPENSE, false, st, left, installment = i, part = n)
             }
         }
@@ -89,7 +90,7 @@ object PlanCalc {
         items.addAll(0, overdue)
         val total = counted.sumOf { it.amount }
         val paid = counted.filter { it.status == PlanStatus.AUTO_DONE || it.status == PlanStatus.DONE }.sumOf { it.amount }
-        val left = r.installments.filter { !it.closed }.sumOf { i -> remaining(i, r) }
+        val left = r.installments.filter { !it.closed }.sumOf { i -> remaining(i, r, today) }
         return Plan(items, total, paid, left)
     }
 
@@ -118,26 +119,29 @@ object PlanCalc {
         return Fixed(items)
     }
 
-    /** 할부 남은 금액 (아직 입력 안 된 회차) */
-    fun remaining(i: InstallmentEntity, r: RecurData): Long {
+    /**
+     * 할부 회차가 지난 것으로 볼지: 입력됐고 그 날이 지났음. 예전 차곡 앱은 앞으로 회차 내역까지 미리 적어 둬서
+     * 회차 수만 세면 진행 중인 할부가 '끝'으로 보였음 (0.49.4)
+     */
+    fun paid(i: InstallmentEntity, r: RecurData, n: Int, today: LocalDate = LocalDate.now()): Boolean =
+        !Recur.partDate(LocalDate.parse(i.startDate), n).isAfter(today) && r.parts.any { it.installmentId == i.id && it.number == n }
+
+    /** 할부 남은 금액 (아직 안 지난 회차) */
+    fun remaining(i: InstallmentEntity, r: RecurData, today: LocalDate = LocalDate.now()): Long {
         if (i.closed) return 0
-        val made = r.parts.filter { it.installmentId == i.id }.map { it.number }.toSet()
-        return (1..i.months).filter { it !in made }.sumOf { Recur.partAmount(i.total, i.months, it) }
+        return (1..i.months).filter { !paid(i, r, it, today) }.sumOf { Recur.partAmount(i.total, i.months, it) }
     }
 
-    fun doneCount(i: InstallmentEntity, r: RecurData): Int = r.parts.count { it.installmentId == i.id }
+    fun doneCount(i: InstallmentEntity, r: RecurData, today: LocalDate = LocalDate.now()): Int = (1..i.months).count { paid(i, r, it, today) }
 
-    /** 끝난 할부: 멈췄거나 모든 회차가 들어감 */
-    fun finished(i: InstallmentEntity, r: RecurData): Boolean = i.closed || doneCount(i, r) >= i.months
+    /** 끝난 할부: 멈췄거나 모든 회차가 지남 */
+    fun finished(i: InstallmentEntity, r: RecurData, today: LocalDate = LocalDate.now()): Boolean = i.closed || doneCount(i, r, today) >= i.months
 
     /** 마지막 회차 날짜 */
     fun lastDate(i: InstallmentEntity): LocalDate = Recur.partDate(LocalDate.parse(i.startDate), i.months)
 
-    /** 아직 안 들어간 다음 회차 (없으면 null) */
-    fun nextPart(i: InstallmentEntity, r: RecurData): Int? {
-        val made = r.parts.filter { it.installmentId == i.id }.map { it.number }.toSet()
-        return (1..i.months).firstOrNull { it !in made }
-    }
+    /** 아직 안 지난 다음 회차 (없으면 null) */
+    fun nextPart(i: InstallmentEntity, r: RecurData, today: LocalDate = LocalDate.now()): Int? = (1..i.months).firstOrNull { !paid(i, r, it, today) }
 
     /** 정기 · 할부 탭의 합계 (수입 · 건너뜀은 뺌. 지난달 미확인 줄은 호출 쪽에서 뺌) */
     fun sum(items: List<PlanItem>): Pair<Long, Long> {

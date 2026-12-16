@@ -15,8 +15,10 @@ export interface Prefs {
   statsSameDay: boolean
   /** 앱을 열면 먼저: 홈 · 달력 */
   startTab: 'home' | 'calendar'
+  /** 정기지출 자동 연결을 되돌린 내역 id (0.53.0): 다시 알아서 묶지 않음 */
+  noAutoEntries: string[]
 }
-const DEFAULTS: Prefs = { theme: 'system', weekStart: 0, calendarView: 'month', assetView: 'list', lastEntryDate: '', lastEntrySavedOn: '', statsFixedOpen: false, homeSpendOpen: false, statsSameDay: false, startTab: 'home' }
+const DEFAULTS: Prefs = { theme: 'system', weekStart: 0, calendarView: 'month', assetView: 'list', lastEntryDate: '', lastEntrySavedOn: '', statsFixedOpen: false, homeSpendOpen: false, statsSameDay: false, startTab: 'home', noAutoEntries: [] }
 const KEY = 'chagok.prefs'
 
 function load(): Prefs {

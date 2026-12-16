@@ -250,6 +250,8 @@ svg { display: block; flex: none; }
 .savebar button { height: 52px; border-radius: 16px; font-weight: 800; display: grid; place-items: center; }
 .savebar .main { flex: 3; color: #fff; font-size: 16px; }
 .savebar .more { flex: 1; background: var(--card); font-size: 15px; font-weight: 700; }
+.toast.act { pointer-events: auto; display: flex; align-items: center; gap: 12px; width: max-content; }
+.toast.act button { background: none; border: 0; color: var(--inc); font: inherit; font-weight: 800; padding: 4px 0; flex: none; cursor: pointer; }
 .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 96px); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 14px; font-size: 13px; font-weight: 700; z-index: 30; max-width: calc(100% - 40px); animation: fade .2s; pointer-events: none; }
 
 /* 숫자판 (NumberPad) */
@@ -793,6 +795,7 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .oc-cand .when { color: var(--mut); font-size: 11px; }
 .oc-cand .t { font-size: 15px; font-weight: 700; margin-top: 6px; }
 .oc-cand .why { color: var(--sub); font-size: 12.5px; margin-top: 2px; }
+.oc-link.gray { background: var(--card2); color: var(--sub); }
 .oc-link { flex: none; min-height: 40px; padding: 0 16px; border-radius: 12px; background: var(--pri); color: var(--on-pri, #fff); font-size: 14px; font-weight: 800; }
 /* 정기지출 누구 것 (0.52.0) */
 .own-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }

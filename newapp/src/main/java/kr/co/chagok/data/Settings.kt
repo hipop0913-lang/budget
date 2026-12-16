@@ -144,6 +144,11 @@ class Settings(context: Context) {
         get() = prefs.getStringSet("no_auto_inbox", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
         set(v) = prefs.edit().putStringSet("no_auto_inbox", v.map { it.toString() }.toSet()).apply()
 
+    /** 정기지출 자동 연결을 되돌린 내역 번호 (0.48.0): 다시 자동으로 묶지 않음 */
+    var noAutoEntry: Set<Long>
+        get() = prefs.getStringSet("no_auto_entry", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
+        set(v) = prefs.edit().putStringSet("no_auto_entry", v.map { it.toString() }.toSet()).apply()
+
     var categorySplitDone: Boolean
         get() = prefs.getBoolean("category_split_done", false)
         set(v) = prefs.edit().putBoolean("category_split_done", v).apply()

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -67,16 +68,21 @@ fun SelectionBar(selected: List<EntryEntity>, onCopy: () -> Unit, onDelete: () -
 
 /** 지운 직후 되돌리기 */
 @Composable
-fun UndoBar(count: Int, onUndo: () -> Unit, modifier: Modifier = Modifier) {
+fun UndoBar(count: Int, onUndo: () -> Unit, modifier: Modifier = Modifier) =
+    ActionBar("${count}건을 삭제했어요", "되돌리기", "삭제 되돌리기", modifier, onUndo)
+
+/** 아래 검은 줄: 글 + 오른쪽 버튼 (되돌리기 등) */
+@Composable
+fun ActionBar(text: String, action: String, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
         modifier.fillMaxWidth().padding(horizontal = 16.dp).shadow(8.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF2A2C31)).height(52.dp).padding(start = 16.dp, end = 6.dp),
+            .background(Color(0xFF2A2C31)).heightIn(min = 52.dp).padding(start = 16.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("${count}건을 삭제했어요", color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onUndo).padding(horizontal = 12.dp, vertical = 10.dp)
-            .semantics { contentDescription = "삭제 되돌리기" }) {
-            Text("되돌리기", color = Color(0xFFFFB3AC), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+        Text(text, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp)
+            .semantics { contentDescription = description }) {
+            Text(action, color = Color(0xFFFFB3AC), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }

@@ -98,12 +98,13 @@ object RecurMatch {
      * 회차 창(0.46.0): 이 정기지출 회차와 맞을 만한 알림. 같은 종류(지출 정기지출엔 지출 · 이체), 앞뒤 7일,
      * 금액 ±30% 이거나 이름이 맞음. 이름 → 금액 똑같음 → 금액 차이 → 날짜 차이 순
      */
-    fun <T> candidates(s: ScheduleEntity, date: String, items: List<T>, kind: (T) -> String, amount: (T) -> Long, party: (T) -> String, day: (T) -> String): List<Cand<T>> {
+    fun <T> candidates(s: ScheduleEntity, date: String, items: List<T>, kind: (T) -> String, amount: (T) -> Long, party: (T) -> String, day: (T) -> String,
+                       alt: (T) -> String = { "" }): List<Cand<T>> {
         val at = runCatching { LocalDate.parse(date) }.getOrNull() ?: return emptyList()
         return items.mapNotNull { it ->
             val d = runCatching { LocalDate.parse(day(it)) }.getOrNull() ?: return@mapNotNull null
             val a = amount(it)
-            val named = sameName(party(it), s)
+            val named = sameName(party(it), s) || sameName(alt(it), s)
             val dist = d.toEpochDay() - at.toEpochDay()
             if (kindOf(kind(it)) != s.kind || a <= 0 || abs(dist) > 7) return@mapNotNull null
             if (!named && abs(a - s.amount) * 10 > s.amount * 3) return@mapNotNull null
@@ -118,16 +119,75 @@ object RecurMatch {
             .map { it.first.first }
     }
 
-    /** 회차 창에서 고른 알림과 합칠 때 쓰는 회차 (건너뛴 날 · 이미 문자로 확인한 날은 null) */
+    /** 회차 창에서 고른 알림과 합칠 때 쓰는 회차 (이미 문자로 확인한 날은 null). 0.48.0: 건너뛴 날도 직접 고르면 연결 */
     fun occurrence(s: ScheduleEntity, date: String, runs: List<ScheduleRunEntity>, entries: List<EntryEntity>, today: LocalDate = LocalDate.now()): Match? {
         val at = runCatching { LocalDate.parse(date) }.getOrNull() ?: return null
         val run = runs.firstOrNull { it.scheduleId == s.id && it.date == date }
         return when {
             run == null -> Match(s, date, if (at.isAfter(today)) State.EARLY else State.WAITING, null, strong = true, auto = false)
-            run.entryId == -1L -> null
-            run.entryId == 0L -> Match(s, date, State.WAITING, null, strong = true, auto = false)
+            run.entryId <= 0L -> Match(s, date, State.WAITING, null, strong = true, auto = false)
             else -> entries.firstOrNull { it.id == run.entryId }?.takeIf { it.time.isEmpty() }?.let { Match(s, date, State.POSTED, it, strong = true, auto = false) }
         }
+    }
+
+    // ---------- 이미 적은 내역 ↔ 정기지출 회차 (0.48.0, 시안 ①). 웹 recur.ts 의 freeEntries · entryLinks 와 같은 규칙 ----------
+
+    /**
+     * 정기지출 회차에 묶을 수 있는 내역: 지출 · 수입만, 다른 회차 · 할부 회차에 안 묶였고,
+     * 정기지출 · 할부가 만든 내역(sch_ · ins_)이 아닌 것
+     */
+    fun freeEntries(entries: List<EntryEntity>, runs: List<ScheduleRunEntity>, parts: List<kr.co.chagok.data.InstallmentPartEntity>): List<EntryEntity> {
+        val used = runs.mapNotNull { it.entryId.takeIf { id -> id > 0 } }.toSet() + parts.map { it.entryId }
+        return entries.filter { (it.kind == Kind.EXPENSE || it.kind == Kind.INCOME) && it.amount > 0 && it.id !in used && !it.uid.startsWith("sch_") && !it.uid.startsWith("ins_") }
+    }
+
+    private fun kindName(k: Int) = if (k == Kind.INCOME) "income" else "expense"
+
+    /** 회차 창 '이미 적은 내역': 알림 후보와 같은 규칙(앞뒤 7일, ±30% 이거나 이름) */
+    fun entryCandidates(s: ScheduleEntity, date: String, free: List<EntryEntity>) =
+        candidates(s, date, free, { kindName(it.kind) }, { it.amount }, { it.counterparty }, { it.date }, { it.note })
+
+    data class Link(val schedule: ScheduleEntity, val date: String, val entry: EntryEntity, val prev: ScheduleRunEntity?)
+
+    /**
+     * 알아서 연결할 것: 확인 전(기록 없음 · 확인 대기) 회차와 아직 안 묶인 내역 중
+     * 금액이 똑같고 하루 안이거나, 이름이 맞고 금액이 절반~두 배이며 5일 안인 것. 매일 반복 · 이체 일정은 뺌.
+     * 회차는 40일 전 ~ 5일 뒤. 한 회차에 한 건, 한 내역은 한 회차에만. 이름 → 금액 똑같음 → 날짜 차이 순으로 먼저 묶음.
+     * 다른 구성원 것인 일정은 그 사람이 쓴(또는 쓴 사람이 없는) 내역만. 되돌린 내역(skip)은 다시 안 묶음
+     */
+    fun entryLinks(schedules: List<ScheduleEntity>, runs: List<ScheduleRunEntity>, parts: List<kr.co.chagok.data.InstallmentPartEntity>,
+                   entries: List<EntryEntity>, today: LocalDate, members: Set<String>, skip: Set<Long>): List<Link> {
+        val runOf = runs.associateBy { it.scheduleId to it.date }
+        val free = freeEntries(entries, runs, parts).filter { it.id !in skip }
+        val from = today.minusDays(40); val to = today.plusDays(WINDOW)
+        data class P(val link: Link, val named: Boolean, val exact: Boolean, val dist: Long)
+        val pairs = ArrayList<P>()
+        for (s in schedules) {
+            if (!s.enabled || s.freq == Freq.DAILY || s.kind == Kind.TRANSFER || s.amount <= 0) continue
+            val start = runCatching { LocalDate.parse(s.startDate) }.getOrNull() ?: continue
+            for (at in Recur.between(start, s.freq, s.anchor, from, to)) {
+                val run = runOf[s.id to at.toString()]
+                if (run != null && run.entryId != 0L) continue
+                for (e in free) {
+                    if (e.kind != s.kind) continue
+                    if (s.owner.isNotEmpty() && s.owner in members && e.createdBy.isNotEmpty() && e.createdBy != s.owner) continue
+                    val d = runCatching { LocalDate.parse(e.date) }.getOrNull() ?: continue
+                    val dist = abs(d.toEpochDay() - at.toEpochDay())
+                    val named = sameName(e.counterparty, s) || sameName(e.note.ifBlank { e.counterparty }, s)
+                    val exact = e.amount == s.amount
+                    if (!((exact && dist <= 1) || (named && dist <= WINDOW && amountOk(e.amount, s.amount, true)))) continue
+                    pairs += P(Link(s, at.toString(), e, run), named, exact, dist)
+                }
+            }
+        }
+        val usedRun = HashSet<Pair<Long, String>>(); val usedEntry = HashSet<Long>()
+        val out = ArrayList<Link>()
+        for (p in pairs.sortedWith(compareByDescending<P> { it.named }.thenByDescending { it.exact }.thenBy { it.dist })) {
+            val k = p.link.schedule.id to p.link.date
+            if (k in usedRun || p.link.entry.id in usedEntry) continue
+            usedRun += k; usedEntry += p.link.entry.id; out += p.link
+        }
+        return out
     }
 
     /**

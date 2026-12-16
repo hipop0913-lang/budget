@@ -16,7 +16,7 @@ import {
   favoriteToDoc, groupFromDoc, newUid, noteFromDoc, todaySeoul, SEP, Kind, AssetKind, Ownership,
 } from './model'
 import {
-  Installment, Part, Recur, RecurMatch, Run, Schedule, installmentFromDoc, forMe, learnName, occurrenceMatch, recurMatch, mergedEntry, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
+  Installment, Part, Recur, RecurMatch, Run, Schedule, installmentFromDoc, forMe, learnName, occurrenceMatch, entryLinks, EntryLink, recurMatch, mergedEntry, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
 } from './recur'
 
 export interface User { uid: string; name: string; email: string }
@@ -430,15 +430,17 @@ export const restoreInbox = (it: InboxItem) => markInbox(it.id, { status: 'pendi
  */
 export function unsaveInbox(it: InboxItem): boolean {
   if (it.kind === 'cancel' || it.cancelApplied || !it.entryId) return false
-  if (it.merged) {
+  // 0.53.0: 정기지출 회차에 연결된 내역이면(합친 것 · 나중에 연결된 것 모두) 회차도 되돌림. 안드로이드 unsaveInbox 와 같음
+  const linked = state.runs.filter(x => x.state === 'done' && x.entry === it.entryId)
+  if (it.merged || linked.length) {
     const today = todaySeoul()
     const ws: Write[] = [gone('entries', it.entryId)]
-    for (const r of state.runs.filter(x => x.state === 'done' && x.entry === it.entryId)) {
+    for (const r of linked) {
       ws.push(r.date > today ? gone('schedule_runs', runId(r.schedule, r.date)) : put('schedule_runs', runId(r.schedule, r.date), { schedule: r.schedule, date: r.date, state: 'pending', entry: '', deleted: false }))
     }
     commit(ws, '되돌리지 못했어요')
   } else if (state.entries.some(e => e.id === it.entryId)) deleteEntry(it.entryId)
-  restoreInbox(it)
+  restoreInbox(linked.length ? { ...it, merged: true } : it)
   return true
 }
 /** 처리 내역 비우기 (확인 대기와 가계부 내역은 그대로) */
@@ -765,6 +767,41 @@ export function linkOccurrence(it: InboxItem, s: Schedule, date: string): boolea
   mergeRecurring(m, suggestInbox(it, state.entries, state.categories, state.assets).entry, it.id, it.party)
   return true
 }
+
+// ───── 이미 적은 내역 ↔ 정기지출 회차 (0.53.0) ─────
+
+const runWrite = (s: Schedule, date: string, state: Run['state'], entry = '') => put('schedule_runs', runId(s.id, date), { schedule: s.id, date, state, entry, deleted: false })
+const noAutoEntry = (id: string) => { const l = getPrefs().noAutoEntries; if (!l.includes(id)) setPrefs({ noAutoEntries: [...l, id].slice(-300) }) }
+
+/** 회차 창에서 고른 내역을 이 회차로 (건너뛴 회차도). 내역 이름을 정기지출 거래처로 기억(비어 있을 때만) */
+export function linkEntry(s: Schedule, date: string, e: Entry) {
+  const ws = [runWrite(s, date, 'done', e.id)]
+  const learned = learnName(s, e.counterparty || e.note)
+  if (learned) ws.push(patch('schedules', s.id, { counterparty: learned }))
+  commit(ws, '정기지출과 연결하지 못했어요')
+}
+/** 연결 풀기: 회차는 확인 대기로, 내역은 그대로 두고 다시 알아서 묶지 않음 */
+export function unlinkRun(s: Schedule, date: string, entryId: string) {
+  if (entryId) noAutoEntry(entryId)
+  commit([runWrite(s, date, 'pending')], '연결을 풀지 못했어요')
+}
+/** 건너뛰기 취소: 지난 날이면 확인 대기, 앞날이면 기록을 지움 */
+export function unskipRun(s: Schedule, date: string) {
+  commit([date > todaySeoul() ? gone('schedule_runs', runId(s.id, date)) : runWrite(s, date, 'pending')], '건너뛰기를 취소하지 못했어요')
+}
+/** 확인 전 회차와 이미 적은 내역 중 확실한 것만 알아서 연결 (시안 ①). 되돌리기는 undoEntryLinks */
+export function autoLinkEntries(): EntryLink[] {
+  if (!state.hid || !state.loaded || !state.recurLoaded || !state.user || !state.schedules.length || !state.entries.length) return []
+  const members = new Set((state.household?.members ?? []).map(m => m.uid))
+  const links = entryLinks({ schedules: state.schedules, runs: state.runs, installments: state.installments, parts: state.parts }, state.entries, todaySeoul(), members, new Set(getPrefs().noAutoEntries))
+  if (links.length) commit(links.map(l => runWrite(l.schedule, l.date, 'done', l.entry.id)), '정기지출과 연결하지 못했어요')
+  return links
+}
+export function undoEntryLinks(links: EntryLink[]) {
+  for (const l of links) noAutoEntry(l.entry.id)
+  commit(links.map(l => (l.prev ? runWrite(l.schedule, l.date, l.prev.state, l.prev.entry) : gone('schedule_runs', runId(l.schedule.id, l.date)))), '되돌리지 못했어요')
+}
+
 export function skipRun(s: Schedule, date: string) {
   commit([put('schedule_runs', runId(s.id, date), { schedule: s.id, date, state: 'skipped', entry: '', deleted: false })], '건너뛰지 못했어요')
 }

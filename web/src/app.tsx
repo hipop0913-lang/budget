@@ -5,7 +5,7 @@ import { Editor, EditorProps } from './editor'
 import { Dashboard } from './dash'
 import { HomeScreen } from './home'
 import { Collected, CollectedScreen, InboxPage } from './inbox'
-import { Asset, Entry, Kind, blankEntry, defaultEntryDate, numFmt, todaySeoul } from './model'
+import { Asset, Entry, Kind, blankEntry, defaultEntryDate, josa, numFmt, titleOf, todaySeoul } from './model'
 import { AssetEditorPage, AssetManagerPage, CategoryManagerPage } from './manage'
 import { FamilyPage, MoreScreen, SearchPage, SettingsPage, SmsPage } from './more'
 import { Guide, Intro, Join, Login, NotConfigured, Paste } from './other'
@@ -18,7 +18,7 @@ import { endSelect, useSelection } from './selection'
 import { Splash, wantSplash } from './splash'
 import { StatsScreen } from './stats'
 import { OccurrenceSheet } from './occur'
-import { addInbox, autoLinkInbox, confirmRun, copyToToday, deleteEntries, firstTimeDrop, removeDrop, restoreEntries } from './store'
+import { addInbox, autoLinkEntries, autoLinkInbox, undoEntryLinks, confirmRun, copyToToday, deleteEntries, firstTimeDrop, removeDrop, restoreEntries } from './store'
 import { inboxValues } from './suggest'
 import { getView, goToday, setTab as setListTab } from './view'
 
@@ -115,6 +115,18 @@ function Main() {
     return () => clearTimeout(t)
   }, [s.inbox, s.schedules, s.runs, s.entries, s.loaded, s.recurLoaded, s.hid])
 
+  // 이미 적은 내역도 정기지출 회차와 알아서 연결 (0.53.0, 시안 ①): 금액이 똑같고 하루 안이거나 이름이 맞는 것. 토스트에서 되돌리기
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const links = autoLinkEntries()
+      if (!links.length) return
+      const one = links[0]
+      toast(links.length === 1 ? `'${titleOf(one.entry)}' 내역을 ${josa(one.schedule.name, '으로', '로')} 연결했어요` : `내역 ${links.length}건을 정기지출과 연결했어요`,
+        { label: '되돌리기', run: () => { undoEntryLinks(links); toast('연결을 되돌렸어요') } })
+    }, 700)
+    return () => clearTimeout(t)
+  }, [s.schedules, s.runs, s.entries, s.parts, s.loaded, s.recurLoaded, s.hid])
+
   /** 새 내역: 날짜는 달력에서 고른 날 > 오늘 적은 마지막 날짜 > 오늘, 자산은 최근 지출 자산 */
   function newEntry(): Entry {
     const v = getView(), p = getPrefs(), today = todaySeoul()
@@ -155,7 +167,7 @@ function Main() {
     case 'settings': body = <SettingsPage onBack={back} onIntro={() => push({ name: 'intro' })} />; break
     case 'budget': body = <BudgetPage onBack={back} onRecur={() => push({ name: 'recur' })} />; break
     case 'recur': body = <RecurPage onBack={back} onSchedule={sc => push({ name: 'schedule', schedule: sc })} onInstallment={i => push({ name: 'installment', id: i.id })}
-      onConfirm={confirm} onNewEntry={() => push({ name: 'edit', props: { start: newEntry() } })} />; break
+      onConfirm={confirm} onOccurrence={(sc, d) => setOccur({ s: sc, date: d })} onNewEntry={() => push({ name: 'edit', props: { start: newEntry() } })} />; break
     case 'schedule': body = <ScheduleEditorPage key={top.schedule?.id ?? 'new'} original={top.schedule} onClose={back} />; break
     case 'installment': body = <InstallmentPage id={top.id} onClose={back} onEdit={edit} />; break
     case 'categories': body = <CategoryManagerPage onClose={back} />; break
@@ -171,7 +183,6 @@ function Main() {
       {tab === 3 && <AssetsScreen onEditAsset={a => push({ name: 'asset', asset: a })} />}
       {tab === 1 && sel.size > 0 ? <SelectionBar onDone={list => setUndo(list)} />
         : <Nav active={tab} onSelect={i => { endSelect(); setTab(i); scrollTo(0, 0) }} onAdd={() => push({ name: 'edit', props: { start: newEntry() } })} />}
-      {occur && <OccurrenceSheet s={occur.s} date={occur.date} onClose={() => setOccur(null)} onEdit={() => { const o = occur; setOccur(null); confirm(o.s, o.date) }} />}
       {undo && !sel.size && (
         <div class="undobar" role="status">
           <span>{undo.length}건을 삭제했어요</span>
@@ -183,6 +194,7 @@ function Main() {
   return (
     <div class="app">
       {body}
+      {occur && <OccurrenceSheet s={occur.s} date={occur.date} onClose={() => setOccur(null)} onEdit={() => { const o = occur; setOccur(null); confirm(o.s, o.date) }} />}
       <ToastHost />
     </div>
   )

@@ -1,7 +1,7 @@
 // 0.40.0 정기지출 ↔ 문자 합치기 (시안 ①). 안드로이드 RecurMatchTest 와 같은 장면
 import { describe, expect, it } from 'vitest'
 import { Entry, Kind, blankEntry } from '../src/model'
-import { Freq, Mode, RecurData, Run, Schedule, describeMatch, forMe, learnName, mergedEntry, occurrenceCandidates, occurrenceMatch, recurMatch } from '../src/recur'
+import { Freq, Mode, RecurData, Run, Schedule, describeMatch, entryCandidates, entryLinks, forMe, freeEntries, learnName, mergedEntry, occurrenceCandidates, occurrenceMatch, recurMatch } from '../src/recur'
 
 const today = '2026-12-10'
 const sch = (p: Partial<Schedule>): Schedule => ({ id: '', name: '', kind: Kind.EXPENSE, amount: 0, category: '', account: '미지정', toAccount: '', note: '', counterparty: '',
@@ -97,7 +97,8 @@ describe('정기지출과 같은 문자', () => {
   it('회차 창: 연결할 회차', () => {
     expect(occurrenceMatch(rent, '2026-12-25', [], [], '2026-12-30')!.state).toBe('WAITING')
     expect(occurrenceMatch(rent, '2027-01-25', [], [], '2026-12-30')!.state).toBe('EARLY')
-    expect(occurrenceMatch(rent, '2026-12-25', [{ schedule: 's3', date: '2026-12-25', state: 'skipped', entry: '' }], [], '2026-12-30')).toBeNull()
+    // 0.53.0: 건너뛴 회차도 회차 창에서 직접 고르면 연결
+    expect(occurrenceMatch(rent, '2026-12-25', [{ schedule: 's3', date: '2026-12-25', state: 'skipped', entry: '' }], [], '2026-12-30')!.state).toBe('WAITING')
     expect(occurrenceMatch(netflix, '2026-12-10', runs, [posted], today)!.state).toBe('POSTED')
     expect(occurrenceMatch(netflix, '2026-12-10', runs, [{ ...posted, time: '12:03' }], today)).toBeNull()
   })
@@ -111,5 +112,51 @@ describe('정기지출과 같은 문자', () => {
     expect(forMe(wife, '', members)).toBe(true)
     const mine = [wife, mom].filter(x => forMe(x, 'A', members))
     expect(recurMatch('expense', 89000, '삼성화재', '2026-12-25', { schedules: mine, runs: [], installments: [], parts: [] }, [], '2026-12-30')!.schedule.id).toBe('a1')
+  })
+
+  // 0.53.0 이미 적은 내역 ↔ 정기지출 회차 (안드로이드 RecurMatchTest 와 같은 장면)
+  const water = sch({ id: 'wt', name: '정수기 구독료', amount: 48900, anchor: 10, startDate: '2026-01-10', mode: Mode.CONFIRM })
+  const ent = (id: string, p: Partial<Entry>): Entry => ({ ...blankEntry('2026-12-10'), id, kind: Kind.EXPENSE, ...p })
+  const lg = ent('e1', { amount: 48900, note: 'LG전자구독료', category: '주거/통신 › 가전구독' })
+  const rd = (r: Run[] = [], parts: { installment: string; number: number; entry: string; date: string }[] = []): RecurData => ({ schedules: [water, netflix], runs: r, installments: [], parts })
+  const links = (entries: Entry[], r: Run[] = [], members = new Set<string>(), skip = new Set<string>(), schedules = [water]) =>
+    entryLinks({ ...rd(r), schedules }, entries, '2026-12-16', members, skip)
+
+  it('이미 적은 내역: 금액이 똑같고 하루 안이면 확인 전 회차와 알아서 연결', () => {
+    expect(links([lg]).map(l => [l.schedule.id, l.date, l.entry.id, l.prev])).toEqual([['wt', '2026-12-10', 'e1', null]])
+    const pending: Run = { schedule: 'wt', date: '2026-12-10', state: 'pending', entry: '' }
+    expect(links([lg], [pending])[0].prev).toEqual(pending)
+    expect(links([{ ...lg, date: '2026-12-11' }])).toHaveLength(1)
+    expect(links([{ ...lg, date: '2026-12-12' }])).toHaveLength(0) // 이틀 차이는 이름이 맞아야
+    expect(links([{ ...lg, amount: 49000 }])).toHaveLength(0)
+  })
+  it('이미 적은 내역: 건너뛴 · 입력된 회차, 되돌린 내역, 다른 회차 · 할부에 묶인 내역은 안 묶음', () => {
+    expect(links([lg], [{ schedule: 'wt', date: '2026-12-10', state: 'skipped', entry: '' }])).toHaveLength(0)
+    expect(links([lg], [{ schedule: 'wt', date: '2026-12-10', state: 'done', entry: 'x' }])).toHaveLength(0)
+    expect(links([lg], [], new Set(), new Set(['e1']))).toHaveLength(0)
+    expect(links([lg], [{ schedule: 's1', date: '2026-11-10', state: 'done', entry: 'e1' }])).toHaveLength(0)
+    expect(freeEntries([lg, ent('sch_s1_20261210', { amount: 1 }), ent('ins_i_1', { amount: 1 }), ent('e4', { amount: 5, kind: Kind.TRANSFER }), ent('p', { amount: 3 })],
+      rd([], [{ installment: 'i', number: 1, entry: 'p', date: '2026-12-01' }])).map(e => e.id)).toEqual(['e1'])
+  })
+  it('이미 적은 내역: 이름이 맞으면 금액이 달라도 5일 안 · 이름 먼저 · 한 건은 한 회차에만', () => {
+    const named = ent('e2', { amount: 52000, note: '정수기 렌탈', counterparty: 'LG전자', date: '2026-12-13' })
+    expect(links([named])).toHaveLength(0) // 이름이 안 맞음 (거래처를 아직 모름)
+    const learned = { ...water, counterparty: 'LG전자' }
+    expect(links([named], [], new Set(), new Set(), [learned]).map(l => l.entry.id)).toEqual(['e2'])
+    expect(links([{ ...lg, note: '가전 구독' }, named], [], new Set(), new Set(), [learned]).map(l => l.entry.id)).toEqual(['e2'])
+    // 같은 금액 두 정기지출: 한 내역은 하나에만
+    const twin = { ...water, id: 'wt2', name: '공기청정기' }
+    expect(links([lg], [], new Set(), new Set(), [water, twin])).toHaveLength(1)
+  })
+  it('이미 적은 내역: 다른 구성원 것은 그 사람이 쓴 내역만', () => {
+    const wife = { ...water, owner: 'W' }
+    const members = new Set(['A', 'W'])
+    expect(links([{ ...lg, createdBy: 'A' }], [], members, new Set(), [wife])).toHaveLength(0)
+    expect(links([{ ...lg, createdBy: 'W' }], [], members, new Set(), [wife])).toHaveLength(1)
+    expect(links([{ ...lg, createdBy: 'A' }], [], new Set(['A']), new Set(), [wife])).toHaveLength(1) // 나간 사람 것은 공통
+  })
+  it('회차 창: 이미 적은 내역 후보', () => {
+    const list = entryCandidates(water, '2026-12-10', freeEntries([lg, ent('e3', { amount: 30000, note: '마트' }), ent('e5', { amount: 50000, note: '정수기 구독료 12월', date: '2026-12-15' })], rd()))
+    expect(list.map(x => [x.item.id, x.why])).toEqual([['e5', '이름이 맞아요 · 1,100원 차이 · 5일 늦게'], ['e1', '금액이 같아요 · 같은 날']])
   })
 })

@@ -33,6 +33,7 @@ households/{hid}/assets/{uid}            카드번호·CVC 없음 (last4 는 올
 households/{hid}/budgets/{month}_{HEX}   ★ HEX = 분류 이름 UTF-8 의 16진수 대문자 ("교통/차량" 의 '/' 때문). 문서: { month, category, amount }
 households/{hid}/schedules/{uid}         정기지출·반복 내역  ← cal. 이 읽음
 households/{hid}/schedule_runs/{sid}_{date}  ★ 그날 처리 기록 { schedule: 일정uid, date, state: pending|skipped|done, entry: 내역uid }
+                                         (0.48.0) done 의 entry 는 정기지출이 만든 sch_ 내역뿐 아니라, 따로 적어 둔 내역 uid 일 수도 있음(이미 적은 내역 연결)
 households/{hid}/installments/{uid}
 households/{hid}/installment_parts/{iid}_{n}  { installment: 할부uid, number, entry: 내역uid, date }
 households/{hid}/favorites/{uid}

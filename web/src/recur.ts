@@ -353,14 +353,14 @@ export function recurMatch(kind: string, amount: number, party: string, date: st
  * 회차 창(0.51.0): 이 정기지출 회차와 맞을 만한 알림. 같은 종류(지출 정기지출엔 지출 · 이체), 앞뒤 7일,
  * 금액 ±30% 이거나 이름이 맞음. 이름 → 금액 똑같음 → 금액 차이 → 날짜 차이 순. 안드로이드 RecurMatch.candidates 와 같은 규칙
  */
-export function occurrenceCandidates<T extends { kind: string; amount: number; party: string; date: string }>(s: Schedule, date: string, items: T[]): { item: T; why: string }[] {
+export function occurrenceCandidates<T extends { kind: string; amount: number; party: string; date: string; alt?: string }>(s: Schedule, date: string, items: T[]): { item: T; why: string }[] {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return []
   const kindOf = (k: string) => (k === 'expense' || k === 'transfer' ? Kind.EXPENSE : k === 'income' ? Kind.INCOME : null)
   const out: { item: T; why: string; named: boolean; dist: number }[] = []
   for (const it of items) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(it.date) || kindOf(it.kind) !== s.kind || it.amount <= 0) continue
     const dist = daysBetween(date, it.date)
-    const named = sameScheduleName(it.party, s)
+    const named = sameScheduleName(it.party, s) || sameScheduleName(it.alt ?? '', s)
     if (Math.abs(dist) > 7 || (!named && Math.abs(it.amount - s.amount) * 10 > s.amount * 3)) continue
     const why = [
       named ? '이름이 맞아요' : '',
@@ -374,14 +374,72 @@ export function occurrenceCandidates<T extends { kind: string; amount: number; p
   return out.map(({ item, why }) => ({ item, why }))
 }
 
-/** 회차 창에서 고른 알림과 합칠 때 쓰는 회차 (건너뛴 날 · 이미 문자로 확인한 날은 null) */
+/** 회차 창에서 고른 알림과 합칠 때 쓰는 회차 (이미 문자로 확인한 날은 null). 0.53.0: 건너뛴 날도 직접 고르면 연결 */
 export function occurrenceMatch(s: Schedule, date: string, runs: Run[], entries: Entry[], today: string): RecurMatch | null {
   const run = runs.find(r => r.schedule === s.id && r.date === date)
   if (!run) return { schedule: s, date, state: date > today ? 'EARLY' : 'WAITING', strong: true }
-  if (run.state === 'pending') return { schedule: s, date, state: 'WAITING', strong: true }
-  if (run.state === 'skipped') return null
+  if (run.state === 'pending' || run.state === 'skipped') return { schedule: s, date, state: 'WAITING', strong: true }
   const e = entries.find(x => x.id === run.entry)
   return e && !e.time ? { schedule: s, date, state: 'POSTED', entry: e, strong: true } : null
+}
+
+// ───── 이미 적은 내역 ↔ 정기지출 회차 (0.53.0, 시안 ①). 안드로이드 RecurMatch.freeEntries · entryLinks 와 같은 규칙 ─────
+
+/** 내역 이름: 내용 → 지출처 */
+const entryName = (e: Entry) => e.note.trim() || e.counterparty.trim()
+
+/**
+ * 정기지출 회차에 묶을 수 있는 내역: 지출 · 수입만, 다른 회차 · 할부 회차에 안 묶였고, 정기지출 · 할부가 만든 내역(sch_ · ins_)이 아닌 것
+ */
+export function freeEntries(entries: Entry[], r: RecurData): Entry[] {
+  const used = new Set([...r.runs.filter(x => x.state === 'done').map(x => x.entry), ...r.parts.map(p => p.entry)])
+  return entries.filter(e => (e.kind === Kind.EXPENSE || e.kind === Kind.INCOME) && e.amount > 0 && !used.has(e.id) && !e.id.startsWith('sch_') && !e.id.startsWith('ins_'))
+}
+
+/** 회차 창 '이미 적은 내역': 알림 후보와 같은 규칙(앞뒤 7일, ±30% 이거나 이름) */
+export function entryCandidates(s: Schedule, date: string, free: Entry[]): { item: Entry; why: string }[] {
+  const items = free.map(e => ({ e, kind: e.kind === Kind.INCOME ? 'income' : 'expense', amount: e.amount, party: e.counterparty, alt: e.note, date: e.date }))
+  return occurrenceCandidates(s, date, items).map(({ item, why }) => ({ item: item.e, why }))
+}
+
+export interface EntryLink { schedule: Schedule; date: string; entry: Entry; prev: Run | null }
+
+/**
+ * 알아서 연결할 것: 확인 전(기록 없음 · 확인 대기) 회차와 아직 안 묶인 내역 중
+ * 금액이 똑같고 하루 안이거나, 이름이 맞고 금액이 절반~두 배이며 5일 안인 것. 매일 반복 · 이체 일정은 뺌.
+ * 회차는 40일 전 ~ 5일 뒤. 한 회차에 한 건, 한 내역은 한 회차에만. 이름 → 금액 똑같음 → 날짜 차이 순으로 먼저 묶음.
+ * 다른 구성원 것인 일정은 그 사람이 쓴(또는 쓴 사람이 없는) 내역만. 되돌린 내역(skip)은 다시 안 묶음
+ */
+export function entryLinks(r: RecurData, entries: Entry[], today: string, members: Set<string>, skip: Set<string>): EntryLink[] {
+  const runs = new Map(r.runs.map(x => [runId(x.schedule, x.date), x]))
+  const free = freeEntries(entries, r).filter(e => !skip.has(e.id))
+  const from = plusDays(today, -40), to = plusDays(today, MATCH_WINDOW)
+  const pairs: [EntryLink, boolean, boolean, number][] = []
+  for (const s of r.schedules) {
+    if (!s.enabled || s.freq === Freq.DAILY || s.kind === Kind.TRANSFER || s.amount <= 0) continue
+    for (const at of Recur.between(s.startDate, s.freq, s.anchor, from, to)) {
+      const run = runs.get(runId(s.id, at)) ?? null
+      if (run && run.state !== 'pending') continue
+      for (const e of free) {
+        if (e.kind !== s.kind) continue
+        if (s.owner && members.has(s.owner) && e.createdBy && e.createdBy !== s.owner) continue
+        const dist = Math.abs(daysBetween(at, e.date))
+        const named = sameScheduleName(e.counterparty, s) || sameScheduleName(entryName(e), s)
+        const exact = e.amount === s.amount
+        if (!((exact && dist <= 1) || (named && dist <= MATCH_WINDOW && amountOk(e.amount, s.amount, true)))) continue
+        pairs.push([{ schedule: s, date: at, entry: e, prev: run }, named, exact, dist])
+      }
+    }
+  }
+  pairs.sort((a, b) => Number(b[1]) - Number(a[1]) || Number(b[2]) - Number(a[2]) || a[3] - b[3])
+  const usedRun = new Set<string>(), usedEntry = new Set<string>()
+  const out: EntryLink[] = []
+  for (const [l] of pairs) {
+    const k = runId(l.schedule.id, l.date)
+    if (usedRun.has(k) || usedEntry.has(l.entry.id)) continue
+    usedRun.add(k); usedEntry.add(l.entry.id); out.push(l)
+  }
+  return out
 }
 
 /** 합친 결과: 저장할 내역과 남길 기록(POSTED 는 기록 그대로라 null). 분류 · 메모 · 이름은 정기지출 것 */

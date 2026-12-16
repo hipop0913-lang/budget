@@ -11,9 +11,9 @@ import { deleteInstallment, deleteSchedule, payOffInstallment, saveSchedule, ski
 const won = (v: number) => `${numFmt(v)}원`
 const md = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`
 
-export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onNewEntry }: {
+export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onOccurrence, onNewEntry }: {
   onBack: () => void; onSchedule: (s: Schedule | null) => void; onInstallment: (i: Installment) => void
-  onConfirm: (s: Schedule, date: string) => void; onNewEntry: () => void
+  onConfirm: (s: Schedule, date: string) => void; onOccurrence: (s: Schedule, date: string) => void; onNewEntry: () => void
 }) {
   const s = useStore()
   const own = useOwnership()
@@ -63,7 +63,7 @@ export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onNewE
         <div class="sec">이번 달 일정</div>
         {shown.length === 0 && <div class="secnote">이 달에는 일정이 없어요</div>}
         {shown.map(p => <PlanRow key={`${p.schedule?.id}-${p.installment?.id}-${p.part}-${p.date}`} p={p} icon={iconOf(p.kind, p.schedule?.category ?? p.installment?.category ?? '')}
-          onClick={() => (p.schedule ? onSchedule(p.schedule) : p.installment && onInstallment(p.installment))}
+          onClick={() => (p.schedule ? onOccurrence(p.schedule, p.date) : p.installment && onInstallment(p.installment))}
           onConfirm={() => p.schedule && onConfirm(p.schedule, p.date)} onSkip={() => p.schedule && skipRun(p.schedule, p.date)} />)}
       </>}
       {tab !== 2 && r.schedules.length > 0 && <>

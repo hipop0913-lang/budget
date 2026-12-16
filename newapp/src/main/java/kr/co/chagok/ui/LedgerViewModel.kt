@@ -342,6 +342,52 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     /** 이번 달 건너뛰기 */
     fun skipOccurrence(s: ScheduleEntity, date: String) = viewModelScope.launch { dao.saveRun(ScheduleRunEntity(s.id, date, -1)) }
 
+    // ---------- 이미 적은 내역 ↔ 정기지출 회차 (0.48.0) ----------
+    /** 이 회차에 묶을 만한, 아직 안 묶인 내역 */
+    fun entryCandidates(s: ScheduleEntity, date: String, d: LedgerData = data.value, r: RecurData = recur.value) =
+        kr.co.chagok.collect.RecurMatch.entryCandidates(s, date, kr.co.chagok.collect.RecurMatch.freeEntries(d.entries, r.runs, r.parts))
+
+    /** 고른 내역을 이 회차로 (건너뛴 회차도). 내역 이름을 정기지출 거래처로 기억(비어 있을 때만) */
+    fun linkEntry(s: ScheduleEntity, date: String, e: EntryEntity, done: () -> Unit = {}) = viewModelScope.launch {
+        dao.saveRun(ScheduleRunEntity(s.id, date, e.id))
+        val fresh = recur.value.schedules.firstOrNull { it.id == s.id } ?: s
+        kr.co.chagok.collect.RecurMatch.learn(fresh, e.counterparty.ifBlank { e.note })?.let { runCatching { dao.saveSchedule(it) } }
+        done()
+    }
+
+    /** 연결 풀기: 회차는 확인 대기로, 내역은 그대로 두고 다시 자동으로 묶지 않음 */
+    fun unlinkRun(s: ScheduleEntity, date: String, entryId: Long, done: () -> Unit = {}) = viewModelScope.launch {
+        if (entryId > 0) settings.noAutoEntry = settings.noAutoEntry + entryId
+        dao.saveRun(ScheduleRunEntity(s.id, date, 0))
+        done()
+    }
+
+    /** 건너뛰기 취소: 지난 날이면 확인 대기, 앞날이면 기록을 지움 */
+    fun unskipRun(s: ScheduleEntity, date: String, done: () -> Unit = {}) = viewModelScope.launch {
+        if (date > LocalDate.now().toString()) dao.deleteRun(ScheduleRunEntity(s.id, date, -1)) else dao.saveRun(ScheduleRunEntity(s.id, date, 0))
+        done()
+    }
+
+    /** 방금 알아서 연결한 내역들 (되돌리기 줄) */
+    val lastEntryLinks = MutableStateFlow<List<kr.co.chagok.collect.RecurMatch.Link>>(emptyList())
+
+    /** 확인 전 회차와 이미 적은 내역 중 확실한 것만 알아서 연결 (시안 ①) */
+    private suspend fun autoLinkEntries() = autoLock.withLock {
+        val d = data.value; val r = recur.value
+        if (!d.loaded || r.schedules.isEmpty() || d.entries.isEmpty()) return@withLock
+        val members = chagok.family.ui.value.members.map { it.uid }.toSet()
+        val links = kr.co.chagok.collect.RecurMatch.entryLinks(r.schedules, r.runs, r.parts, d.entries, LocalDate.now(), members, settings.noAutoEntry)
+        if (links.isEmpty()) return@withLock
+        links.forEach { dao.saveRun(ScheduleRunEntity(it.schedule.id, it.date, it.entry.id)) }
+        lastEntryLinks.value = links
+    }
+
+    fun undoEntryLinks(links: List<kr.co.chagok.collect.RecurMatch.Link>) = viewModelScope.launch {
+        settings.noAutoEntry = settings.noAutoEntry + links.map { it.entry.id }
+        links.forEach { l -> l.prev?.let { dao.saveRun(it) } ?: dao.deleteRun(ScheduleRunEntity(l.schedule.id, l.date, l.entry.id)) }
+        lastEntryLinks.value = emptyList()
+    }
+
     /** 정기지출과 합친 알림인지 (그 알림 내역이 정기지출 회차 기록에 남아 있음) */
     fun mergedEntryIds(r: RecurData = recur.value): Set<Long> = r.runs.mapNotNull { it.entryId.takeIf { id -> id > 0 } }.toSet()
 
@@ -586,6 +632,15 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
                 if (n == 0 || !loaded) return@collect
                 job?.cancel()
                 job = launch { kotlinx.coroutines.delay(600); kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { autoLink() } } }
+            }
+        }
+        // 내역 · 정기지출이 바뀌면 (잠깐 모아서) 이미 적은 내역도 확인 전 회차와 알아서 연결 (0.48.0)
+        viewModelScope.launch {
+            var job: kotlinx.coroutines.Job? = null
+            combine(data, recur) { d, r -> Triple(d.loaded, d.entries.size to d.entries.sumOf { it.amount }, Triple(r.schedules.size, r.runs.size, r.schedules.sumOf { it.amount })) }.collect { (loaded, _, _) ->
+                if (!loaded) return@collect
+                job?.cancel()
+                job = launch { kotlinx.coroutines.delay(900); kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { autoLinkEntries() } } }
             }
         }
         // 내역 · 예산이 바뀌면 홈 화면 위젯도 (잠깐 모아서) 새로 그림

@@ -68,6 +68,7 @@ import java.time.LocalDate
 fun RecurScreen(
     vm: LedgerViewModel, onBack: () -> Unit, onSchedule: (ScheduleEntity?) -> Unit, onInstallment: (InstallmentEntity) -> Unit,
     onConfirm: (ScheduleEntity, LocalDate) -> Unit, onNewEntry: () -> Unit,
+    onOccurrence: (ScheduleEntity, LocalDate) -> Unit = { s, _ -> onSchedule(s) },
 ) {
     val c = LocalAppColors.current
     val own = kr.co.chagok.ui.common.LocalOwnership.current
@@ -133,7 +134,7 @@ fun RecurScreen(
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
                 }
                 items(shown, key = { "${it.schedule?.id}-${it.installment?.id}-${it.part}-${it.date}" }) { it ->
-                    PlanRow(it, icons, onClick = { it.schedule?.let(onSchedule) ?: it.installment?.let(onInstallment) },
+                    PlanRow(it, icons, onClick = { it.schedule?.let { s -> onOccurrence(s, it.date) } ?: it.installment?.let(onInstallment) },
                         onConfirm = { it.schedule?.let { s -> onConfirm(s, it.date) } }, onSkip = { it.schedule?.let { s -> vm.markRun(s.id, it.date.toString(), -1) } })
                 }
             }

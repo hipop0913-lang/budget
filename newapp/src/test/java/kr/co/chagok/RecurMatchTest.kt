@@ -109,7 +109,8 @@ class RecurMatchTest {
         val t = LocalDate.of(2026, 12, 30)
         assertEquals(State.WAITING, RecurMatch.occurrence(rent, "2026-12-25", emptyList(), emptyList(), t)!!.state)
         assertEquals(State.EARLY, RecurMatch.occurrence(rent, "2027-01-25", emptyList(), emptyList(), t)!!.state)
-        assertNull(RecurMatch.occurrence(rent, "2026-12-25", listOf(ScheduleRunEntity(3, "2026-12-25", -1)), emptyList(), t))
+        // 0.48.0: 건너뛴 회차도 회차 창에서 직접 고르면 연결
+        assertEquals(State.WAITING, RecurMatch.occurrence(rent, "2026-12-25", listOf(ScheduleRunEntity(3, "2026-12-25", -1)), emptyList(), t)!!.state)
         assertEquals(State.POSTED, RecurMatch.occurrence(netflix, "2026-12-10", runs, listOf(posted), today)!!.state)
         assertNull(RecurMatch.occurrence(netflix, "2026-12-10", runs, listOf(posted.copy(time = "12:03")), today))
     }
@@ -170,5 +171,58 @@ class RecurMatchTest {
             assertEquals(1, dao.allEntries().count { it.uid.startsWith("sch_") })
             assertEquals(58_320L, dao.allEntries().single().amount)
         } finally { db.close() }
+    }
+
+    // ---------- 0.48.0 이미 적은 내역 ↔ 정기지출 회차 (웹 recurmatch.test.ts 와 같은 장면) ----------
+    private val water = ScheduleEntity(id = 7, uid = "wt", name = "정수기 구독료", amount = 48_900, freq = Freq.MONTHLY, anchor = 10,
+        startDate = "2026-01-10", nextDate = "2027-01-10", mode = ScheduleMode.CONFIRM)
+    private fun ent(id: Long, amount: Long, note: String = "", date: String = "2026-12-10", counterparty: String = "", kind: Int = Kind.EXPENSE, uid: String = "", createdBy: String = "") =
+        EntryEntity(id = id, uid = uid, kind = kind, amount = amount, category = "", note = note, date = date, counterparty = counterparty, createdBy = createdBy)
+    private val lg = ent(101, 48_900, "LG전자구독료")
+    private fun links(entries: List<EntryEntity>, runs: List<ScheduleRunEntity> = emptyList(), members: Set<String> = emptySet(),
+                      skip: Set<Long> = emptySet(), schedules: List<ScheduleEntity> = listOf(water)) =
+        RecurMatch.entryLinks(schedules, runs, emptyList(), entries, LocalDate.of(2026, 12, 16), members, skip)
+
+    @Test fun writtenEntry_exactAmountWithinADay_autoLinks() {
+        assertEquals(listOf(Triple(7L, "2026-12-10", 101L)), links(listOf(lg)).map { Triple(it.schedule.id, it.date, it.entry.id) })
+        assertNull(links(listOf(lg)).single().prev)
+        val pending = ScheduleRunEntity(7, "2026-12-10", 0)
+        assertEquals(pending, links(listOf(lg), listOf(pending)).single().prev)
+        assertEquals(1, links(listOf(lg.copy(date = "2026-12-11"))).size)
+        assertEquals(0, links(listOf(lg.copy(date = "2026-12-12"))).size)
+        assertEquals(0, links(listOf(lg.copy(amount = 49_000))).size)
+    }
+
+    @Test fun writtenEntry_skippedDoneUndoneOrUsed_notLinked() {
+        assertEquals(0, links(listOf(lg), listOf(ScheduleRunEntity(7, "2026-12-10", -1))).size)
+        assertEquals(0, links(listOf(lg), listOf(ScheduleRunEntity(7, "2026-12-10", 999))).size)
+        assertEquals(0, links(listOf(lg), skip = setOf(101L)).size)
+        assertEquals(0, links(listOf(lg), listOf(ScheduleRunEntity(1, "2026-11-10", 101))).size)
+        val free = RecurMatch.freeEntries(listOf(lg, ent(2, 1, uid = "sch_s1_20261210"), ent(3, 1, uid = "ins_i_1"), ent(4, 5, kind = Kind.TRANSFER), ent(5, 3)),
+            emptyList(), listOf(kr.co.chagok.data.InstallmentPartEntity(1, 1, 5, "2026-12-01")))
+        assertEquals(listOf(101L), free.map { it.id })
+    }
+
+    @Test fun writtenEntry_namedWithinFiveDays_namedFirst_oneEach() {
+        val named = ent(102, 52_000, "정수기 렌탈", "2026-12-13", counterparty = "LG전자")
+        assertEquals(0, links(listOf(named)).size)
+        val learned = water.copy(counterparty = "LG전자")
+        assertEquals(listOf(102L), links(listOf(named), schedules = listOf(learned)).map { it.entry.id })
+        assertEquals(listOf(102L), links(listOf(lg.copy(note = "가전 구독"), named), schedules = listOf(learned)).map { it.entry.id })
+        val twin = water.copy(id = 8, uid = "wt2", name = "공기청정기")
+        assertEquals(1, links(listOf(lg), schedules = listOf(water, twin)).size)
+    }
+
+    @Test fun writtenEntry_otherMembersSchedule_onlyTheirEntries() {
+        val wife = water.copy(owner = "W")
+        assertEquals(0, links(listOf(lg.copy(createdBy = "A")), members = setOf("A", "W"), schedules = listOf(wife)).size)
+        assertEquals(1, links(listOf(lg.copy(createdBy = "W")), members = setOf("A", "W"), schedules = listOf(wife)).size)
+        assertEquals(1, links(listOf(lg.copy(createdBy = "A")), members = setOf("A"), schedules = listOf(wife)).size)
+    }
+
+    @Test fun occurrenceSheet_writtenCandidates() {
+        val free = RecurMatch.freeEntries(listOf(lg, ent(103, 30_000, "마트"), ent(105, 50_000, "정수기 구독료 12월", "2026-12-15")), emptyList(), emptyList())
+        assertEquals(listOf(105L to "이름이 맞아요 · 1,100원 차이 · 5일 늦게", 101L to "금액이 같아요 · 같은 날"),
+            RecurMatch.entryCandidates(water, "2026-12-10", free).map { it.item.id to it.why })
     }
 }

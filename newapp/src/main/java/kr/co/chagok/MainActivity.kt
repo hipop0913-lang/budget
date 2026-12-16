@@ -228,9 +228,21 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     }
     if (scheduleNew || scheduleEdit != null) { kr.co.chagok.ui.recur.ScheduleEditor(vm, scheduleEdit) { scheduleNew = false; scheduleEdit = null }; return }
     if (installmentId != 0L && editing == null) { kr.co.chagok.ui.recur.InstallmentDetail(vm, installmentId, onClose = { installmentId = 0L }, onEdit = { editing = it }); return }
+    // 회차 창 (홈 · 정기·할부 일정 줄 공용)
+    val occurrenceSheet: @Composable () -> Unit = {
+        occurrence?.let { (sc, d) ->
+            kr.co.chagok.ui.recur.OccurrenceSheet(vm, sc, d, onLinked = { t -> occurrence = null; android.widget.Toast.makeText(context0, t, android.widget.Toast.LENGTH_SHORT).show() },
+                onEdit = { occurrence = null; confirmRun = sc to d }, onDismiss = { occurrence = null })
+        }
+    }
     if (recurOpen && !creating && editing == null) {
-        kr.co.chagok.ui.recur.RecurScreen(vm, onBack = { recurOpen = false }, onSchedule = { s -> if (s == null) scheduleNew = true else scheduleEdit = s },
-            onInstallment = { installmentId = it.id }, onConfirm = { s, d -> confirmRun = s to d }, onNewEntry = { creating = true })
+        Box(Modifier.fillMaxSize()) {
+            kr.co.chagok.ui.recur.RecurScreen(vm, onBack = { recurOpen = false }, onSchedule = { s -> if (s == null) scheduleNew = true else scheduleEdit = s },
+                onInstallment = { installmentId = it.id }, onConfirm = { s, d -> confirmRun = s to d }, onNewEntry = { creating = true },
+                onOccurrence = { s, d -> occurrence = s to d })
+            occurrenceSheet()
+            EntryLinkBar(vm, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp))
+        }
         return
     }
     if (collectOpen) { CollectSettings(vm, onBack = { collectOpen = false }, onHistory = { collectOpen = false; inboxOpen = true }); return }
@@ -298,10 +310,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
                 }
             }
         }
-        occurrence?.let { (sc, d) ->
-            kr.co.chagok.ui.recur.OccurrenceSheet(vm, sc, d, onLinked = { t -> occurrence = null; android.widget.Toast.makeText(context, t, android.widget.Toast.LENGTH_SHORT).show() },
-                onEdit = { occurrence = null; confirmRun = sc to d }, onDismiss = { occurrence = null })
-        }
+        occurrenceSheet()
         if (selection.isNotEmpty()) {
             SelectionBar(data.entries.filter { it.id in selection }, onCopy = {
                 vm.copySelectedToToday { n -> android.widget.Toast.makeText(context, "${n}건을 오늘 날짜로 복사했어요", android.widget.Toast.LENGTH_SHORT).show() }
@@ -314,6 +323,23 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
             exit = androidx.compose.animation.fadeOut()) {
             UndoBar(lastDeleted.size, onUndo = { vm.undoDelete() })
         }
+        if (lastDeleted.isEmpty()) EntryLinkBar(vm, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp))
     }
+    }
+}
+
+/** 이미 적은 내역을 정기지출과 알아서 연결했을 때 (0.48.0): 6초 동안 되돌리기 줄 */
+@Composable
+private fun EntryLinkBar(vm: LedgerViewModel, modifier: Modifier) {
+    val links by vm.lastEntryLinks.collectAsStateWithLifecycle()
+    LaunchedEffect(links) { if (links.isNotEmpty()) { kotlinx.coroutines.delay(6000); vm.lastEntryLinks.value = emptyList() } }
+    if (links.isEmpty()) return
+    val one = links[0]
+    val title = one.entry.note.ifBlank { one.entry.counterparty.ifBlank { "내역" } }
+    val text = if (links.size == 1) "'$title' 내역을 ${kr.co.chagok.ui.family.josa(one.schedule.name, "으로", "로")} 연결했어요" else "내역 ${links.size}건을 정기지출과 연결했어요"
+    val context = androidx.compose.ui.platform.LocalContext.current
+    kr.co.chagok.ui.home.ActionBar(text, "되돌리기", "정기지출 연결 되돌리기", modifier) {
+        vm.undoEntryLinks(links)
+        android.widget.Toast.makeText(context, "연결을 되돌렸어요", android.widget.Toast.LENGTH_SHORT).show()
     }
 }

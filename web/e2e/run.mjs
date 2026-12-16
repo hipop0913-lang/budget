@@ -671,6 +671,50 @@ try {
         return sc.get('owner') === 'A' && sc.get('account') === '엄마 국민카드'
       }), 'dark: 정기지출 누구 것 → schedules.owner (안드로이드와 같은 칸), 엄마 카드 고름')
       check(await page.locator('button.prow', { hasText: '정수기 구독료' }).filter({ hasText: '엄마 · ' }).count() === 1, "dark: 정기 목록에 '엄마 · …'")
+      // 이미 적은 내역 자동 연결 (0.53.0, 시안 ①): 따로 적어 둔 내역이 확인 전 회차와 금액 · 날짜가 같으면 알아서 연결 + 되돌리기
+      const gd = day(d0 - 1), runPath = `households/${HID}/schedule_runs/s9_${gd}`
+      await fsq(async (fs, { setDoc, doc, serverTimestamp }) => {
+        await setDoc(doc(fs, `households/${HID}/schedules/s9`), { name: '가전 구독', kind: 0, amount: 33000, category: '고정지출', account: '생활비통장', freq: 'monthly',
+          anchor: d0 - 1, nextDate: gd, mode: 'confirm', enabled: true, deleted: false, toAccount: '', note: '', counterparty: '', fee: 0, startDate: gd, position: 9, owner: '',
+          updatedAt: serverTimestamp(), updatedBy: 'A' })
+        await setDoc(doc(fs, `households/${HID}/entries/e9`), { kind: 0, amount: 33000, category: '주거/통신 › 가전구독', note: 'LG전자구독료', date: gd, account: '생활비통장',
+          toAccount: '', counterparty: '', fee: 0, memo: '', remark: '', time: '', tags: '', autoDebit: false, createdAt: Date.now(), createdBy: 'A', deleted: false, updatedAt: serverTimestamp(), updatedBy: 'A' })
+      })
+      const linkToast = page.locator('.toast', { hasText: "'LG전자구독료' 내역을 가전 구독으로 연결했어요" })
+      await linkToast.waitFor()
+      await poll(() => fsq(async (fs, { getDoc, doc }) => { const r = await getDoc(doc(fs, runPath)); return r.get('state') === 'done' && r.get('entry') === 'e9' }),
+        'dark: 이미 적은 내역 → 확인 전 회차와 알아서 연결 (schedule_runs.entry = 내역 id)')
+      await shot('r-entrylink')
+      await linkToast.getByRole('button', { name: '되돌리기' }).click()
+      await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, runPath))).get('deleted') === true), 'dark: 토스트 되돌리기 → 회차 기록을 지움(원래 없었음)')
+      await page.waitForTimeout(1500)
+      check(await fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, runPath))).get('deleted') === true), 'dark: 되돌린 내역은 다시 알아서 안 묶음')
+      // 정기·할부 일정 줄 → 회차 창 '이미 적은 내역' → 연결 · 이름 기억 → 연결 풀기 → 건너뛰기 → 건너뛰기 취소
+      const gRow = page.locator('.prow button.r', { hasText: '가전 구독' })
+      await gRow.click()
+      let gs = page.locator('.sheet', { hasText: '이미 적은 내역' })
+      await gs.waitFor()
+      const gc = gs.locator('.oc-cand', { hasText: 'LG전자구독료' })
+      check((await gc.textContent()).includes('금액이 같아요 · 같은 날'), 'dark: 회차 창에 이미 적은 내역 · 이유')
+      await shot('4k-occurrence-entry')
+      await gc.getByRole('button', { name: '이 내역과 연결' }).click()
+      await page.getByText('이미 적은 내역과 연결했어요').waitFor()
+      await poll(() => fsq(async (fs, { getDoc, doc }) => {
+        const r = await getDoc(doc(fs, runPath)), sc = await getDoc(doc(fs, `households/${HID}/schedules/s9`))
+        return r.get('state') === 'done' && r.get('entry') === 'e9' && r.get('deleted') === false && sc.get('counterparty') === 'LG전자구독료'
+      }), "dark: 내역과 연결 → 회차 입력됨 · 정기지출 거래처에 'LG전자구독료' 기억")
+      await gRow.click()
+      gs = page.locator('.sheet', { hasText: '연결된 내역' })
+      await gs.waitFor()
+      await gs.getByRole('button', { name: '이 내역과 연결 풀기' }).click()
+      await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, runPath))).get('state') === 'pending'), 'dark: 연결 풀기 → 확인 대기')
+      await gRow.click()
+      gs = page.locator('.sheet', { hasText: '맞을 만한 알림' })
+      await gs.getByRole('button', { name: '이번 달 건너뛰기' }).click()
+      await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, runPath))).get('state') === 'skipped'), 'dark: 건너뛰기')
+      await gRow.click()
+      await page.locator('.sheet').getByRole('button', { name: '건너뛰기 취소' }).click()
+      await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, runPath))).get('state') === 'pending'), 'dark: 건너뛰기 취소 → 확인 대기')
       await page.getByLabel('뒤로').click()
     }
     if (scheme === 'dark') {

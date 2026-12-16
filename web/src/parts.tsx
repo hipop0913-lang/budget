@@ -271,17 +271,24 @@ export function AssetMark({ a }: { a: Asset }) {
   return assetKind(a) === AssetKind.CARD ? <MiniCard a={a} /> : <BankPill a={a} />
 }
 
-/** 잠깐 뜨는 알림 (안드로이드 Toast) */
-let toastSet: ((t: string) => void) | null = null
-export function toast(t: string) { toastSet?.(t) }
+/** 잠깐 뜨는 알림 (안드로이드 Toast). action 이 있으면 오른쪽에 버튼(되돌리기 등), 조금 더 오래 */
+export interface ToastAction { label: string; run: () => void }
+let toastSet: ((t: string, a?: ToastAction) => void) | null = null
+export function toast(t: string, action?: ToastAction) { toastSet?.(t, action) }
 export function ToastHost() {
-  const [t, setT] = useState('')
+  const [t, setT] = useState<{ text: string; action?: ToastAction } | null>(null)
   useEffect(() => {
     let h = 0
-    toastSet = v => { setT(v); clearTimeout(h); h = window.setTimeout(() => setT(''), 2200) }
+    toastSet = (v, a) => { setT(v ? { text: v, action: a } : null); clearTimeout(h); h = window.setTimeout(() => setT(null), a ? 6000 : 2200) }
     return () => { toastSet = null; clearTimeout(h) }
   }, [])
-  return t ? <div class="toast" role="status">{t}</div> : null
+  if (!t) return null
+  return (
+    <div class={t.action ? 'toast act' : 'toast'} role="status">
+      <span>{t.text}</span>
+      {t.action && <button onClick={() => { const a = t.action!; setT(null); a.run() }}>{t.action.label}</button>}
+    </div>
+  )
 }
 
 /** 화면 위 줄: 뒤로(또는 닫기) · 제목 · 오른쪽 버튼 */

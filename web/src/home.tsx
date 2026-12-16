@@ -95,7 +95,7 @@ export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e
         <>
           {pending}
           {sel.size === 0 && <InboxBanner onOpen={onInbox} />}
-          <CalendarPane month={month} selected={v.selected} periodEntries={list} budget={budget} expense={sum.expense} iconOf={iconOf} authors={authors} onEdit={onEdit} />
+          <CalendarPane month={month} selected={v.selected} periodEntries={list} budget={budget} expense={heroSum.expense} ahead={sum.expense - heroSum.expense} iconOf={iconOf} authors={authors} onEdit={onEdit} />
         </>
       ) : (
         <>
@@ -271,8 +271,8 @@ function TodayCard({ date, list, iconOf, authors, onEdit }: { date: string; list
 
 // ───── 달력 탭 ─────
 
-function CalendarPane({ month, selected, periodEntries, budget, expense, iconOf, authors, onEdit }: {
-  month: YM; selected: string; periodEntries: Entry[]; budget: number; expense: number; iconOf: (e: Entry) => string; authors: Map<string, Author>; onEdit: (e: Entry) => void
+function CalendarPane({ month, selected, periodEntries, budget, expense, ahead, iconOf, authors, onEdit }: {
+  month: YM; selected: string; periodEntries: Entry[]; budget: number; expense: number; ahead: number; iconOf: (e: Entry) => string; authors: Map<string, Author>; onEdit: (e: Entry) => void
 }) {
   const s = useStore()
   const p = usePrefs()
@@ -300,8 +300,9 @@ function CalendarPane({ month, selected, periodEntries, budget, expense, iconOf,
   return (
     <>
       <div class="calbar">
-        <span class="sub">{month.m}월 지출&nbsp;</span>
-        <b class="exp grow" style={{ fontWeight: 800 }}>{numFmt(expense)}</b>
+        <span class="sub">쓴 돈&nbsp;</span>
+        <b class="exp" style={{ fontWeight: 800 }}>{numFmt(expense)}</b>
+        <span class="grow calahead">{ahead > 0 && `예정 ${numFmt(ahead)}`}</span>
         {!weekMode && high.size > 0 && (
           <button class={`hichip ${high0 ? 'on' : ''}`} role="switch" aria-checked={high0} aria-label={`많이 쓴 날 ${high.size}일만 보기`}
             onClick={() => setOnlyHigh(high0 ? '' : ymKey(month))}><i />많이 쓴 날 {high.size}</button>
@@ -427,12 +428,15 @@ function YearList({ year }: { year: number }) {
   const ms = s.monthStart
   // 처음 기록한 달 전 · 아직 안 온 달은 0원 줄을 쭉 늘어놓지 않음 (기록이 있으면 보임, 0.55.2)
   const first = s.entries.reduce((a, e) => (e.date < a ? e.date : a), '9999-12-31')
-  const nowEnd = periodEnd(periodOf(todaySeoul(), ms), ms)
+  const today = todaySeoul()
+  const nowEnd = periodEnd(periodOf(today, ms), ms)
   const rows = Array.from({ length: 12 }, (_, i) => 12 - i).map(m => {
     const ym = { y: year, m }
     const st = periodStart(ym, ms), en = periodEnd(ym, ms)
-    const list = inRange(s.entries, st, en)
-    return { m, ym, st, en, list, show: list.length > 0 || (en >= first && st <= nowEnd) }
+    const all = inRange(s.entries, st, en)
+    // 이번 달은 오늘까지 쓴 돈만 (앞날짜로 미리 적은 건 지출 예정, 홈 · 목록과 같은 숫자, 0.56.0)
+    const list = st <= today && today <= en ? all.filter(e => e.date <= today) : all
+    return { m, ym, st, en, list, show: all.length > 0 || (en >= first && st <= nowEnd) }
   }).filter(x => x.show)
   if (!rows.length) return <div class="card empty">{year}년에는 기록이 없어요</div>
   return (

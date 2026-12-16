@@ -172,3 +172,27 @@ describe('할부로 안 묶인 회차 내역', () => {
     expect(looseInstallments([entries[1]], linked, '2026-12-16')).toHaveLength(0)
   })
 })
+
+import { upcomingRows, PlanItem } from '../src/recur'
+import { byMember } from '../src/insights'
+describe('홈 지출 예정 줄 (0.56.0)', () => {
+  const pi = (date: string, title: string, amount = 48_900): PlanItem => ({ date, title, sub: '', amount, kind: Kind.EXPENSE, approx: true, status: 'LATER', daysLeft: 0 })
+  const en = (id: string, date: string, amount: number): Entry => ({ ...blankEntry(date), id, kind: Kind.EXPENSE, amount, note: '유산균(2/2)' })
+  it('이번 달 일정 · 미리 적은 내역을 날짜 순, 남는 칸에 다음 달', () => {
+    const r = upcomingRows([pi('2026-12-14', '정수기')], [en('a', '2026-12-21', 7_000)], [pi('2027-01-14', '정수기'), pi('2027-01-20', '보험')], 4)
+    expect(r.rows.map(x => x.next === 'head' ? 'H' : x.entry ? 'E:' + x.entry.id : x.item!.title + (x.next ? '·다음' : ''))).toEqual(['정수기', 'E:a', 'H', '보험·다음'])
+    expect(r.more).toBe(0)
+  })
+  it('이번 달이 칸보다 많으면 다음 달은 없고 more 로 셈', () => {
+    const now = ['01', '03', '05', '07', '09'].map((d, i) => pi(`2026-12-${d}`, 'n' + i))
+    const r = upcomingRows(now, [], [pi('2027-01-02', 'x')], 4)
+    expect(r.rows).toHaveLength(4); expect(r.more).toBe(1); expect(r.rows.some(x => x.next)).toBe(false)
+  })
+})
+describe('누가 썼나요 (0.56.0)', () => {
+  it('사람별 합계 · 모르는 사람은 한 묶음 · 수입 빼고 · 많은 순', () => {
+    const x = (by: string, amount: number, kind: number = Kind.EXPENSE): Entry => ({ ...blankEntry('2026-12-02'), kind, amount, createdBy: by })
+    const rows = byMember([x('A', 10_000), x('B', 30_000), x('A', 5_000), x('', 2_000), x('Z', 1_000), x('A', 90_000, Kind.INCOME)], ['A', 'B'])
+    expect(rows).toEqual([{ uid: 'B', amount: 30_000 }, { uid: 'A', amount: 15_000 }, { uid: '', amount: 3_000 }])
+  })
+})

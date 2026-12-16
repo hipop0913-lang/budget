@@ -13,7 +13,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,10 +37,14 @@ import kr.co.chagok.ui.common.Icons
 import kr.co.chagok.ui.common.signed
 import kr.co.chagok.ui.theme.LocalAppColors
 
-/** D-2 아래쪽 (시안 B-1 두 줄 카드): 위 줄 "n건 선택 · 합계", 아래 줄 [오늘로 복사] [삭제 n건] */
+/** D-2 아래쪽 (시안 B-1 두 줄 카드): 위 줄 "n건 선택 · 합계", 아래 줄 [쓴 사람] [오늘로 복사] [삭제 n건] */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SelectionBar(selected: List<EntryEntity>, onCopy: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+fun SelectionBar(selected: List<EntryEntity>, onCopy: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier,
+                 people: List<Pair<String, String>> = emptyList(), onReassign: (uid: String, name: String) -> Unit = { _, _ -> }) {
     val c = LocalAppColors.current
+    // 쓴 사람 한꺼번에 바꾸기 (0.50.0): people 은 가족을 만든 사람에게만 (uid, 보이는 이름)
+    var who by remember { mutableStateOf(false) }
     val net = selected.sumOf { it.incomeAmount } - selected.sumOf { it.expenseAmount }
     Column(
         modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 14.dp)
@@ -46,7 +56,19 @@ fun SelectionBar(selected: List<EntryEntity>, onCopy: () -> Unit, onDelete: () -
             Text("합계", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp, bottom = 2.dp))
             Text(signed(net) + "원", color = when { net > 0 -> c.inc; net < 0 -> c.pri; else -> c.ink }, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
+        if (people.isNotEmpty() && who) FlowRow(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((uid, label) in people) Box(Modifier.height(38.dp).clip(RoundedCornerShape(12.dp)).background(if (c.dark) c.card else c.card2)
+                .clickable(role = Role.Button) { onReassign(uid, label.removeSuffix(" (나)")) }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                Text(label, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (people.isNotEmpty()) Box(Modifier.weight(0.8f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(if (who) c.pri else c.priSoft)
+                .clickable(role = Role.Button) { who = !who }.semantics { contentDescription = "쓴 사람 바꾸기" + if (who) ", 펼쳐짐" else "" },
+                contentAlignment = Alignment.Center) {
+                Text("쓴 사람", color = if (who) c.onPri else c.priInk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            }
             // 복사: 테두리 버튼 (바와 다른 바탕 + 테두리로 다크에서도 잘 보이게)
             Row(Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(if (c.dark) c.card else c.card2)
                 .border(1.5.dp, if (c.dark) Color(0xFF3A3F49) else c.line, RoundedCornerShape(16.dp))

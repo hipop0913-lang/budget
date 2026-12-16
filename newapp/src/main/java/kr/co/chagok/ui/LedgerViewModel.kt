@@ -520,6 +520,25 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         lastDeleted.value = emptyList()
     }
 
+    /** 방금 쓴 사람을 바꾼 내역 (바꾸기 전 모습, 되돌리기용) 과 바꾼 사람 이름 */
+    val lastReassigned = MutableStateFlow<Pair<List<EntryEntity>, String>>(emptyList<EntryEntity>() to "")
+
+    /** 고른 내역의 쓴 사람을 한 번에 바꿈 (가족을 만든 사람만, 0.50.0). 이미 그 사람 것은 그대로 */
+    fun reassignSelected(uid: String, name: String, done: (Int) -> Unit) = viewModelScope.launch {
+        val ids = selection.value
+        val before = data.value.entries.filter { it.id in ids && it.createdBy != uid }
+        for (e in before) dao.saveEntry(e.copy(createdBy = uid))
+        selection.value = emptySet()
+        if (before.isNotEmpty()) lastReassigned.value = before to name
+        done(before.size)
+    }
+
+    fun undoReassign() = viewModelScope.launch {
+        val items = lastReassigned.value.first
+        for (e in items) dao.saveEntry(e)
+        lastReassigned.value = emptyList<EntryEntity>() to ""
+    }
+
     /** 고른 내역을 오늘 날짜로 다시 입력 */
     fun copySelectedToToday(done: (Int) -> Unit) = viewModelScope.launch {
         val ids = selection.value

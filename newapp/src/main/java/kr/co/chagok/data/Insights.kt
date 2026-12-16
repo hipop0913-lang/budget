@@ -113,4 +113,18 @@ object Insights {
         pct < 0 -> "-%.1f%%".format(-pct)
         else -> "0.0%"
     }
+
+    /** 사람별 지출 (통계 '누가 썼나요', 0.50.0, 웹 byMember 와 같음). 구성원이 아닌 사람 · 빈 칸은 "" 한 묶음. 많은 순, 0원은 빼고 */
+    fun byMember(entries: List<EntryEntity>, members: List<String>): List<Pair<String, Long>> {
+        val known = members.toSet()
+        val m = LinkedHashMap<String, Long>()
+        for (e in entries) {
+            val v = e.expenseAmount
+            if (v <= 0) continue
+            val k = if (e.createdBy in known) e.createdBy else ""
+            m[k] = (m[k] ?: 0L) + v
+        }
+        return m.entries.map { it.key to it.value }.sortedWith(compareByDescending<Pair<String, Long>> { it.second }
+            .thenBy { if (it.first.isEmpty()) Int.MAX_VALUE else members.indexOf(it.first) })
+    }
 }

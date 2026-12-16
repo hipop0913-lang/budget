@@ -124,7 +124,12 @@ fun BudgetScreen(vm: LedgerViewModel, onRecur: () -> Unit = {}, onBack: () -> Un
     var askCopy by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
 
-    val entries = remember(data.entries, ym, vm.periods) { vm.inPeriod(data.entries, ym) }
+    // 이번 달은 오늘까지 쓴 돈만. 앞날짜로 미리 적은 건 '예정'으로 따로 (홈 '남은 예산'과 같은 숫자, 0.50.0)
+    val todayKey = java.time.LocalDate.now().toString()
+    val all = remember(data.entries, ym, vm.periods) { vm.inPeriod(data.entries, ym) }
+    val current = vm.periods.start(ym).toString() <= todayKey && todayKey <= vm.periods.end(ym).toString()
+    val entries = remember(all, current, todayKey) { if (current) all.filter { it.date <= todayKey } else all }
+    val ahead = if (current) all.filter { it.date > todayKey }.sumOf { it.expenseAmount } else 0L
     val fixed = remember(recur, data.entries, ym, vm.periods) { PlanCalc.fixed(recur, data.entries, vm.periods.start(ym), vm.periods.end(ym)) }
     // 정기지출이 만든 내역은 분류별 예산에서 뺌 (위 정기지출 칸에 따로 나오니 두 번 세지 않게)
     val fixedIds = remember(recur) { recur.runs.filter { it.entryId > 0 }.map { it.entryId }.toSet() }
@@ -155,7 +160,7 @@ fun BudgetScreen(vm: LedgerViewModel, onRecur: () -> Unit = {}, onBack: () -> Un
                 contentAlignment = Alignment.Center) { Icon(Icons.Right, c.sub, 18.dp) }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item { WholeCard(ym, whole, spentAll, fixed.done, byCategory.sumOf { it.amount }) { editing = "" } }
+            item { WholeCard(ym, whole, spentAll, fixed.done, byCategory.sumOf { it.amount }, ahead) { editing = "" } }
             item { FixedCard(ym, fixed, iconOf, onRecur) }
             item {
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(top = 16.dp, bottom = 8.dp)) {
@@ -193,7 +198,7 @@ fun BudgetScreen(vm: LedgerViewModel, onRecur: () -> Unit = {}, onBack: () -> Un
 /** 전체 예산: 금액 + 막대(정기지출 · 그 외 · 남은 돈) */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WholeCard(month: YearMonth, whole: Long, spent: Long, fixedDone: Long, categorySum: Long, onEdit: () -> Unit) {
+private fun WholeCard(month: YearMonth, whole: Long, spent: Long, fixedDone: Long, categorySum: Long, ahead: Long, onEdit: () -> Unit) {
     val c = LocalAppColors.current
     val fixedPart = fixedDone.coerceIn(0, spent)
     val other = spent - fixedPart
@@ -227,6 +232,7 @@ private fun WholeCard(month: YearMonth, whole: Long, spent: Long, fixedDone: Lon
             if (left >= 0) Legend(c.card2, "남은 돈 ${num(left)}")
             else Text("${num(-left)}원 넘었어요", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
         }
+        if (ahead > 0) Text("앞날짜로 미리 적은 ${num(ahead)}원은 지출 예정이라 빼고 셌어요", color = c.mut, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

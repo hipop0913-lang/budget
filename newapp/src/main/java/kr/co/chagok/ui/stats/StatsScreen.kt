@@ -89,20 +89,26 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
     val fixed = remember(recur, data.entries, month, vm.periods) { PlanCalc.fixed(recur, data.entries, vm.periods.start(month), vm.periods.end(month)) }
     val fixedBefore = remember(recur, data.entries, month, vm.periods) { PlanCalc.fixed(recur, data.entries, vm.periods.start(month.minusMonths(1)), vm.periods.end(month.minusMonths(1))) }
     var fixedOpen by remember { mutableStateOf(vm.settings.statsFixedOpen) }
-    val now = remember(data.entries, month, vm.periods) { vm.inPeriod(data.entries, month) }
-    val before = remember(data.entries, month, vm.periods) { vm.inPeriod(data.entries, month.minusMonths(1)) }
+    // 이번 달은 오늘까지 쓴 돈만 셈. 앞날짜로 미리 적은 건 '예정'으로 따로 (홈 · 달력과 같은 숫자, 0.50.0)
+    val todayKey = LocalDate.now().toString()
+    val nowEnd = vm.periods.end(vm.periods.period(LocalDate.now())).toString()
+    val seen = remember(data.entries, todayKey, nowEnd) { data.entries.filter { !(it.date > todayKey && it.date <= nowEnd) } }
+    val ahead = remember(data.entries, todayKey, nowEnd) { data.entries.filter { it.date > todayKey && it.date <= nowEnd }.sumOf { it.expenseAmount } }
+    val now = remember(seen, month, vm.periods) { vm.inPeriod(seen, month) }
+    val before = remember(seen, month, vm.periods) { vm.inPeriod(seen, month.minusMonths(1)) }
     val rows = remember(now) { StatsCalc.byRoot(now) }
     val prevRows = remember(before) { StatsCalc.byRoot(before).toMap() }
     val total = rows.sumOf { it.second }
     val prevTotal = prevRows.values.sum()
     val icons = remember(data.categories) { data.categories.filter { it.isRoot && !it.income }.associate { it.name to it.icon } }
     var open by remember { mutableStateOf<String?>(null) }
+    var who by remember { mutableStateOf<String?>(null) } // 사람별 내역 창 (uid, "" = 그 외)
     val series = if (c.dark) SERIES_DARK else SERIES_LIGHT
     val other = if (c.dark) Color(0xFF80868F) else Color(0xFF9AA0AA)
     val top = StatsCalc.topWithOther(rows)
     var sameDay by remember { mutableStateOf(vm.settings.statsSameDay) }
-    val cmp = remember(data.entries, month, vm.periods, sameDay) {
-        Insights.compare(data.entries, month, { vm.periods.start(it) to vm.periods.end(it) }, StatsCalc::rootOf, LocalDate.now(), sameDay)
+    val cmp = remember(seen, month, vm.periods, sameDay) {
+        Insights.compare(seen, month, { vm.periods.start(it) to vm.periods.end(it) }, StatsCalc::rootOf, LocalDate.now(), sameDay)
     }
     val colorOf = { i: Int, name: String -> if (name == StatsCalc.OTHER && i == top.lastIndex && rows.size > top.size) other else series.getOrElse(i) { other } }
 
@@ -120,6 +126,7 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                         Text(if (current) "이번 달 지출" else "${month.monthValue}월 지출", color = c.sub, fontSize = 13.sp)
                         Text(won(cmp.now), color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                        if (current && ahead > 0) Text("예정 ${num(ahead)}원 빼고", color = c.mut, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
                     }
                     Box(Modifier.padding(horizontal = 12.dp).width(1.dp).fillMaxHeight().background(c.line))
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
@@ -142,6 +149,8 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
                 if (total > 0L) ShareBar(top, colorOf)
             }
         }
+        // 누가 썼나요 (0.50.0): 가족이 두 명 이상일 때만
+        item { MemberCard(now) { who = it } }
         // 분류별 지출 비교: 지금(코랄)과 평균(회색) 막대를 같은 눈금으로
         if (cmp.rows.isNotEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
@@ -162,12 +171,13 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(16.dp)) {
                 Text("최근 6달", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 val months = (5 downTo 0).map { month.minusMonths(it.toLong()) }
-                val sums = months.map { m -> vm.inPeriod(data.entries, m).sumOf { it.expenseAmount } }
+                val sums = months.map { m -> vm.inPeriod(seen, m).sumOf { it.expenseAmount } }
                 MonthBars(months, sums, month) { vm.showMonth(it) }
             }
         }
     }
 
+    who?.let { uid -> MemberSheet(uid, now, onDismiss = { who = null }, onEdit = { who = null; onEdit(it) }) }
     open?.let { root -> CategorySheet(root, icons[root] ?: "", now, before, onDismiss = { open = null }, onEdit = { open = null; onEdit(it) }) }
 }
 
@@ -391,6 +401,72 @@ private fun short(v: Long): String = when {
 }
 
 /** 분류를 누르면: 하위 분류별 + 이 달 내역 */
+/** 누가 썼나요 (0.50.0): 이번 달 사람별 지출 막대 한 줄 + 사람마다 한 줄. 줄을 누르면 그 사람 내역 */
+@Composable
+private fun MemberCard(now: List<EntryEntity>, onOpen: (String) -> Unit) {
+    val c = LocalAppColors.current
+    val authors = kr.co.chagok.ui.common.LocalAuthors.current
+    if (authors.size < 2) return
+    val me = kr.co.chagok.ui.common.LocalOwnership.current.me
+    val rows = remember(now, authors) { Insights.byMember(now, authors.keys.toList()) }
+    val total = rows.sumOf { it.second }
+    if (total <= 0) return
+    val pct = StatsCalc.percents(rows.map { it.second })
+    val other = if (c.dark) Color(0xFF80868F) else Color(0xFF9AA0AA)
+    val nameOf = { uid: String -> if (uid.isEmpty()) "그 외" else (authors[uid]?.name?.ifBlank { null } ?: "이름 없음") + if (uid == me) " (나)" else "" }
+    val colorOf = { uid: String -> authors[uid]?.color ?: other }
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(16.dp)) {
+        Text("누가 썼나요", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.semantics { heading() })
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(16.dp).clip(RoundedCornerShape(8.dp)).semantics {
+            contentDescription = "사람별 지출 " + rows.mapIndexed { i, (uid, _) -> "${nameOf(uid)} ${pct[i]}%" }.joinToString(", ")
+        }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            rows.forEach { (uid, v) -> Box(Modifier.weight(maxOf(v.toFloat() / total, 0.004f)).fillMaxHeight().background(colorOf(uid))) }
+        }
+        rows.forEachIndexed { i, (uid, v) ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(uid) }.padding(vertical = 10.dp)
+                .semantics(mergeDescendants = true) { contentDescription = "${nameOf(uid)} ${won(v)}, ${pct[i]}%, 눌러서 내역 보기" }, verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(colorOf(uid)), contentAlignment = Alignment.Center) {
+                    Text(if (uid.isEmpty()) "?" else authors[uid]?.letter ?: "?", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Text(nameOf(uid), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
+                Text(" · ${pct[i]}%", color = c.sub, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(won(v), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MemberSheet(uid: String, now: List<EntryEntity>, onDismiss: () -> Unit, onEdit: (EntryEntity) -> Unit) {
+    val c = LocalAppColors.current
+    val authors = kr.co.chagok.ui.common.LocalAuthors.current
+    val name = if (uid.isEmpty()) "그 외" else authors[uid]?.name?.ifBlank { null } ?: "이름 없음"
+    val list = now.filter { it.expenseAmount > 0 && if (uid.isEmpty()) it.createdBy !in authors else it.createdBy == uid }
+        .sortedWith(compareByDescending<EntryEntity> { it.date }.thenByDescending { it.id })
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.card) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Text(won(list.sumOf { it.expenseAmount }), color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            }
+            Text("내역 ${list.size}건", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+            list.forEach { e ->
+                val d = LocalDate.parse(e.date)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onEdit(e) }.padding(vertical = 10.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${d.monthValue}.${d.dayOfMonth}", color = c.sub, fontSize = 13.sp, modifier = Modifier.width(48.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(e.note.ifBlank { e.counterparty.ifBlank { e.subCategory.ifBlank { if (e.kind == Kind.TRANSFER) "이체 수수료" else e.category.ifBlank { "내역" } } } },
+                            color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (e.category.isNotBlank()) Text(e.category, color = c.sub, fontSize = 12.sp)
+                    }
+                    Text("-" + num(e.expenseAmount), color = c.pri, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategorySheet(root: String, icon: String, now: List<EntryEntity>, before: List<EntryEntity>, onDismiss: () -> Unit, onEdit: (EntryEntity) -> Unit) {

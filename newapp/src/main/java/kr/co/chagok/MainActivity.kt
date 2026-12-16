@@ -314,7 +314,13 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
         if (selection.isNotEmpty()) {
             SelectionBar(data.entries.filter { it.id in selection }, onCopy = {
                 vm.copySelectedToToday { n -> android.widget.Toast.makeText(context, "${n}건을 오늘 날짜로 복사했어요", android.widget.Toast.LENGTH_SHORT).show() }
-            }, onDelete = { vm.deleteSelected() }, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            }, onDelete = { vm.deleteSelected() }, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                people = kr.co.chagok.ui.common.LocalOwnership.current.let { own ->
+                    if (own.canReassign) own.names.entries.sortedBy { it.key != own.me }.map { it.key to (it.value.ifBlank { "이름 없음" } + if (it.key == own.me) " (나)" else "") } else emptyList()
+                },
+                onReassign = { uid, name ->
+                    vm.reassignSelected(uid, name) { n -> if (n == 0) android.widget.Toast.makeText(context, "모두 이미 $name 내역이에요", android.widget.Toast.LENGTH_SHORT).show() }
+                })
         } else {
             FloatingNav(pager.currentPage, { scope.launch { pager.animateScrollToPage(it) } }, { creating = true }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
@@ -324,8 +330,17 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
             UndoBar(lastDeleted.size, onUndo = { vm.undoDelete() })
         }
         if (lastDeleted.isEmpty()) EntryLinkBar(vm, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp))
+        ReassignBar(vm, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp))
     }
     }
+}
+
+/** 쓴 사람을 한꺼번에 바꿨을 때 (0.50.0): 6초 동안 되돌리기 줄 */
+@Composable
+private fun ReassignBar(vm: LedgerViewModel, modifier: Modifier) {
+    val last by vm.lastReassigned.collectAsStateWithLifecycle()
+    LaunchedEffect(last) { if (last.first.isNotEmpty()) { kotlinx.coroutines.delay(6000); vm.lastReassigned.value = emptyList<kr.co.chagok.data.EntryEntity>() to "" } }
+    if (last.first.isNotEmpty()) kr.co.chagok.ui.home.ActionBar("${last.first.size}건을 ${last.second} 내역으로 바꿨어요", "되돌리기", "쓴 사람 되돌리기", modifier) { vm.undoReassign() }
 }
 
 /** 이미 적은 내역을 정기지출과 알아서 연결했을 때 (0.48.0): 6초 동안 되돌리기 줄 */

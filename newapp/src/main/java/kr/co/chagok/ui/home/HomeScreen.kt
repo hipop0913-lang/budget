@@ -114,7 +114,7 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
             if (selecting) SelectHeader(selection.size, { vm.clearSelection() }) { vm.selectAll(periodEntries.map { it.id }) }
             else Header(label = if (yearly) "${month.year}년" else if (month.year == LocalDate.now().year) "${month.monthValue}월" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now()), onSearch = onSearch)
             TabPills(listOf("목록", "달력", "월별", "결산"), view.tab, vm::setTab)
-            CalendarPane(vm, data.entries, month, view.selected, periodEntries, budget, sum.expense, iconOf, pick, bottom, pending, onInbox)
+            CalendarPane(vm, data.entries, month, view.selected, periodEntries, budget, heroSum.expense, sum.expense - heroSum.expense, iconOf, pick, bottom, pending, onInbox)
         } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 96.dp)) {
             if (selecting) item { SelectHeader(selection.size, { vm.clearSelection() }) { vm.selectAll(periodEntries.map { it.id }) } }
             else item { Header(label = if (yearly) "${month.year}년" else if (month.year == LocalDate.now().year) "${month.monthValue}월" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now()), onSearch = onSearch) }
@@ -468,7 +468,10 @@ private fun YearList(vm: LedgerViewModel, year: Int, all: List<EntryEntity>) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(c).padding(vertical = 6.dp)) {
         for (ym in months) {
             val m = ym.monthValue
-            val s = vm.summary(vm.inPeriod(all, ym))
+            // 이번 달은 오늘까지 쓴 돈만 (앞날짜로 미리 적은 건 지출 예정, 홈 · 목록과 같은 숫자, 0.50.0)
+            val todayKey = java.time.LocalDate.now().toString()
+            val inM = vm.inPeriod(all, ym)
+            val s = vm.summary(if (vm.periods.start(ym).toString() <= todayKey && todayKey <= vm.periods.end(ym).toString()) inM.filter { it.date <= todayKey } else inM)
             Row(Modifier.fillMaxWidth().clickable { vm.openMonth(ym) }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.width(72.dp)) {
                     Text("${m}월", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)

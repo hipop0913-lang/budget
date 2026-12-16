@@ -166,7 +166,7 @@ fun MoreScreen(
         // 자주 쓰는 것
         val month = vm.periods.period(LocalDate.now())
         val budget = vm.wholeBudget(ledger.budgets, month)
-        val budgetLabel = if (budget > 0) "${vm.summary(vm.inPeriod(ledger.entries, month)).expense * 100 / budget}% 사용" else "정하지 않음"
+        val budgetLabel = if (budget > 0) "${vm.summary(vm.inPeriod(ledger.entries, month).filter { it.date <= LocalDate.now().toString() }).expense * 100 / budget}% 사용" else "정하지 않음"
         val running = recur.schedules.count { it.enabled } + recur.installments.count { !it.closed }
         Group {
             Line(Icons.Pie, c.tones[0], "예산", budgetLabel, onBudget)

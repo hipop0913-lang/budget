@@ -982,6 +982,12 @@ export function reorderAssets(items: Asset[]) { commit(items.map((a, i) => patch
 export function deleteEntries(list: Entry[]) { commit(list.map(e => gone('entries', e.id)), '지우지 못했어요') }
 /** 되돌리기: 지운 내역을 그대로 다시 */
 export function restoreEntries(list: Entry[]) { commit(list.map(entryWrite), '되돌리지 못했어요') }
+/** 고른 내역의 쓴 사람을 한 번에 바꿈 (가족을 만든 사람만, 규칙도 막음, 0.56.0). 바뀐 내역의 원래 모습을 돌려줌 (되돌리기용) */
+export function reassignEntries(list: Entry[], uid: string): Entry[] {
+  const changed = list.filter(e => e.createdBy !== uid)
+  if (changed.length) commit(changed.map(e => entryWrite({ ...e, createdBy: uid })), '쓴 사람을 바꾸지 못했어요')
+  return changed
+}
 /** 고른 내역을 오늘 날짜로 다시 입력 */
 export function copyToToday(list: Entry[]) {
   const me = state.user!.uid, today = todaySeoul(), now = Date.now()

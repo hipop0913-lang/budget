@@ -554,3 +554,21 @@ export function looseInstallments(entries: Entry[], r: RecurData, today: string)
   }
   return out.sort((a, b) => (a.last < b.last ? -1 : 1))
 }
+
+export type SoonRow = { item?: PlanItem; entry?: Entry; next?: 'head' | 'row' }
+
+/**
+ * 홈 '지출 예정' 줄 (0.56.0): 이번 달 정기 · 할부와 미리 적은 내역을 날짜 순으로, 칸이 남으면 다음 달 건을 흐리게 이어 붙임.
+ * 같은 일정이 두 번 나오지 않게 이름 · 설명으로 거름. max 를 넘는 이번 달 건은 more 로 셈
+ */
+export function upcomingRows(now: PlanItem[], later: Entry[], next: PlanItem[], max: number): { rows: SoonRow[]; more: number } {
+  const seen = new Set<string>()
+  const uniq = (l: PlanItem[]) => l.filter(i => { const k = i.title + '|' + i.sub; if (seen.has(k)) return false; seen.add(k); return true })
+  const mine: SoonRow[] = [...uniq(now).map(item => ({ item, d: item.date })), ...later.map(entry => ({ entry, d: entry.date }))]
+    .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)).map(({ d: _d, ...x }) => x)
+  const rows = mine.slice(0, max)
+  const left = max - rows.length
+  const nx = left > 0 ? uniq(next).slice(0, left) : []
+  if (nx.length) rows.push({ next: 'head' }, ...nx.map(item => ({ item, next: 'row' as const })))
+  return { rows, more: Math.max(0, mine.length - max) }
+}

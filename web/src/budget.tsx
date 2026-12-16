@@ -22,7 +22,12 @@ export function BudgetPage({ onBack, onRecur }: { onBack: () => void; onRecur: (
   const month = ymKey(ym), prev = addMonths(ym, -1)
   const from = periodStart(ym, ms), to = periodEnd(ym, ms)
   const r = useMemo(() => recurOf(s), [s.schedules, s.runs, s.installments, s.parts])
-  const entries = useMemo(() => inRange(s.entries, from, to), [s.entries, from, to])
+  // 이번 달은 오늘까지 쓴 돈만. 앞날짜로 미리 적은 건 '예정'으로 따로 (홈 '남은 예산'과 같은 숫자, 0.56.0)
+  const today = todaySeoul()
+  const all = useMemo(() => inRange(s.entries, from, to), [s.entries, from, to])
+  const current = from <= today && today <= to
+  const entries = useMemo(() => (current ? all.filter(e => e.date <= today) : all), [all, current, today])
+  const ahead = current ? all.filter(e => e.date > today).reduce((a, e) => a + expenseAmount(e), 0) : 0
   const fixed = useMemo(() => PlanCalc.fixed(r, s.entries, from, to, todaySeoul()), [r, s.entries, from, to])
   // 정기지출이 만든 내역은 분류별 예산에서 뺌 (위 정기지출 칸에 따로 나오니 두 번 세지 않게)
   const fixedIds = useMemo(() => new Set(s.runs.filter(x => x.state === 'done' && x.entry).map(x => x.entry)), [s.runs])
@@ -78,6 +83,7 @@ export function BudgetPage({ onBack, onRecur }: { onBack: () => void; onRecur: (
             {left >= 0 ? <span><i style={{ background: 'var(--card2)', boxShadow: 'inset 0 0 0 1px var(--line)' }} />남은 돈 {numFmt(left)}</span>
               : <b style={{ color: 'var(--pri-ink)', fontWeight: 800 }}>{numFmt(-left)}원 넘었어요</b>}
           </div>
+          {ahead > 0 && <div class="st-ahead" style={{ marginTop: 6 }}>앞날짜로 미리 적은 {numFmt(ahead)}원은 지출 예정이라 빼고 셌어요</div>}
         </>}
       </button>
 

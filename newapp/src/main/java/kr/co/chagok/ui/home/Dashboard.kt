@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -105,10 +107,21 @@ fun Dashboard(
     val cmp = remember(data.entries, month, vm.periods) {
         Insights.compare(data.entries, month, { vm.periods.start(it) to vm.periods.end(it) }, StatsCalc::rootOf, today, sameDay = false)
     }
-    // 지출 예정(정기·할부): 오늘부터 40일 안, 가까운 3건
-    val upcoming = remember(recur, today) {
-        PlanCalc.plan(recur, today, today.plusDays(40), today).items.filter { it.status in WAITING && it.kind != Kind.INCOME }.distinctBy { it.title + "|" + it.sub }.take(3)
+    // 지출 예정 (0.50.0): 위 카드 '지출 예정'과 같은 돈 = 이번 달 아직 내역이 안 된 정기 · 할부 + 앞날짜로 미리 적은 내역.
+    // 날짜 순으로 4줄까지, 칸이 남으면 다음 달 건(40일 안)을 흐리게 이어 붙임
+    val nowStart = vm.periods.start(vm.periods.period(today)); val nowEnd = vm.periods.end(vm.periods.period(today))
+    val nowWaiting = remember(recur, nowStart, nowEnd) { waitingExpenses(PlanCalc.plan(recur, nowStart, nowEnd, today), nowStart, nowEnd, true) }
+    val nowLater = remember(data.entries, nowEnd) {
+        val t = today.toString(); val e = nowEnd.toString()
+        data.entries.filter { it.date > t && it.date <= e && it.expenseAmount > 0 }
     }
+    val nextItems = remember(recur, today, nowEnd) {
+        PlanCalc.plan(recur, today, today.plusDays(40), today).items.filter { it.status in WAITING && it.kind == Kind.EXPENSE && !it.written && it.date.isAfter(nowEnd) }
+    }
+    val soon = upcomingRows(nowWaiting, nowLater, nextItems, 4)
+    val soonSum = nowWaiting.sumOf { it.amount } + nowLater.sumOf { it.expenseAmount }
+    val soonTotal = if (soonSum > 0) "이번 달 " + (if (nowWaiting.any { it.approx }) "약 " else "") + num(soonSum) + "원" else ""
+    val nextLabel = "${vm.periods.period(nowEnd.plusDays(1)).monthValue}월"
     val recent = remember(data.entries, month, vm.periods) {
         val t = today.toString()
         vm.inPeriod(data.entries, month).filter { it.date <= t }.take(5)
@@ -156,9 +169,20 @@ fun Dashboard(
         if (pending.isNotEmpty()) item { InboxBanner(pending.size, onInbox) }
         // 5) 지출 예정(정기·할부)
         item {
-            Section("지출 예정", Icons.Calendar, "전체 보기", onRecur, badge = if (unconfirmed > 0) "미확인 $unconfirmed" else "") {
-                if (upcoming.isEmpty()) Text("예정된 정기지출 · 할부가 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
-                upcoming.forEachIndexed { i, p -> if (i > 0) Line(); UpcomingRow(p, today) { onOccurrence(p) } }
+            Section("지출 예정", Icons.Calendar, "전체 보기", onRecur, badge = if (unconfirmed > 0) "미확인 $unconfirmed" else "", total = soonTotal) {
+                if (soon.rows.isEmpty()) Text("예정된 정기지출 · 할부가 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
+                var prevHead = false
+                soon.rows.forEachIndexed { i, x ->
+                    if (i > 0 && !prevHead) Line()
+                    prevHead = x.next == SoonKind.HEAD
+                    when {
+                        x.next == SoonKind.HEAD -> Text(nextLabel, color = c.mut, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
+                        x.entry != null -> LaterRow(x.entry, today) { onEdit(x.entry) }
+                        x.item != null -> UpcomingRow(x.item, today, dim = x.next == SoonKind.ROW) { onOccurrence(x.item) }
+                    }
+                }
+                if (soon.more > 0) Text("이번 달 ${soon.more}건 더 있어요", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onRecur).padding(vertical = 12.dp))
             }
         }
         // 6) 최근 내역
@@ -266,7 +290,7 @@ private fun Stat(label: String, value: String, color: androidx.compose.ui.graphi
 }
 
 @Composable
-private fun Section(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, more: String, onMore: () -> Unit, badge: String = "", content: @Composable () -> Unit) {
+private fun Section(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, more: String, onMore: () -> Unit, badge: String = "", total: String = "", content: @Composable () -> Unit) {
     val c = LocalAppColors.current
     // 여백 (0.49.5): 보이는 안쪽 여백 위 · 아래 · 좌우 16 (제목 줄은 누르기 쉽게 48 높이라 위는 4만)
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c, 18.dp).padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)) {
@@ -279,6 +303,7 @@ private fun Section(title: String, icon: androidx.compose.ui.graphics.vector.Ima
                 modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onMore).padding(horizontal = 8.dp, vertical = 15.dp)
                     .semantics { contentDescription = "$title $more" })
         }
+        if (total.isNotEmpty()) Text(total, color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 28.dp).offset(y = (-8).dp))
         Column(Modifier.padding(end = 8.dp)) { content() }
     }
 }
@@ -286,14 +311,55 @@ private fun Section(title: String, icon: androidx.compose.ui.graphics.vector.Ima
 @Composable
 private fun Line() { val c = LocalAppColors.current; Box(Modifier.fillMaxWidth().height(1.dp).background(c.line)) }
 
+internal enum class SoonKind { HEAD, ROW }
+internal data class SoonRow(val item: PlanItem? = null, val entry: EntryEntity? = null, val next: SoonKind? = null)
+internal data class SoonRows(val rows: List<SoonRow>, val more: Int)
+
+/** 홈 '지출 예정' 줄 (0.50.0, 웹 upcomingRows 와 같음): 이번 달 정기 · 할부와 미리 적은 내역을 날짜 순으로, 칸이 남으면 다음 달 건을 이어 붙임 */
+internal fun upcomingRows(now: List<PlanItem>, later: List<EntryEntity>, next: List<PlanItem>, max: Int): SoonRows {
+    val seen = HashSet<String>()
+    val uniq = { l: List<PlanItem> -> l.filter { seen.add(it.title + "|" + it.sub) } }
+    val mine = (uniq(now).map { it.date.toString() to SoonRow(item = it) } + later.map { it.date to SoonRow(entry = it) })
+        .sortedBy { it.first }.map { it.second }
+    val rows = mine.take(max).toMutableList()
+    val left = max - rows.size
+    val nx = if (left > 0) uniq(next).take(left) else emptyList()
+    if (nx.isNotEmpty()) { rows += SoonRow(next = SoonKind.HEAD); rows += nx.map { SoonRow(item = it, next = SoonKind.ROW) } }
+    return SoonRows(rows, maxOf(0, mine.size - max))
+}
+
 @Composable
-private fun UpcomingRow(p: PlanItem, today: LocalDate, onClick: () -> Unit) {
+private fun LaterRow(e: EntryEntity, today: LocalDate, onClick: () -> Unit) {
+    val c = LocalAppColors.current
+    val date = LocalDate.parse(e.date)
+    val d = java.time.temporal.ChronoUnit.DAYS.between(today, date)
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp)
+        .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.card2), contentAlignment = Alignment.Center) { Icon(Icons.Rows, c.sub, 20.dp) }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(e.note.ifBlank { e.counterparty.ifBlank { e.category.ifBlank { "내역" } } }, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(5.dp)).background(c.card2).padding(horizontal = 5.dp, vertical = 2.dp)) {
+                    Text("미리 적음", color = c.sub, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                        style = androidx.compose.ui.text.TextStyle(lineHeight = 11.sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                            androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both)))
+                }
+            }
+            Text("${date.monthValue}월 ${date.dayOfMonth}일 (D-$d)", color = c.sub, fontSize = 13.sp, maxLines = 1)
+        }
+        Text(num(e.expenseAmount) + "원", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+@Composable
+private fun UpcomingRow(p: PlanItem, today: LocalDate, dim: Boolean = false, onClick: () -> Unit) {
     val c = LocalAppColors.current
     val d = java.time.temporal.ChronoUnit.DAYS.between(today, p.date)
     // 날짜가 지났는데 아직 확인(입력) 안 한 정기지출은 '미확인' (0.44.0 시안 ①)
     val overdue = p.status == PlanStatus.CONFIRM && d < 0
     val dday = when { overdue -> "${-d}일 지남"; p.status == PlanStatus.CONFIRM && d <= 0 -> "확인 필요"; d == 0L -> "오늘"; d > 0 -> "D-$d"; else -> "" }
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp)
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).alpha(if (dim) 0.55f else 1f).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp)
         .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.card2), contentAlignment = Alignment.Center) { Icon(Icons.Repeat, c.sub, 20.dp) }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {

@@ -75,4 +75,25 @@ class InsightsTest {
         assertEquals(0, only.months); assertEquals(0L, only.avg); assertNull(only.pct)
         assertTrue(only.rows.all { it.pct == null })
     }
+
+    /** 0.50.0 통계 '누가 썼나요': 사람별 합계, 모르는 사람은 한 묶음, 수입 빼고, 많은 순 (웹 byMember 와 같음) */
+    @Test fun byMember() {
+        fun x(by: String, amount: Long, kind: Int = Kind.EXPENSE) = EntryEntity(kind = kind, amount = amount, category = "식비", date = "2026-12-02", createdBy = by)
+        val rows = Insights.byMember(listOf(x("A", 10_000), x("B", 30_000), x("A", 5_000), x("", 2_000), x("Z", 1_000), x("A", 90_000, Kind.INCOME)), listOf("A", "B"))
+        assertEquals(listOf("B" to 30_000L, "A" to 15_000L, "" to 3_000L), rows)
+    }
+
+    /** 0.50.0 홈 '지출 예정' 줄: 이번 달 일정 · 미리 적은 내역을 날짜 순, 남는 칸에 다음 달 (웹 upcomingRows 와 같음) */
+    @Test fun upcomingRows() {
+        fun pi(date: String, title: String) = kr.co.chagok.ui.recur.PlanItem(LocalDate.parse(date), title, "", 48_900, Kind.EXPENSE, true, kr.co.chagok.ui.recur.PlanStatus.LATER)
+        val e = EntryEntity(id = 7, kind = Kind.EXPENSE, amount = 7_000, category = "식비", date = "2026-12-21", note = "유산균(2/2)")
+        val r = kr.co.chagok.ui.home.upcomingRows(listOf(pi("2026-12-14", "정수기")), listOf(e), listOf(pi("2027-01-14", "정수기"), pi("2027-01-20", "보험")), 4)
+        assertEquals(listOf("정수기", "E:7", "H", "보험·다음"), r.rows.map {
+            when { it.next == kr.co.chagok.ui.home.SoonKind.HEAD -> "H"; it.entry != null -> "E:${it.entry!!.id}"; else -> it.item!!.title + if (it.next != null) "·다음" else "" }
+        })
+        assertEquals(0, r.more)
+        val many = listOf("01", "03", "05", "07", "09").mapIndexed { i, d -> pi("2026-12-$d", "n$i") }
+        val r2 = kr.co.chagok.ui.home.upcomingRows(many, emptyList(), listOf(pi("2027-01-02", "x")), 4)
+        assertEquals(4, r2.rows.size); assertEquals(1, r2.more); assertTrue(r2.rows.none { it.next != null })
+    }
 }

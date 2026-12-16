@@ -282,10 +282,19 @@ export function ToastHost() {
     toastSet = (v, a) => { setT(v ? { text: v, action: a } : null); clearTimeout(h); h = window.setTimeout(() => setT(null), a ? 6000 : 2200) }
     return () => { toastSet = null; clearTimeout(h) }
   }, [])
+  // 되돌리기 바 · 고른 내역 막대가 떠 있으면 그 위로 올려 겹치지 않게 (0.55.2, 0.56.0). 화면이 바뀐 뒤에 보고 정함
+  const [pos, setPos] = useState('')
+  useLayoutEffect(() => {
+    if (!t) return
+    const at = () => setPos(document.querySelector('.undobar') ? ' up' : document.querySelector('.selbar') ? ' sel' : '')
+    at()
+    const o = new MutationObserver(at)
+    o.observe(document.body, { childList: true, subtree: true })
+    return () => o.disconnect()
+  }, [t])
   if (!t) return null
   return (
-    // 되돌리기 바가 떠 있으면 그 위로 올려 겹치지 않게 (0.55.2)
-    <div class={(t.action ? 'toast act' : 'toast') + (document.querySelector('.undobar') ? ' up' : '')} role="status">
+    <div class={(t.action ? 'toast act' : 'toast') + pos} role="status">
       <span>{t.text}</span>
       {t.action && <button onClick={() => { const a = t.action!; setT(null); a.run() }}>{t.action.label}</button>}
     </div>

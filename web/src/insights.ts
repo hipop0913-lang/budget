@@ -93,3 +93,17 @@ export function pctLabel(pct: number | null, isNew: boolean): string {
 function addDaysIso(date: string, n: number): string {
   const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10)
 }
+
+/** 사람별 지출 (통계 '누가 썼나요', 0.56.0). 구성원이 아닌 사람 · 빈 칸은 '' 한 묶음. 많은 순, 0원은 빼고 */
+export function byMember(entries: Entry[], members: string[]): { uid: string; amount: number }[] {
+  const known = new Set(members)
+  const m = new Map<string, number>()
+  for (const e of entries) {
+    const v = expenseAmount(e)
+    if (v <= 0) continue
+    const k = known.has(e.createdBy) ? e.createdBy : ''
+    m.set(k, (m.get(k) ?? 0) + v)
+  }
+  return [...m.entries()].map(([uid, amount]) => ({ uid, amount }))
+    .sort((a, b) => b.amount - a.amount || (a.uid === '' ? 1 : b.uid === '' ? -1 : members.indexOf(a.uid) - members.indexOf(b.uid)))
+}

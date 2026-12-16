@@ -8,7 +8,7 @@ import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
 import { deleteFamily, deleteInvite, leave, makeInvite, myInvite, reason, removeMember, rename, saveLedgerConfig, showCode, signOut } from './store'
 
-export const VERSION = '0.55.3'
+export const VERSION = '0.56.0'
 
 const Back = TopBar
 
@@ -33,7 +33,7 @@ export function MoreScreen({ open, onBack }: { open: (p: MorePage) => void; onBa
   const month = periodOf(todaySeoul(), ms)
   const budget = s.budgets.find(b => b.month === ymKey(month) && b.category === '')?.amount ?? 0
   const running = s.schedules.filter(x => x.enabled).length + s.installments.filter(i => !i.closed).length
-  const spent = inRange(s.entries, periodStart(month, ms), periodEnd(month, ms)).reduce((a, e) => a + (e.kind === Kind.TRANSFER ? e.fee : e.kind === Kind.INCOME ? 0 : e.amount), 0)
+  const spent = inRange(s.entries, periodStart(month, ms), todaySeoul()).reduce((a, e) => a + (e.kind === Kind.TRANSFER ? e.fee : e.kind === Kind.INCOME ? 0 : e.amount), 0)
   return (
     <div class="page">
       <Back title="더보기" onBack={onBack} />

@@ -1,10 +1,10 @@
 // 통계 탭 (안드로이드 ui/stats/StatsScreen: 한 장 요약)
 import { useMemo, useState } from 'preact/hooks'
 import { MonthHeader, monthLabel, useIcons } from './home'
-import { CompareRow, compare, pctLabel, rowIsNew, rowPct } from './insights'
+import { CompareRow, byMember, compare, pctLabel, rowIsNew, rowPct } from './insights'
 import { Entry, Kind, Stats, YM, addMonths, expenseAmount, inRange, leafOf, numFmt, periodEnd, periodOf, periodStart, pointsOf, rootOf, todaySeoul, ymKey } from './model'
 import { recurOf } from './budget'
-import { Badge, Icon, Sheet, Tag, useStore } from './parts'
+import { Badge, Icon, Sheet, Tag, authorsOf, useStore } from './parts'
 import { setPrefs, usePrefs } from './prefs'
 import { PlanCalc } from './recur'
 import { showMonth, useView } from './view'
@@ -19,20 +19,25 @@ export function StatsScreen({ onEdit, onRecur }: { onEdit: (e: Entry) => void; o
   const month = v.month
   const ms = s.monthStart
   const today = todaySeoul()
-  const range = (m: YM) => inRange(s.entries, periodStart(m, ms), periodEnd(m, ms))
-  const now = useMemo(() => range(month), [s.entries, month, ms])
-  const before = useMemo(() => range(addMonths(month, -1)), [s.entries, month, ms])
+  // 이번 달은 오늘까지 쓴 돈만 셈. 앞날짜로 미리 적은 건 '예정'으로 따로 (홈 · 달력과 같은 숫자, 0.56.0)
+  const nowEnd = periodEnd(periodOf(today, ms), ms)
+  const entries = useMemo(() => s.entries.filter(e => !(e.date > today && e.date <= nowEnd)), [s.entries, today, nowEnd])
+  const ahead = useMemo(() => s.entries.filter(e => e.date > today && e.date <= nowEnd).reduce((a, e) => a + expenseAmount(e), 0), [s.entries, today, nowEnd])
+  const range = (m: YM) => inRange(entries, periodStart(m, ms), periodEnd(m, ms))
+  const now = useMemo(() => range(month), [entries, month, ms])
+  const before = useMemo(() => range(addMonths(month, -1)), [entries, month, ms])
   const rows = Stats.byRoot(now)
   const total = rows.reduce((a, r) => a + r[1], 0)
   const icons = new Map(s.categories.filter(c => !c.income && !c.name.includes(' › ')).map(c => [c.name, c.icon]))
   const [open, setOpen] = useState<string | null>(null)
+  const [who, setWho] = useState<string | null>(null) // 사람별 내역 창 (uid, '' = 그 외)
   const top = Stats.topWithOther(rows)
   const colorOf = (i: number, name: string) => (name === Stats.OTHER && i === top.length - 1 && rows.length > top.length ? 'var(--s-other)' : SERIES[i] ?? 'var(--s-other)')
   const current = ymKey(month) === ymKey(periodOf(today, ms))
   const sameDay = p.statsSameDay
   // 지금 달 vs 이전 완료 달 평균 (안드로이드 Insights.compare). 기본은 달 전체, '같은 날짜까지'는 월 중간 비교
-  const cmp = useMemo(() => compare(s.entries, month, m => [periodStart(m, ms), periodEnd(m, ms)], e => Stats.rootOf(e), today, sameDay),
-    [s.entries, ymKey(month), ms, today, sameDay])
+  const cmp = useMemo(() => compare(entries, month, m => [periodStart(m, ms), periodEnd(m, ms)], e => Stats.rootOf(e), today, sameDay),
+    [entries, ymKey(month), ms, today, sameDay])
   const saved = now.reduce((a, e) => a + pointsOf(e), 0)
   const pctTop = Stats.percents(top.map(r => r[1]))
   const months = [5, 4, 3, 2, 1, 0].map(i => addMonths(month, -i))
@@ -54,7 +59,7 @@ export function StatsScreen({ onEdit, onRecur }: { onEdit: (e: Entry) => void; o
           ))}
         </div>
         <div class="st-two">
-          <div><div class="l">{current ? '이번 달 지출' : `${month.m}월 지출`}</div><div class="v">{numFmt(cmp.now)}원</div></div>
+          <div><div class="l">{current ? '이번 달 지출' : `${month.m}월 지출`}</div><div class="v">{numFmt(cmp.now)}원</div>{current && ahead > 0 && <div class="st-ahead">예정 {numFmt(ahead)}원 빼고</div>}</div>
           <i />
           <div><div class="l">{cmp.months > 0 ? `이전 ${cmp.months}개월 평균` : '이전 평균'}</div><div class={`v ${cmp.months > 0 ? '' : 'none'}`}>{cmp.months > 0 ? `${numFmt(cmp.avg)}원` : '기록 없음'}</div></div>
         </div>
@@ -72,6 +77,7 @@ export function StatsScreen({ onEdit, onRecur }: { onEdit: (e: Entry) => void; o
           </div>
         </>}
       </div>
+      <MemberCard now={now} onOpen={setWho} />
       {cmp.rows.length > 0 && (
         <div class="card sc" style={{ paddingBottom: 8, paddingTop: 14, paddingRight: 12 }}>
           <div class="row">
@@ -98,6 +104,7 @@ export function StatsScreen({ onEdit, onRecur }: { onEdit: (e: Entry) => void; o
         </div>
         <div class="blbl">{months.map(m => <span key={ymKey(m)} class={ymKey(m) === ymKey(month) ? 'on' : ''}>{m.m}월</span>)}</div>
       </div>
+      {who !== null && <MemberSheet uid={who} now={now} onClose={() => setWho(null)} onEdit={e => { setWho(null); onEdit(e) }} />}
       {open && <CategorySheet root={open} icon={icons.get(open) ?? ''} now={now} before={before} onClose={() => setOpen(null)} onEdit={e => { setOpen(null); onEdit(e) }} />}
     </div>
   )
@@ -124,6 +131,65 @@ function CompareLine({ r, icon, scale, hasAvg, onClick }: { r: CompareRow; icon:
       <div class="grow">{bar(r.now, 'var(--pri)', 'var(--ink)')}{hasAvg && bar(r.avg, 'var(--compare)', 'var(--sub)')}</div>
       <span class="pc" style={{ color: tone, background: tone === 'var(--sub)' ? 'var(--card2)' : `color-mix(in srgb, ${tone} 16%, transparent)` }}>{label}{arrow}</span>
     </button>
+  )
+}
+
+/** 누가 썼나요 (0.56.0): 이번 달 사람별 지출 막대 한 줄 + 사람마다 한 줄. 가족이 두 명 이상일 때만. 줄을 누르면 그 사람 내역 */
+function MemberCard({ now, onOpen }: { now: Entry[]; onOpen: (uid: string) => void }) {
+  const s = useStore()
+  const members = s.household?.members ?? []
+  const authors = authorsOf(members)
+  if (authors.size < 2) return null
+  const rows = byMember(now, members.map(m => m.uid))
+  const total = rows.reduce((a, r) => a + r.amount, 0)
+  if (total <= 0) return null
+  const pct = Stats.percents(rows.map(r => r.amount))
+  const me = s.user?.uid ?? ''
+  const nameOf = (uid: string) => (uid ? (authors.get(uid)?.name || '이름 없음') + (uid === me ? ' (나)' : '') : '그 외')
+  const colorOf = (uid: string) => authors.get(uid)?.color ?? 'var(--s-other)'
+  return (
+    <div class="card sc st-who">
+      <h3>누가 썼나요</h3>
+      <div class="share" role="img" aria-label={'사람별 지출 ' + rows.map((r, i) => `${nameOf(r.uid)} ${pct[i]}%`).join(', ')}>
+        {rows.map(r => <div key={r.uid} style={{ flex: Math.max(r.amount / total, 0.004), background: colorOf(r.uid) }} />)}
+      </div>
+      {rows.map((r, i) => (
+        <button key={r.uid} class="mrow" onClick={() => onOpen(r.uid)} aria-label={`${nameOf(r.uid)} ${numFmt(r.amount)}원, ${pct[i]}%, 눌러서 내역 보기`}>
+          <span class="av" style={{ background: colorOf(r.uid) }}>{r.uid ? authors.get(r.uid)?.letter : '?'}</span>
+          <span class="grow nm">{nameOf(r.uid)} <span class="sub">· {pct[i]}%</span></span>
+          <b>{numFmt(r.amount)}원</b>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function MemberSheet({ uid, now, onClose, onEdit }: { uid: string; now: Entry[]; onClose: () => void; onEdit: (e: Entry) => void }) {
+  const s = useStore()
+  const members = s.household?.members ?? []
+  const known = new Set(members.map(m => m.uid))
+  const name = uid ? (members.find(m => m.uid === uid)?.name || '이름 없음') : '그 외'
+  const list = now.filter(e => expenseAmount(e) > 0 && (uid ? e.createdBy === uid : !known.has(e.createdBy)))
+    .sort((a, b) => (a.date === b.date ? b.createdAt - a.createdAt : a.date < b.date ? 1 : -1))
+  const total = list.reduce((a, e) => a + expenseAmount(e), 0)
+  return (
+    <Sheet onClose={onClose}>
+      <div class="row" style={{ gap: 12 }}>
+        <div class="grow" style={{ fontSize: 18, fontWeight: 800 }}>{name}</div>
+        <b style={{ fontSize: 18, fontWeight: 900 }}>{numFmt(total)}원</b>
+      </div>
+      <div class="sub" style={{ fontSize: 12, fontWeight: 700, padding: '16px 0 4px' }}>내역 {list.length}건</div>
+      {list.map(e => (
+        <button key={e.id} class="mrow" style={{ padding: '10px 2px' }} onClick={() => onEdit(e)}>
+          <span class="sub" style={{ width: 48, fontSize: 13, flex: 'none' }}>{+e.date.slice(5, 7)}.{+e.date.slice(8)}</span>
+          <div class="grow" style={{ textAlign: 'left' }}>
+            <div class="ell" style={{ fontSize: 15, fontWeight: 600 }}>{e.note || e.counterparty || leafOf(e.category) || (e.kind === Kind.TRANSFER ? '이체 수수료' : rootOf(e.category) || '내역')}</div>
+            {e.category && <div class="sub" style={{ fontSize: 12 }}>{e.category}</div>}
+          </div>
+          <b class="exp" style={{ fontSize: 15, fontWeight: 800 }}>-{numFmt(expenseAmount(e))}</b>
+        </button>
+      ))}
+    </Sheet>
   )
 }
 

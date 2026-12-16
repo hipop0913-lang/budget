@@ -565,6 +565,19 @@ try {
       await page.getByRole('tab', { name: /^할부/ }).click()
       await page.locator('.prow', { hasText: '냉장고' }).first().waitFor()
       await shot('23-installments')
+      // 할부로 안 묶인 회차 내역 (유산균(2/2)) → 할부로 묶기 (0.55.2)
+      if (d0 <= 25) {
+        check(await page.locator('.loose', { hasText: '유산균' }).count() === 1, 'light: 할부로 안 묶인 내역에 유산균(2/2)이 보임')
+        await page.locator('.loose').getByRole('button', { name: '할부로 묶기' }).click()
+        await poll(() => fsq(async (fs, { getDocs, collection, getDoc, doc }) => {
+          const i = (await getDocs(collection(fs, `households/${HID}/installments`))).docs.find(x => x.get('name') === '유산균')
+          if (!i || i.get('months') !== 2 || i.get('total') !== 14000) return false
+          const p2 = await getDoc(doc(fs, `households/${HID}/installment_parts/${i.id}_2`))
+          const p1 = await getDoc(doc(fs, `households/${HID}/installment_parts/${i.id}_1`))
+          return p2.get('entry') === 'e6' && p1.exists() && p1.get('entry') === ''
+        }), 'light: 할부로 묶기 → installments(유산균, 2개월) · 2회차는 있던 내역 e6 에 이음 · 지난 1회차는 이미 입력됨')
+        check(await page.locator('.loose').count() === 0, 'light: 묶은 뒤엔 안 묶인 내역 칸이 사라짐')
+      }
       await page.locator('.prow', { hasText: '냉장고' }).first().click()
       await page.getByText('한 번에 정리', { exact: false }).waitFor()
       await shot('24-installment')

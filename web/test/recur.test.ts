@@ -1,7 +1,7 @@
 // 안드로이드 RecurTest · BudgetSearchLockTest 와 같은 값으로 정기 · 할부 · 예산 계산을 확인
 import { describe, expect, it } from 'vitest'
 import { Entry, Kind, blankEntry } from '../src/model'
-import { BudgetCalc, Freq, Installment, Mode, Part, PlanCalc, Recur, RecurData, Run, Schedule } from '../src/recur'
+import { BudgetCalc, Freq, Installment, Mode, Part, PlanCalc, Recur, RecurData, Run, Schedule, looseInstallments, partOfNote } from '../src/recur'
 
 const sch = (p: Partial<Schedule>): Schedule => ({
   id: 's', name: '', kind: Kind.EXPENSE, amount: 0, category: '', account: '미지정', toAccount: '', note: '', counterparty: '', fee: 0,
@@ -146,5 +146,29 @@ describe('정기지출 누구 것', () => {
   it('이름 표시: 가족 공통 · 나간 사람 것은 없음', () => {
     const own = new Ownership('A', new Map([['A', '엄마'], ['W', '아내']]))
     expect([own.scheduleOwner({ owner: 'W' }), own.scheduleOwner({ owner: 'A' }), own.scheduleOwner({ owner: '' }), own.scheduleOwner({ owner: 'X' })]).toEqual(['아내', '엄마', null, null])
+  })
+})
+
+describe('할부로 안 묶인 회차 내역', () => {
+  const e = (id: string, note: string, date: string, amount = 104_400): Entry => ({ ...blankEntry(date), id, kind: Kind.EXPENSE, amount, category: '건강 › 영양제', note, account: '생활 신용카드' })
+  it('회차 표시 읽기', () => {
+    expect(partOfNote('유산균 4개월치(2/2)')).toEqual(['유산균 4개월치', 2, 2])
+    expect(partOfNote('노트북 (3/12)')).toEqual(['노트북', 3, 12])
+    expect(partOfNote('(1/2)')).toBeNull()
+    expect(partOfNote('반반 (3/2)')).toBeNull()
+    expect(partOfNote('점심')).toBeNull()
+  })
+  it('유산균 1/2 · 2/2 → 한 묶음, 시작일 · 끝 · 합계. 이미 묶였거나 끝났으면 안 나옴', () => {
+    const entries = [e('a', '유산균 4개월치(1/2)', '2026-11-27'), e('b', '유산균 4개월치(2/2)', '2026-12-27'), e('c', '예전 TV (3/3)', '2026-10-05', 100_000)]
+    const r: RecurData = { schedules: [], runs: [], installments: [], parts: [] }
+    const g = looseInstallments(entries, r, '2026-12-16')
+    expect(g).toHaveLength(1)
+    expect(g[0]).toMatchObject({ name: '유산균 4개월치', months: 2, start: '2026-11-27', last: '2026-12-27', total: 208_800 })
+    expect(g[0].found.map(x => x.n)).toEqual([1, 2])
+    // 2/2 만 남아 있어도 시작일을 거꾸로 셈
+    expect(looseInstallments([entries[1]], r, '2026-12-16')[0]).toMatchObject({ start: '2026-11-27', total: 208_800 })
+    // 이미 할부 회차에 이어져 있으면 안 나옴
+    const linked: RecurData = { ...r, parts: [{ installment: 'x', number: 2, entry: 'b', date: '2026-12-27' }] }
+    expect(looseInstallments([entries[1]], linked, '2026-12-16')).toHaveLength(0)
   })
 })

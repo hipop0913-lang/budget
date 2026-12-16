@@ -254,6 +254,19 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         done(first)
     }
 
+    /** 할부로 안 묶인 회차 내역을 할부 하나로 묶음 (0.49.10). 있는 내역은 회차에 잇고, 내역 없는 지난 회차는 '이미 입력됨'으로 둬서 다시 안 들어가게 함 */
+    fun bindInstallment(g: kr.co.chagok.ui.recur.LooseInstallment) = viewModelScope.launch {
+        val id = dao.saveInstallment(InstallmentEntity(name = g.name, total = g.total, months = g.months, startDate = g.start.toString(),
+            category = g.category, account = g.account, note = g.name, counterparty = g.counterparty))
+        val today = LocalDate.now()
+        for (n in 1..g.months) {
+            val hit = g.found.firstOrNull { it.first == n }?.second
+            val d = Recur.partDate(g.start, n)
+            if (hit != null) dao.addPart(InstallmentPartEntity(id, n, hit.id, hit.date))
+            else if (!d.isAfter(today)) dao.addPart(InstallmentPartEntity(id, n, 0, d.toString()))
+        }
+    }
+
     /** 남은 금액 한 번에 정리 */
     fun payOffInstallment(i: InstallmentEntity, remaining: Long) = viewModelScope.launch {
         if (remaining > 0) dao.saveEntry(EntryEntity(kind = Kind.EXPENSE, amount = remaining, category = i.category, note = "${i.note.ifBlank { i.name }} (남은 금액)",

@@ -84,6 +84,7 @@ fun RecurScreen(
     val active = remember(r) { r.installments.filter { !PlanCalc.finished(it, r) } }
     val ended = remember(r) { r.installments.filter { PlanCalc.finished(it, r) } }
     val purple = if (c.dark) Color(0xFF9B7BFF) else Color(0xFF7A5AF0)
+    val loose = remember(data.entries, r) { LooseInstallments.find(data.entries, r) }
     BackHandler(onBack = onBack)
 
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
@@ -127,6 +128,7 @@ fun RecurScreen(
                 }
             }
             if (tab == 2) item { InstallmentSummary(month, active, r, purple) }
+            if (tab != 1 && loose.isNotEmpty()) item { LooseCard(loose) { vm.bindInstallment(it) } }
             if (tab != 2) {
                 item { Section("이번 달 일정") }
                 if (shown.isEmpty()) item {
@@ -327,6 +329,29 @@ private fun PlanRow(p: PlanItem, icons: Map<String, String>, onClick: () -> Unit
                 Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(c.card2).clickable(role = Role.Button, onClick = onSkip)
                     .semantics { contentDescription = "${p.title} 이번엔 건너뛰기" }, contentAlignment = Alignment.Center) {
                     Text("이번엔 건너뛰기", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+/** 할부로 안 묶인 회차 내역 (예: '유산균 4개월치(2/2)'). 묶으면 할부 탭 · 다가오는 정기·할부에 나옴 (0.49.10) */
+@Composable
+private fun LooseCard(list: List<LooseInstallment>, onBind: (LooseInstallment) -> Unit) {
+    val c = LocalAppColors.current
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(16.dp)) {
+        Text("할부로 안 묶인 내역", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        list.forEach { g ->
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(g.name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${g.months}개월 · ${g.found.joinToString("·") { it.first.toString() }}회차 내역 있음 · ${g.last.monthValue}월 ${g.last.dayOfMonth}일 끝",
+                        color = c.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                }
+                Box(Modifier.padding(start = 12.dp).height(38.dp).clip(RoundedCornerShape(12.dp)).background(c.priSoft)
+                    .clickable(role = Role.Button) { onBind(g) }.semantics { contentDescription = "${g.name} 할부로 묶기" }
+                    .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    Text("할부로 묶기", color = c.priInk, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }

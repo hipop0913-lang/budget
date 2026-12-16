@@ -154,3 +154,46 @@ object PlanCalc {
         return counted.sumOf { it.amount } to counted.filter { it.status == PlanStatus.AUTO_DONE || it.status == PlanStatus.DONE }.sumOf { it.amount }
     }
 }
+
+/** 할부로 안 묶인 회차 내역 한 묶음 (예: '유산균 4개월치(2/2)'), 0.49.10 */
+data class LooseInstallment(
+    val name: String, val months: Int, val account: String, val category: String, val counterparty: String,
+    val start: LocalDate, val total: Long, val last: LocalDate, val found: List<Pair<Int, kr.co.chagok.data.EntryEntity>>,
+)
+
+/**
+ * 예전 앱 등에서 회차 표시('(2/2)')만 있고 할부 기록은 없는 내역을 찾음 (웹 looseInstallments 와 같은 규칙).
+ * 마지막 회차가 오늘 이후인 것만, 같은 이름의 할부가 이미 있으면 뺌.
+ */
+object LooseInstallments {
+    private val PART_NOTE = Regex("^(.*?)\\s*\\((\\d{1,3})/(\\d{1,3})\\)\\s*$")
+
+    fun partOfNote(note: String): Triple<String, Int, Int>? {
+        val m = PART_NOTE.matchEntire(note.trim()) ?: return null
+        val name = m.groupValues[1].trim(); val k = m.groupValues[2].toInt(); val n = m.groupValues[3].toInt()
+        return if (name.isNotEmpty() && n in 2..120 && k in 1..n) Triple(name, k, n) else null
+    }
+
+    fun find(entries: List<kr.co.chagok.data.EntryEntity>, r: RecurData, today: LocalDate = LocalDate.now()): List<LooseInstallment> {
+        val linked = r.parts.map { it.entryId }.filter { it > 0 }.toSet()
+        val names = r.installments.map { it.name }.toSet()
+        val groups = LinkedHashMap<Triple<String, Int, String>, MutableList<Pair<Int, kr.co.chagok.data.EntryEntity>>>()
+        for (e in entries) {
+            if (e.kind != Kind.EXPENSE || e.id in linked) continue
+            val p = partOfNote(e.note) ?: continue
+            if (p.first in names) continue
+            groups.getOrPut(Triple(p.first, p.third, e.account)) { mutableListOf() } += p.second to e
+        }
+        return groups.mapNotNull { (key, list) ->
+            val found = list.distinctBy { it.first }.sortedBy { it.first }
+            val (k0, e0) = found.first()
+            val d0 = LocalDate.parse(e0.date)
+            val start = Recur.dayIn(java.time.YearMonth.from(d0).minusMonths((k0 - 1).toLong()), d0.dayOfMonth)
+            val last = Recur.partDate(start, key.second)
+            if (last.isBefore(today)) return@mapNotNull null
+            val each = (found.firstOrNull { it.first > 1 } ?: found.first()).second.amount
+            val total = (1..key.second).sumOf { n -> found.firstOrNull { it.first == n }?.second?.amount ?: each }
+            LooseInstallment(key.first, key.second, e0.account, e0.category, e0.counterparty, start, total, last, found)
+        }.sortedBy { it.last }
+    }
+}

@@ -116,6 +116,20 @@ class RecurTest {
         assertEquals(listOf("2026-11-10"), plan.items.filter { it.status == PlanStatus.CONFIRM && it.date < d("2026-12-16") }.map { it.date.toString() })
     }
 
+    @Test fun looseInstallments() {
+        val e = { id: Long, note: String, date: String -> EntryEntity(id = id, kind = Kind.EXPENSE, amount = 104_400, category = "건강 › 영양제", note = note, date = date, account = "생활 신용카드") }
+        assertEquals(Triple("유산균 4개월치", 2, 2), kr.co.chagok.ui.recur.LooseInstallments.partOfNote("유산균 4개월치(2/2)"))
+        assertEquals(null, kr.co.chagok.ui.recur.LooseInstallments.partOfNote("반반 (3/2)"))
+        val entries = listOf(e(1, "유산균 4개월치(1/2)", "2026-11-27"), e(2, "유산균 4개월치(2/2)", "2026-12-27"), e(3, "예전 TV (3/3)", "2026-10-05"))
+        val g = kr.co.chagok.ui.recur.LooseInstallments.find(entries, RecurData(), d("2026-12-16"))
+        assertEquals(1, g.size)
+        assertEquals(d("2026-11-27"), g[0].start); assertEquals(d("2026-12-27"), g[0].last); assertEquals(208_800L, g[0].total)
+        assertEquals(listOf(1, 2), g[0].found.map { it.first })
+        assertEquals(d("2026-11-27"), kr.co.chagok.ui.recur.LooseInstallments.find(listOf(entries[1]), RecurData(), d("2026-12-16")).single().start)
+        val linked = RecurData(parts = listOf(kr.co.chagok.data.InstallmentPartEntity(9, 2, 2, "2026-12-27")))
+        assertEquals(0, kr.co.chagok.ui.recur.LooseInstallments.find(listOf(entries[1]), linked, d("2026-12-16")).size)
+    }
+
     @Test fun installmentTab() {
         val i = InstallmentEntity(id = 1, name = "노트북", total = 1_200_000, months = 3, startDate = "2026-11-10")
         val part = { n: Int -> kr.co.chagok.data.InstallmentPartEntity(1, n, 100L + n, "2026-12-10") }

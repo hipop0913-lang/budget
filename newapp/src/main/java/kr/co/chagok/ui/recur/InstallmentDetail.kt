@@ -115,9 +115,9 @@ fun InstallmentDetail(vm: LedgerViewModel, installmentId: Long, onClose: () -> U
                 }
             }
             item {
-                if (!i.closed && remaining > 0) Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp).height(50.dp).clip(RoundedCornerShape(16.dp)).background(c.ink)
+                if (!i.closed && remaining > 0) Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp).height(50.dp).clip(RoundedCornerShape(16.dp)).background(c.priSoft) // 혼자 검은색이던 버튼을 연한 코랄로 (0.49.10)
                     .clickable(role = Role.Button) { ask = "payoff" }, contentAlignment = Alignment.Center) {
-                    Text("남은 ${num(remaining)}원 한 번에 정리", color = c.bg, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("남은 ${num(remaining)}원 한 번에 정리", color = c.priInk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }

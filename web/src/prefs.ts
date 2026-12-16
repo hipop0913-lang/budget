@@ -44,7 +44,7 @@ const dark = () => prefs.theme === 'dark' || (prefs.theme === 'system' && matchM
 export function applyTheme() {
   const d = dark()
   document.documentElement.dataset.theme = d ? 'dark' : 'light'
-  document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', d ? '#1C1E23' : '#F6F6F9'))
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', d ? '#141416' : '#F6F6F9'))
 }
 export function watchSystemTheme() {
   applyTheme()

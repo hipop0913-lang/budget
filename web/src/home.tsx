@@ -425,12 +425,20 @@ function WeekCard({ selected }: { selected: string }) {
 function YearList({ year }: { year: number }) {
   const s = useStore()
   const ms = s.monthStart
+  // 처음 기록한 달 전 · 아직 안 온 달은 0원 줄을 쭉 늘어놓지 않음 (기록이 있으면 보임, 0.55.2)
+  const first = s.entries.reduce((a, e) => (e.date < a ? e.date : a), '9999-12-31')
+  const nowEnd = periodEnd(periodOf(todaySeoul(), ms), ms)
+  const rows = Array.from({ length: 12 }, (_, i) => 12 - i).map(m => {
+    const ym = { y: year, m }
+    const st = periodStart(ym, ms), en = periodEnd(ym, ms)
+    const list = inRange(s.entries, st, en)
+    return { m, ym, st, en, list, show: list.length > 0 || (en >= first && st <= nowEnd) }
+  }).filter(x => x.show)
+  if (!rows.length) return <div class="card empty">{year}년에는 기록이 없어요</div>
   return (
     <div class="card year">
-      {Array.from({ length: 12 }, (_, i) => 12 - i).map(m => {
-        const ym = { y: year, m }
-        const st = periodStart(ym, ms), en = periodEnd(ym, ms)
-        const x = summary(inRange(s.entries, st, en))
+      {rows.map(({ m, ym, st, en, list }) => {
+        const x = summary(list)
         return (
           <button key={m} class="yrow" onClick={() => openMonth(ym)}>
             <div style={{ width: 72 }}>

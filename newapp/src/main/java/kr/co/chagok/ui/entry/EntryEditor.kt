@@ -240,12 +240,13 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                 }
                 if (canSplit) {
                     Row(Modifier.fillMaxWidth().height(50.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("할부", color = c.sub, fontSize = 13.sp, modifier = Modifier.width(58.dp))
-                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // 다섯 칩이 한 줄에 다 들어가게 이름 칸 · 칩 간격을 줄임 ('직접'이 잘려 보였음, 0.49.10)
+                        Text("할부", color = c.sub, fontSize = 13.sp, modifier = Modifier.width(44.dp))
+                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             listOf(1, 3, 6, 12, 0).forEach { m ->
                                 val on = if (m == 0) months !in listOf(1, 3, 6, 12) else months == m
                                 Box(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).background(if (on) c.pri else c.card2)
-                                    .clickable(role = Role.RadioButton) { if (m == 0) askMonths = true else months = m }.padding(horizontal = 10.dp)
+                                    .clickable(role = Role.RadioButton) { if (m == 0) askMonths = true else months = m }.padding(horizontal = 8.dp)
                                     .semantics { contentDescription = (if (m == 1) "일시불" else if (m == 0) "할부 개월 직접 입력" else "${m}개월") + if (on) ", 선택됨" else "" },
                                     contentAlignment = Alignment.Center) {
                                     Text(when { m == 1 -> "일시불"; m == 0 -> if (on) "${months}개월" else "직접"; else -> "${m}개월" }, color = if (on) c.onPri else c.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)

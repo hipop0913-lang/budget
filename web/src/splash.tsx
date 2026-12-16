@@ -138,7 +138,7 @@ function wordmark(c: CanvasRenderingContext2D, t: number, art: ReturnType<typeof
 }
 
 export function drawSplash(c: CanvasRenderingContext2D, t: number, w: number, h: number, dpr: number) {
-  const bg = document.documentElement.dataset.theme === 'dark' ? '#1C1E23' : CORAL
+  const bg = document.documentElement.dataset.theme === 'dark' ? '#141416' : CORAL
   const size = Math.min(1, w / 290, h / 350)
   c.setTransform(dpr, 0, 0, dpr, 0, 0)
   c.fillStyle = bg

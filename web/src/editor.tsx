@@ -172,7 +172,7 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
             <Dv />
           </>}
           {canSplit && <>
-            <div class="r1" style={{ paddingRight: 10 }}>
+            <div class="r1 r1-m" style={{ paddingRight: 10 }}>
               <span class="l">할부</span>
               <div class="mchips" role="radiogroup" aria-label="할부">
                 {[1, 3, 6, 12, 0].map(m => {

@@ -458,9 +458,16 @@ private fun short(v: Long): String = when {
 @Composable
 private fun YearList(vm: LedgerViewModel, year: Int, all: List<EntryEntity>) {
     val c = LocalAppColors.current
+    // 처음 기록한 달 전 · 아직 안 온 달은 0원 줄을 쭉 늘어놓지 않음 (기록이 있으면 보임, 0.49.10)
+    val first = all.minOfOrNull { it.date } ?: "9999-12-31"
+    val nowEnd = vm.periods.end(vm.periods.period(java.time.LocalDate.now())).toString()
+    val months = (12 downTo 1).map { YearMonth.of(year, it) }.filter { ym ->
+        vm.inPeriod(all, ym).isNotEmpty() || (vm.periods.end(ym).toString() >= first && vm.periods.start(ym).toString() <= nowEnd)
+    }
+    if (months.isEmpty()) { EmptyNote("기록이 없어요", "${year}년에는 기록이 없어요."); return }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(c).padding(vertical = 6.dp)) {
-        for (m in 12 downTo 1) {
-            val ym = YearMonth.of(year, m)
+        for (ym in months) {
+            val m = ym.monthValue
             val s = vm.summary(vm.inPeriod(all, ym))
             Row(Modifier.fillMaxWidth().clickable { vm.openMonth(ym) }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.width(72.dp)) {

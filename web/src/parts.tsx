@@ -41,7 +41,7 @@ export function Badge({ category, icon, kind, size = 40, author }: { category: s
   const t = toneIndex(root, kind)
   const bg = t < 0 ? 'var(--card2)' : `var(--t${t}b)`
   const fg = t < 0 ? 'var(--transfer)' : `var(--t${t}f)`
-  const label = kind === Kind.TRANSFER ? '↔' : icon || (root ? [...root][0] : '·')
+  const label = kind === Kind.TRANSFER ? '↔' : icon || (root ? [...root][0] : '?') // 분류 미정은 물음표 (0.55.2)
   return (
     <span class="badge" style={{ width: size, height: size, borderRadius: size * 0.35, background: bg, color: fg, fontSize: size * 0.38 }}>
       {label}
@@ -284,7 +284,8 @@ export function ToastHost() {
   }, [])
   if (!t) return null
   return (
-    <div class={t.action ? 'toast act' : 'toast'} role="status">
+    // 되돌리기 바가 떠 있으면 그 위로 올려 겹치지 않게 (0.55.2)
+    <div class={(t.action ? 'toast act' : 'toast') + (document.querySelector('.undobar') ? ' up' : '')} role="status">
       <span>{t.text}</span>
       {t.action && <button onClick={() => { const a = t.action!; setT(null); a.run() }}>{t.action.label}</button>}
     </div>

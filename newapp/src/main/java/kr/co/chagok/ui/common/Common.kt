@@ -243,7 +243,7 @@ fun CategoryBadge(root: String, icon: String, kind: Int, size: Dp = 40.dp) {
         kind == 2 -> "↔"
         icon.isNotEmpty() -> icon
         root.isNotEmpty() -> root.substring(0, root.offsetByCodePoints(0, 1))
-        else -> "·"
+        else -> "?" // 분류를 아직 안 고름 (0.49.10, 점 하나는 깨진 그림처럼 보였음)
     }
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.35f)).background(bg), contentAlignment = Alignment.Center) {
         Text(label, color = fg, fontSize = (size.value * 0.38f).sp, fontWeight = FontWeight.ExtraBold)

@@ -8,7 +8,7 @@ import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
 import { deleteFamily, deleteInvite, leave, makeInvite, myInvite, reason, removeMember, rename, saveLedgerConfig, showCode, signOut } from './store'
 
-export const VERSION = '0.55.1'
+export const VERSION = '0.55.2'
 
 const Back = TopBar
 
@@ -341,7 +341,7 @@ export function SearchPage({ onBack, onEdit }: { onBack: () => void; onEdit: (e:
           {q.text && <button class="icon-btn" style={{ width: 36, height: 36, color: 'var(--mut)' }} aria-label="지우기" onClick={() => setQ({ ...q, text: '' })}><Icon name="close" size={18} /></button>}
         </label>
       </div>
-      <div class="favs" style={{ padding: '4px 16px', marginTop: 0, gap: 8 }}>
+      <div class="favs srch-filters" style={{ padding: '4px 16px', marginTop: 0, gap: 8 }}>
         {chip(PERIOD_LABELS[q.period], q.period !== 'all', () => setSheet('period'))}
         {chip(q.category ? q.category.replace(' › ', ' · ') : '분류', !!q.category, () => setSheet('category'))}
         {chip(q.account ? names(q.account) : '자산', !!q.account, () => setSheet('account'))}

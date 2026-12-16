@@ -384,7 +384,7 @@ export function InstallmentPage({ id, onClose, onEdit }: { id: string; onClose: 
           </button>
         )
       })}
-      {!i.closed && remaining > 0 && <button class="bigbtn ink" onClick={() => setAsk('payoff')}>남은 {numFmt(remaining)}원 한 번에 정리</button>}
+      {!i.closed && remaining > 0 && <button class="bigbtn soft" onClick={() => setAsk('payoff')}>남은 {numFmt(remaining)}원 한 번에 정리</button>}
 
       {ask === 'payoff' && <ConfirmSheet title="남은 금액을 한 번에 정리할까요?" text={`오늘 날짜로 ${won(remaining)} 내역을 하나 넣고, 앞으로 회차는 더 들어가지 않아요.`} confirm="정리하기"
         onConfirm={() => { payOffInstallment(i, remaining); setAsk('') }} onClose={() => setAsk('')} />}

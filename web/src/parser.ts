@@ -175,7 +175,7 @@ function party(body: string, title: string): string {
       !/(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|거래일시|거래시간|고객|발신|수신|이용안내|내역|확인해|감사합니다|[*●•])/s.test(r) &&
       !/(?:카드|은행)(?:알림)?$/.test(r) && !/^\[.*\]$/.test(r) && !/^[\d\s:/.*(),-]+$/.test(r) && !BANK.test(r)) {
       const c = cleanParty(r)
-      if (c) found.add(c)
+      if (c.length >= 2) found.add(c) // 가림 뒤 남은 '총' 같은 한 글자 조각은 이름 아님
     }
   }
   if (found.size === 1) return [...found][0]
@@ -184,7 +184,7 @@ function party(body: string, title: string): string {
   for (const raw of body.split(LINES)) {
     for (const p of [MONEY, TIME]) for (const m of raw.matchAll(p())) {
       const t = cleanParty(raw.slice(m.index! + m[0].length).replace(/^\s*\((?:일시불|할부[^)]*|\d+개월)\)/, '').trim().replace(ACCOUNT_HEAD, '').replace(/\s+(?:승인|결제|사용)$/, '').replace(MASKED_TAIL, '').trim())
-      if (t && t.length <= 40 && !/(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|[*●•])/.test(t) && !/^[\d\s:/.*(),-]+$/.test(t) && !BANK.test(t)) tails.add(t)
+      if (t && t.length <= 40 && !/(입금|출금|승인|결제|취소|환불|송금|이체|잔액|누적|누계|한도|포인트|일시불|할부|계좌|[*●•])/.test(t) && !/^[\d\s:/.*(),-]+$/.test(t) && !BANK.test(t) && t.length >= 2) tails.add(t)
     }
   }
   if (tails.size) return tails.size === 1 ? [...tails][0] : ''

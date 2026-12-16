@@ -178,7 +178,7 @@ object NotificationParser {
                 !r.contains(Regex("(?:카드|은행)(?:알림)?$")) && !r.matches(Regex("^\\[.*\\]$")) && !NUMBERS_ONLY.matches(r) && !BANK.matches(r)
             ) {
                 val c = cleanParty(r)
-                if (c.isNotEmpty()) found += c
+                if (c.length >= 2) found += c // 가림 뒤 남은 '총' 같은 한 글자 조각은 이름 아님
             }
         }
         if (found.size == 1) return found.first()
@@ -189,7 +189,7 @@ object NotificationParser {
             while (mm.find()) {
                 val t = cleanParty(raw.substring(mm.end()).replace(Regex("^\\s*\\((?:일시불|할부[^)]*|\\d+개월)\\)"), "").trim()
                     .replace(ACCOUNT_HEAD, "").replace(Regex("\\s+(?:승인|결제|사용)$"), "").replace(MASKED_TAIL, "").trim())
-                if (t.isNotEmpty() && t.length <= 40 && !BAD_TAIL.matches(t) && !NUMBERS_ONLY.matches(t) && !BANK.matches(t)) tails += t
+                if (t.isNotEmpty() && t.length <= 40 && !BAD_TAIL.matches(t) && !NUMBERS_ONLY.matches(t) && !BANK.matches(t) && t.length >= 2) tails += t
             }
         }
         if (tails.isNotEmpty()) return if (tails.size == 1) tails.first() else ""

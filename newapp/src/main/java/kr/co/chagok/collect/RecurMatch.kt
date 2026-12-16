@@ -168,9 +168,9 @@ object RecurMatch {
 
     private fun kindName(k: Int) = if (k == Kind.INCOME) "income" else "expense"
 
-    /** 회차 창 '이미 적은 내역': 알림 후보와 같은 규칙(앞뒤 7일, ±30% 이거나 이름) */
+    /** 회차 창 '이미 적은 내역': 앞뒤 7일, 이름이 맞거나 금액이 똑같은 것만 (0.49.1: 내역은 많아서 ±30% 는 엉뚱한 게 뜸) */
     fun entryCandidates(s: ScheduleEntity, date: String, free: List<EntryEntity>) =
-        candidates(s, date, free, { kindName(it.kind) }, { it.amount }, { it.counterparty }, { it.date }, { it.note })
+        candidates(s, date, free.filter { it.amount == s.amount || sameName(it.counterparty, s) || sameName(it.note, s) }, { kindName(it.kind) }, { it.amount }, { it.counterparty }, { it.date }, { it.note })
 
     data class Link(val schedule: ScheduleEntity, val date: String, val entry: EntryEntity, val prev: ScheduleRunEntity?)
 

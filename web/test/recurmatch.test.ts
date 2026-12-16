@@ -156,7 +156,7 @@ describe('정기지출과 같은 문자', () => {
     expect(links([{ ...lg, createdBy: 'A' }], [], new Set(['A']), new Set(), [wife])).toHaveLength(1) // 나간 사람 것은 공통
   })
   it('회차 창: 이미 적은 내역 후보', () => {
-    const list = entryCandidates(water, '2026-12-10', freeEntries([lg, ent('e3', { amount: 30000, note: '마트' }), ent('e5', { amount: 50000, note: '정수기 구독료 12월', date: '2026-12-15' })], rd()))
+    const list = entryCandidates(water, '2026-12-10', freeEntries([lg, ent('e3', { amount: 30000, note: '마트' }), ent('e6', { amount: 47000, note: '통닭' }), ent('e5', { amount: 50000, note: '정수기 구독료 12월', date: '2026-12-15' })], rd()))
     expect(list.map(x => [x.item.id, x.why])).toEqual([['e5', '이름이 맞아요 · 1,100원 차이 · 5일 늦게'], ['e1', '금액이 같아요 · 같은 날']])
   })
 

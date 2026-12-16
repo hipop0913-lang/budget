@@ -425,9 +425,10 @@ export function freeEntries(entries: Entry[], r: RecurData): Entry[] {
   return entries.filter(e => (e.kind === Kind.EXPENSE || e.kind === Kind.INCOME) && e.amount > 0 && !used.has(e.id) && !e.id.startsWith('sch_') && !e.id.startsWith('ins_'))
 }
 
-/** 회차 창 '이미 적은 내역': 알림 후보와 같은 규칙(앞뒤 7일, ±30% 이거나 이름) */
+/** 회차 창 '이미 적은 내역': 앞뒤 7일, 이름이 맞거나 금액이 똑같은 것만 (0.54.1: 내역은 많아서 ±30% 는 엉뚱한 게 뜸) */
 export function entryCandidates(s: Schedule, date: string, free: Entry[]): { item: Entry; why: string }[] {
-  const items = free.map(e => ({ e, kind: e.kind === Kind.INCOME ? 'income' : 'expense', amount: e.amount, party: e.counterparty, alt: e.note, date: e.date }))
+  const items = free.filter(e => e.amount === s.amount || sameScheduleName(e.counterparty, s) || sameScheduleName(e.note, s))
+    .map(e => ({ e, kind: e.kind === Kind.INCOME ? 'income' : 'expense', amount: e.amount, party: e.counterparty, alt: e.note, date: e.date }))
   return occurrenceCandidates(s, date, items).map(({ item, why }) => ({ item: item.e, why }))
 }
 

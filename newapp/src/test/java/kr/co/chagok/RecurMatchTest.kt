@@ -221,7 +221,7 @@ class RecurMatchTest {
     }
 
     @Test fun occurrenceSheet_writtenCandidates() {
-        val free = RecurMatch.freeEntries(listOf(lg, ent(103, 30_000, "마트"), ent(105, 50_000, "정수기 구독료 12월", "2026-12-15")), emptyList(), emptyList())
+        val free = RecurMatch.freeEntries(listOf(lg, ent(103, 30_000, "마트"), ent(106, 47_000, "통닭"), ent(105, 50_000, "정수기 구독료 12월", "2026-12-15")), emptyList(), emptyList())
         assertEquals(listOf(105L to "이름이 맞아요 · 1,100원 차이 · 5일 늦게", 101L to "금액이 같아요 · 같은 날"),
             RecurMatch.entryCandidates(water, "2026-12-10", free).map { it.item.id to it.why })
     }

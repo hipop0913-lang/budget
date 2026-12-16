@@ -44,7 +44,7 @@ svg { display: block; flex: none; }
 /* 아래 탭 높이: 아이폰은 홈 막대 영역 안쪽으로 조금 내림 (0.54.5) */
 :root { --navlift: max(12px, calc(env(safe-area-inset-bottom) - 12px)); }
 .page { padding-bottom: calc(var(--navlift) + 96px); }
-.card { background: var(--card); border-radius: 22px; }
+.card { background: var(--card); border-radius: 18px; } /* 카드 모서리 · 안쪽 여백 16 은 앱과 같게 (0.54.6) */
 .row { display: flex; align-items: center; }
 .grow { flex: 1; min-width: 0; }
 .sub { color: var(--sub); }
@@ -625,25 +625,27 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .spend .sp-bar .track > div { height: 100%; border-radius: 6px; background: var(--pri); }
 .spend .sp-bar b { font-size: 14px; font-weight: 700; }
 .spend .sp-line { height: 1px; background: var(--line); margin-top: 14px; }
-.spend .sp-use { display: flex; align-items: center; width: 100%; margin-top: 12px; min-height: 40px; border-radius: 10px; text-align: left; }
+/* 여백 (0.54.6, 앱과 같음): 구분선 → 제목 14 · 제목 → 하루에 8 · 펼친 상자 안 위아래 12 */
+.spend .sp-use { display: flex; align-items: center; width: 100%; margin-top: 8px; padding: 6px 0; border-radius: 10px; text-align: left; }
 .spend .sp-use b { font-size: 17px; font-weight: 800; color: var(--ink); }
-.spend .sp-use .chev { color: var(--sub); font-size: 14px; font-weight: 700; }
+.spend .sp-use .chev { color: var(--sub); font-size: 14px; font-weight: 400; }
 .spend .sp-use strong { font-size: 20px; font-weight: 800; }
-.spend .sp-more { margin-top: 8px; background: var(--card2); border-radius: 12px; padding: 4px 12px 10px; }
-.spend .sp-stat { display: flex; align-items: center; padding-top: 6px; font-size: 14px; color: var(--sub); }
+.spend .sp-more { margin: 4px 0 6px; background: var(--card2); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.spend .sp-stat { display: flex; align-items: center; font-size: 14px; color: var(--sub); }
 .spend .sp-stat span { flex: 1; }
 .spend .sp-stat b { font-size: 15px; font-weight: 700; }
-.spend .sp-stat.big { padding-top: 12px; }
+.spend .sp-stat.big { padding-top: 14px; }
 .spend .sp-stat.big span { color: var(--ink); font-size: 16px; font-weight: 700; }
 .spend .sp-stat.big b { font-size: 20px; font-weight: 800; }
-.spend .sp-day { color: var(--sub); font-size: 14px; margin-top: 6px; }
+.spend .sp-day { color: var(--sub); font-size: 14px; margin-top: 2px; }
 .spend .sp-day b { color: var(--save); font-weight: 800; }
 .spend .sp-day.over { color: var(--pri-ink); font-size: 13px; font-weight: 700; }
-.dsec { margin: 12px 16px 0; border-radius: 18px; padding: 6px 8px 8px 16px; }
+/* 보이는 안쪽 여백 위 · 아래 · 좌우 16 (제목 줄은 48 높이라 위는 4만) */
+.dsec { margin: 12px 16px 0; border-radius: 18px; padding: 4px 8px 8px 16px; }
 .dsec .hd { display: flex; align-items: center; }
 .dsec h2 { margin: 0 0 0 8px; font-size: 16px; font-weight: 800; color: var(--ink); }
 .dsec .badge-w { margin-left: 8px; color: var(--warn); font-size: 13px; font-weight: 800; }
-.dsec .more { min-height: 48px; padding: 0 10px; border-radius: 10px; color: var(--sub); font-size: 13px; font-weight: 700; }
+.dsec .more { min-height: 48px; padding: 0 8px; border-radius: 10px; color: var(--sub); font-size: 13px; font-weight: 700; }
 .dsec .bd { padding-right: 8px; }
 .dsec .bd > * + * { border-top: 1px solid var(--line); }
 .dsec .dempty { color: var(--sub); font-size: 14px; padding: 12px 0; }
@@ -698,7 +700,7 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 
 /* 설정 (0.48.0) */
 .setnote { color: var(--mut); font-size: 12px; margin: 10px 22px; }
-.ms-now { margin: 8px 16px; padding: 18px; }
+.ms-now { margin: 8px 16px; padding: 16px; }
 .ms-grid { margin: 4px 16px; padding: 10px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .ms-grid button { height: 42px; border-radius: 12px; font-size: 15px; color: var(--ink); }
 .ms-grid button.on { background: var(--pri); color: var(--on-pri); font-weight: 800; }
@@ -722,7 +724,7 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .fam-m .grow { display: flex; flex-direction: column; }
 .fam-m b { font-size: 16px; font-weight: 700; }
 .fam-m small { font-size: 13px; }
-.fam-inv { margin: 12px 16px 0; padding: 18px; }
+.fam-inv { margin: 12px 16px 0; padding: 16px; }
 .fam-inv b { font-size: 15px; font-weight: 800; }
 .fam-inv .code { font-size: 34px; font-weight: 900; letter-spacing: 4px; margin-top: 8px; }
 .fam-kick { display: block; width: 100%; text-align: left; margin-top: 18px; padding: 14px 0; color: var(--pri-ink); font-size: 17px; font-weight: 800; }

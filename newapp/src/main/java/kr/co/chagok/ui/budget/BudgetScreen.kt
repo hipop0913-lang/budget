@@ -199,7 +199,7 @@ private fun WholeCard(month: YearMonth, whole: Long, spent: Long, fixedDone: Lon
     val other = spent - fixedPart
     val left = whole - spent
     val soft = c.pri.copy(alpha = 0.35f)
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp).card(c).clickable(role = Role.Button, onClick = onEdit).padding(18.dp)
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp).card(c).clickable(role = Role.Button, onClick = onEdit).padding(16.dp)
         .semantics {
             contentDescription = if (whole > 0) "${month.monthValue}월 예산 ${num(whole)}원, 정기지출 ${num(fixedPart)}원, 그 외 ${num(other)}원, " +
                 (if (left >= 0) "남은 돈 ${num(left)}원" else "${num(-left)}원 넘음") + ", 눌러서 바꾸기" else "전체 예산 정하기"

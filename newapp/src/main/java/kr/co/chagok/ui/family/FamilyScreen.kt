@@ -142,7 +142,7 @@ private fun SignedOut(family: Family, ui: FamilyUi) {
                 Box(Modifier.offset(x = (-16).dp).size(52.dp).clip(CircleShape).background(c.card2), contentAlignment = Alignment.Center) { Icon(Icons.Plus, c.mut, 22.dp) }
             }
             Text("각자 적어도\n한 가계부로 모여요", color = c.ink, fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 22.dp))
-            Column(Modifier.fillMaxWidth().padding(top = 22.dp).card(c).padding(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 22.dp).card(c).padding(16.dp)) {
                 Text("같이 보는 것", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Check(true, "내역 · 분류 · 자산 · 예산 · 정기지출 · 할부 · 메모")
                 Text("내 폰에만 남는 것", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
@@ -324,7 +324,7 @@ private fun backupTime(b: FamilyBackup): String =
 @Composable
 private fun BigChoice(title: String, sub: String, bg: Color, ink: Color, mark: String, onClick: () -> Unit) {
     val c = LocalAppColors.current
-    Row(Modifier.fillMaxWidth().card(c).clickable(onClick = onClick).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().card(c).clickable(onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(50.dp).clip(RoundedCornerShape(16.dp)).background(bg), contentAlignment = Alignment.Center) {
             Text(mark, color = ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         }
@@ -529,7 +529,7 @@ private fun InFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean)
         // 초대 코드 (관리자)
         if (ui.isOwner) {
             val inv = ui.invite?.takeIf { it.valid() }
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(16.dp)) {
                 if (inv == null) {
                     Text("가족 초대하기", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                     Pill("초대 코드 만들기", c.ink, c.card, Modifier.fillMaxWidth().padding(top = 14.dp), enabled = !ui.busy) { run("코드를 만들지", { family.makeInvite() }) }

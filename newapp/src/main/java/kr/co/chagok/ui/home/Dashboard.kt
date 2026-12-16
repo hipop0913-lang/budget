@@ -222,16 +222,18 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
             return@Column
         }
         val usable = b.usable ?: 0
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onToggle)
+        // 여백 (0.49.5): 구분선 → 제목 14 · 제목 → 하루에 8 · 펼친 상자 안 위아래 12 로 같게
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onToggle).padding(vertical = 6.dp)
             .semantics(mergeDescendants = true) { contentDescription = "쓸 수 있는 돈 ${num(usable)}원, " + if (open) "남은 예산 · 지출 예정 접기" else "남은 예산 · 지출 예정 펼치기" },
             verticalAlignment = Alignment.CenterVertically) {
             Text("쓸 수 있는 돈", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-            Text(if (open) " ⌃" else " ⌄", color = c.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(if (open) " ▴" else " ▾", color = c.sub, fontSize = 14.sp) // 달 고르기 ▾ 와 같은 표시
             Spacer(Modifier.weight(1f))
             Text((if (usable < 0) "-" else "") + num(kotlin.math.abs(usable)) + "원", color = if (usable < 0) c.pri else c.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
         }
         androidx.compose.animation.AnimatedVisibility(open) {
-            Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(c.card2).padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp).clip(RoundedCornerShape(12.dp)).background(c.card2).padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Stat(if (left >= 0) "남은 예산" else "예산 초과", (if (left < 0) "-" else "") + num(kotlin.math.abs(left)) + "원", if (left >= 0) c.ink else c.pri)
                 Stat("지출 예정", (if (b.upcoming > 0) "-" else "") + (if (b.upcomingApprox) "약 " else "") + num(b.upcoming) + "원", c.sub)
             }
@@ -240,8 +242,8 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
             append("하루에 ")
             withStyle(SpanStyle(color = c.save, fontWeight = FontWeight.ExtraBold)) { append(num(b.perDay) + "원") }
             append(" 쓸 수 있어요 · ${b.daysLeft}일")
-        }, color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
-        else if (usable < 0) Text("지출 예정까지 더하면 예산을 넘어요", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+        }, color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+        else if (usable < 0) Text("지출 예정까지 더하면 예산을 넘어요", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -255,7 +257,7 @@ internal fun waitingExpenses(plan: kr.co.chagok.ui.recur.Plan, start: LocalDate,
 @Composable
 private fun Stat(label: String, value: String, color: androidx.compose.ui.graphics.Color, big: Boolean = false) {
     val c = LocalAppColors.current
-    Row(Modifier.fillMaxWidth().padding(top = if (big) 12.dp else 6.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = if (big) 14.dp else 0.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = if (big) c.ink else c.sub, fontSize = if (big) 16.sp else 14.sp, fontWeight = if (big) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f))
         Text(value, color = color, fontSize = if (big) 20.sp else 15.sp, fontWeight = if (big) FontWeight.ExtraBold else FontWeight.Bold)
     }
@@ -264,14 +266,15 @@ private fun Stat(label: String, value: String, color: androidx.compose.ui.graphi
 @Composable
 private fun Section(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, more: String, onMore: () -> Unit, badge: String = "", content: @Composable () -> Unit) {
     val c = LocalAppColors.current
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c, 18.dp).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 8.dp)) {
+    // 여백 (0.49.5): 보이는 안쪽 여백 위 · 아래 · 좌우 16 (제목 줄은 누르기 쉽게 48 높이라 위는 4만)
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c, 18.dp).padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, c.ink, 20.dp)
             Text(title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp).semantics { heading() })
             if (badge.isNotEmpty()) Text(badge, color = warnColor(c), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
             Spacer(Modifier.weight(1f))
             Text(more, color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onMore).padding(horizontal = 10.dp, vertical = 15.dp)
+                modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onMore).padding(horizontal = 8.dp, vertical = 15.dp)
                     .semantics { contentDescription = "$title $more" })
         }
         Column(Modifier.padding(end = 8.dp)) { content() }

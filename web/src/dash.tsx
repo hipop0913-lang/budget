@@ -147,7 +147,7 @@ function SpendCard({ b, cmp, current, future, month, onBudget, open, onToggle }:
       ) : <>
         <button class="sp-use" aria-expanded={open} aria-label={`쓸 수 있는 돈 ${numFmt(usable)}원, 남은 예산 · 지출 예정 ${open ? '접기' : '펼치기'}`}
           onClick={e => { e.stopPropagation(); onToggle() }}>
-          <b>쓸 수 있는 돈</b><span class="chev">{open ? ' ⌃' : ' ⌄'}</span><span class="grow" />
+          <b>쓸 수 있는 돈</b><span class="chev">{open ? ' ▴' : ' ▾'}</span><span class="grow" />
           <strong style={{ color: usable < 0 ? 'var(--pri)' : 'var(--ink)' }}>{signed(usable)}</strong>
         </button>
         {open && (

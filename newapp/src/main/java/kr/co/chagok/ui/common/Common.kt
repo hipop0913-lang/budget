@@ -251,7 +251,7 @@ fun CategoryBadge(root: String, icon: String, kind: Int, size: Dp = 40.dp) {
 }
 
 /** 둥근 흰 카드 */
-fun Modifier.card(c: AppColors, radius: Dp = 22.dp): Modifier = this.clip(RoundedCornerShape(radius)).background(c.card)
+fun Modifier.card(c: AppColors, radius: Dp = 18.dp): Modifier = this.clip(RoundedCornerShape(radius)).background(c.card)
 
 /** 칸 나눔 전환 (목록/달력/월별/결산, 지출/수입/이체) */
 @Composable

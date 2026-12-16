@@ -112,7 +112,7 @@ fun MonthStartPage(current: Int, onPick: (Int) -> Unit, today: LocalDate = Local
     val m = p.period(today)
     val next = m.plusMonths(1)
     fun md(d: LocalDate) = "${d.monthValue}월 ${d.dayOfMonth}일"
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).card(c).padding(18.dp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).card(c).padding(16.dp)
         .semantics(mergeDescendants = true) {}) {
         Text("지금 한 달", color = c.sub, fontSize = 13.sp)
         Text("${md(p.start(m))} ~ ${md(p.end(m))}", color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 4.dp))
@@ -153,7 +153,7 @@ fun PhotosPage(on: Boolean, count: Int, bytes: Long, onPick: (Boolean) -> Unit, 
     val c = LocalAppColors.current
     val size = sizeLabel(bytes)
     // 백업 파일 미리보기: 무엇이 들어가는지
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).card(c).padding(18.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).card(c).padding(16.dp)) {
         Text("백업 파일에 들어가는 것", color = c.sub, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
         FileLine("내역 · 분류 · 자산 · 예산", "항상", true)

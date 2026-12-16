@@ -129,7 +129,7 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Segmented(listOf("지출", "수입", "이체"), kind, { kind = it; category = "" }, Modifier.padding(top = 4.dp), colors = listOf(c.pri, c.inc, c.transfer))
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp).card(c).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp).card(c).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 val root = category.substringBefore(" › ")
                 CategoryBadge(root, icons[(if (kind == Kind.INCOME) "1:" else "0:") + root] ?: "", kind, 44.dp)
                 Box(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -138,7 +138,7 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
                         cursorBrush = SolidColor(c.pri), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "일정 이름" })
                 }
             }
-            Column(Modifier.fillMaxWidth().padding(top = 10.dp).card(c)) {
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp).card(c)) {
                 Row(Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("금액", color = c.sub, fontSize = 13.sp, modifier = Modifier.width(64.dp))
                     Box(Modifier.weight(1f)) {
@@ -170,7 +170,7 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
             }
             if (own.inFamily) OwnerChips(own, owner) { owner = it }
             // 반복
-            Column(Modifier.fillMaxWidth().padding(top = 10.dp).card(c).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp).card(c).padding(16.dp)) {
                 Text("반복", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("매일", "매주", "매월", "매년").forEachIndexed { i, label ->
@@ -215,7 +215,7 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
                     " · " + Recur.label(freq, anchor), color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             // 그날이 오면
-            Column(Modifier.fillMaxWidth().padding(top = 10.dp).card(c).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp).card(c).padding(16.dp)) {
                 Text("그날이 오면", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
                 listOf(ScheduleMode.AUTO to ("자동으로 입력" to "그날 가계부에 바로 들어가요 (넷플릭스처럼 금액이 같을 때)"),
                     ScheduleMode.CONFIRM to ("확인하고 입력" to "정기·할부에 \"확인 필요\"로 알려주고 금액을 고쳐서 입력 (관리비처럼 금액이 바뀔 때)")).forEach { (m, t) ->
@@ -232,7 +232,7 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
                     }
                 }
             }
-            if (original != null) Row(Modifier.fillMaxWidth().padding(top = 10.dp).card(c).clickable { enabled = !enabled }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (original != null) Row(Modifier.fillMaxWidth().padding(top = 12.dp).card(c).clickable { enabled = !enabled }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("잠시 멈추기", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -287,7 +287,7 @@ private fun OwnerChips(own: kr.co.chagok.data.Ownership, owner: String, onPick: 
     val people = listOf("" to "가족 공통") + own.names.entries.sortedBy { it.key != own.me }.map { it.key to (it.value.ifBlank { "이름 없음" } + if (it.key == own.me) " (나)" else "") }
     // 가족을 나간 사람 것은 공통으로 보여 줌
     val current = if (owner.isNotEmpty() && owner !in own.names) "" else owner
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp).card(c).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).card(c).padding(16.dp)) {
         Text("누구 것", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {

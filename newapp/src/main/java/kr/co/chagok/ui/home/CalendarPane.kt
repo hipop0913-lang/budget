@@ -181,7 +181,7 @@ fun CalendarPane(
                 WeekCard(vm, all, selected)
             } else {
                 val drag = rememberDraggableState { d -> collapsed = (collapsed - d).coerceIn(0f, maxCollapse) }
-                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c)
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c)
                     .draggable(drag, Orientation.Vertical, onDragStopped = { snap() }).padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 4.dp)) {
                     val names = listOf("일", "월", "화", "수", "목", "금", "토")
                     Row(Modifier.fillMaxWidth().padding(bottom = 2.dp)) {

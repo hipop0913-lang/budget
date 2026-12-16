@@ -50,7 +50,7 @@ fun MonthNotes(vm: LedgerViewModel, month: YearMonth) {
     val all by vm.notes.collectAsStateWithLifecycle()
     val list = all.filter { it.month == month.toString() }
     var editing by remember { mutableStateOf<NoteEntity?>(null) }
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Note, c.ink, 18.dp)
             Text("${month.monthValue}월 메모", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 6.dp))

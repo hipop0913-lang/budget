@@ -115,7 +115,7 @@ fun CollectSettings(vm: LedgerViewModel, onBack: () -> Unit, onHistory: () -> Un
                 }
             }
             item {
-                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(vertical = 6.dp)) {
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(vertical = 6.dp)) {
                     Row(Modifier.fillMaxWidth().clickable(enabled = !access) { kr.co.chagok.ui.lock.AppLock.skipNext(); runCatching { context.startActivity(Collector.accessIntent()) } }.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text("알림 접근 권한", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -147,7 +147,7 @@ fun CollectSettings(vm: LedgerViewModel, onBack: () -> Unit, onHistory: () -> Un
                 }
             }
             item {
-                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(vertical = 4.dp)) {
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(vertical = 4.dp)) {
                     MenuRow("문자 내용 붙여넣기", "") { pasteText = ""; pasting = true }
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(c.line))
                     MenuRow("처리 내역", "", onHistory)

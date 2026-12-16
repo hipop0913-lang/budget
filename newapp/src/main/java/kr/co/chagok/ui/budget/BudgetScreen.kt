@@ -158,7 +158,7 @@ fun BudgetScreen(vm: LedgerViewModel, onRecur: () -> Unit = {}, onBack: () -> Un
             item { WholeCard(ym, whole, spentAll, fixed.done, byCategory.sumOf { it.amount }) { editing = "" } }
             item { FixedCard(ym, fixed, iconOf, onRecur) }
             item {
-                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(top = 16.dp, bottom = 8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(top = 16.dp, bottom = 8.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("분류별 예산", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                         Chip("+ 추가") { picking = true }
@@ -243,7 +243,7 @@ private fun Legend(color: Color, text: String) {
 @Composable
 private fun FixedCard(month: YearMonth, fixed: Fixed, iconOf: (String) -> String, onRecur: () -> Unit) {
     val c = LocalAppColors.current
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(top = 6.dp, bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(top = 6.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onRecur).padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 6.dp)
             .semantics(mergeDescendants = true) { contentDescription = "정기지출 ${month.monthValue}월 ${num(fixed.total)}원, 정기 일정 관리" },
             verticalAlignment = Alignment.CenterVertically) {

@@ -152,7 +152,7 @@ fun LockSettings(vm: LedgerViewModel, onBack: () -> Unit, onHideRecent: (Boolean
             Text("앱 잠금", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 2.dp))
         }
         ToggleCard("앱 잠금", "앱을 열 때 지문 · 얼굴 · 휴대폰 잠금으로 본인 확인", on) { toggleLock() }
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(16.dp).alpha(if (on) 1f else 0.45f)) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(16.dp).alpha(if (on) 1f else 0.45f)) {
             Text("다른 앱 갔다 오면", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AppLock.DELAYS.forEach { (v, label) ->
@@ -184,7 +184,7 @@ fun LockSettings(vm: LedgerViewModel, onBack: () -> Unit, onHideRecent: (Boolean
 @Composable
 private fun ToggleCard(title: String, sub: String, checked: Boolean, onToggle: () -> Unit) {
     val c = LocalAppColors.current
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).clickable(role = Role.Switch, onClick = onToggle).padding(horizontal = 16.dp, vertical = 14.dp)
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).clickable(role = Role.Switch, onClick = onToggle).padding(horizontal = 16.dp, vertical = 14.dp)
         .semantics { contentDescription = "$title, " + if (checked) "켜짐" else "꺼짐" }, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)

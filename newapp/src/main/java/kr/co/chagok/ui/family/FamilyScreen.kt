@@ -191,7 +191,7 @@ private fun NoFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean)
     var prev by remember { mutableStateOf<kr.co.chagok.family.Household?>(null) }
     LaunchedEffect(user.uid) { prev = family.findPrevious() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp).card(c).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp).card(c).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar("나", c.mut, 46.dp)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(user.name.ifEmpty { "Google 계정" }, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
@@ -505,7 +505,7 @@ private fun InFamily(family: Family, ui: FamilyUi, onRestore: (String, (Boolean)
             }
         }
         // 구성원
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(horizontal = 16.dp, vertical = 4.dp)) {
             ui.members.forEachIndexed { i, m ->
                 if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
                 val mine = m.uid == ui.user?.uid

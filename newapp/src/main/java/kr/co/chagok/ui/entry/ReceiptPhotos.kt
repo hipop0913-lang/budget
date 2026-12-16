@@ -121,7 +121,7 @@ fun ReceiptSection(photos: List<String>, onChange: (List<String>) -> Unit) {
         add(uris.take(Receipts.MAX - latest.value.size), false)
     }
 
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp).card(c, 18.dp).padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).card(c, 18.dp).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("영수증 사진", color = c.sub, fontSize = 13.sp, modifier = Modifier.weight(1f))
             if (photos.isNotEmpty()) Text("${photos.size} / ${Receipts.MAX}", color = c.mut, fontSize = 12.sp)

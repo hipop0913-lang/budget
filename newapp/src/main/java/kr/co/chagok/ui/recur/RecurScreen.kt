@@ -228,7 +228,7 @@ private fun InstallmentRow(i: InstallmentEntity, r: kr.co.chagok.ui.RecurData, m
         else -> Triple("예정", c.card2, c.sub)
     }
     val root = i.category.substringBefore(" › ")
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c, 18.dp).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp)
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c, 18.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp)
         .semantics { contentDescription = "${i.name} 할부 ${i.months}개월 중 ${done}회, 남은 ${won(left)}, $label" }, verticalAlignment = Alignment.Top) {
         Column(Modifier.width(34.dp).padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("${date.dayOfMonth}", color = if (finished) c.mut else c.ink, fontSize = 16.sp, fontWeight = FontWeight.Black)
@@ -273,7 +273,7 @@ private fun AddRow(t: String, onClick: () -> Unit) {
 @Composable
 private fun ListRow(icon: String, root: String, kind: Int, title: String, sub: String, amount: String, onClick: () -> Unit) {
     val c = LocalAppColors.current
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c, 18.dp).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp),
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c, 18.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         CategoryBadge(root, icon, kind, 36.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -298,7 +298,7 @@ private fun PlanRow(p: PlanItem, icons: Map<String, String>, onClick: () -> Unit
         PlanStatus.LATER -> Triple("예정", c.card2, c.sub)
     }
     val amountColor = when { p.status == PlanStatus.SKIPPED -> c.mut; p.kind == Kind.INCOME -> c.inc; p.kind == Kind.TRANSFER -> c.transfer; else -> c.pri }
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c, 18.dp).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp)
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c, 18.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp)
         .semantics { contentDescription = "${p.date.dayOfMonth}일 ${p.title} ${won(p.amount)}, $label" }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {

@@ -153,7 +153,7 @@ fun SearchScreen(vm: LedgerViewModel, onBack: () -> Unit, onEdit: (EntryEntity) 
                 if (result.hits.isEmpty()) item { Spacer(Modifier.height(10.dp)); EmptyNote("찾은 내역이 없어요", "다른 말로 찾거나 위의 칩을 풀어보세요.") }
                 byMonth.forEach { (m, hits) ->
                     item(key = "m$m") {
-                        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
                             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (m.year == thisYear) "${m.monthValue}월" else "${m.year}년 ${m.monthValue}월", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                                 val net = hits.sumOf { it.entry.incomeAmount - it.entry.expenseAmount }
@@ -277,7 +277,7 @@ private fun highlight(text: String, tokens: List<String>, c: AppColors): Annotat
 private fun Start(recent: List<String>, onPick: (String) -> Unit, onRemove: (String) -> Unit, onClear: () -> Unit) {
     val c = LocalAppColors.current
     Column(Modifier.fillMaxWidth()) {
-        if (recent.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c).padding(16.dp)) {
+        if (recent.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("최근 찾은 것", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                 Box(Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClear).padding(horizontal = 6.dp, vertical = 4.dp)) {
@@ -294,7 +294,7 @@ private fun Start(recent: List<String>, onPick: (String) -> Unit, onRemove: (Str
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(16.dp)) {
             Text("이렇게 찾아보세요", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
             listOf(
                 "스타벅스" to "내용 · 지출처 · 메모 · 분류 · 자산 이름",

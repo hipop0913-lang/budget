@@ -105,8 +105,8 @@ fun InstallmentDetail(vm: LedgerViewModel, installmentId: Long, onClose: () -> U
                     n == nextNumber -> Triple("다음 차례", c.priSoft, c.priInk)
                     else -> Triple("예정", c.card2, c.sub)
                 }
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp).card(c, 16.dp).clickable(enabled = entry != null) { entry?.let(onEdit) }
-                    .padding(horizontal = 14.dp, vertical = 12.dp).semantics { contentDescription = "${n}회 ${d.year}년 ${d.monthValue}월 ${d.dayOfMonth}일 ${won(Recur.partAmount(i.total, i.months, n))}, $label" },
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c, 18.dp).clickable(enabled = entry != null) { entry?.let(onEdit) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp).semantics { contentDescription = "${n}회 ${d.year}년 ${d.monthValue}월 ${d.dayOfMonth}일 ${won(Recur.partAmount(i.total, i.months, n))}, $label" },
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("${n}회", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
                     Text("${d.year}.${d.monthValue}.${d.dayOfMonth}", color = c.sub, fontSize = 13.sp, modifier = Modifier.weight(1f))

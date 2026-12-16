@@ -114,7 +114,7 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
         // 지금 달 vs 이전 완료 달 평균 (명세 3.3). 기본은 달 전체, "같은 날짜까지"는 월 중간 비교
         item {
             val current = month == vm.periods.period(LocalDate.now())
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(16.dp)) {
                 ModeTabs(sameDay, current) { sameDay = it; vm.settings.statsSameDay = it }
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp).height(IntrinsicSize.Min)) {
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
@@ -144,7 +144,7 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
         }
         // 분류별 지출 비교: 지금(코랄)과 평균(회색) 막대를 같은 눈금으로
         if (cmp.rows.isNotEmpty()) item {
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("분류별 지출 비교", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).semantics { heading() })
                     Legend(c.pri, "이번 달"); Spacer(Modifier.width(10.dp)); Legend(c.compare, if (cmp.months > 0) "${cmp.months}개월 평균" else "평균")
@@ -159,7 +159,7 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
         }
         // 최근 6달
         item {
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(16.dp)) {
                 Text("최근 6달", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 val months = (5 downTo 0).map { month.minusMonths(it.toLong()) }
                 val sums = months.map { m -> vm.inPeriod(data.entries, m).sumOf { it.expenseAmount } }
@@ -176,7 +176,7 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
 private fun FixedCard(fixed: Fixed, before: Long, icons: Map<String, String>, open: Boolean, onToggle: () -> Unit, onRecur: () -> Unit) {
     val c = LocalAppColors.current
     val purple = if (c.dark) Color(0xFF9B7BFF) else Color(0xFF7A5AF0)
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c)) {
         val d = fixed.total - before
         val compare = when { fixed.items.isEmpty() -> ""; before == 0L -> "지난달 없음"; d > 0 -> "지난달보다 ${num(d)}원 많음"; d < 0 -> "지난달보다 ${num(-d)}원 적음"; else -> "지난달과 동일" }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onToggle)

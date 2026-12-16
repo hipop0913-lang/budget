@@ -237,7 +237,7 @@ private fun InboxCard(item: InboxEntity, sg: kr.co.chagok.collect.Suggestion, ic
     val e = sg.entry
     val income = e.kind == Kind.INCOME
     val kc = when (e.kind) { Kind.INCOME -> c.inc; Kind.TRANSFER -> c.transfer; else -> c.pri }
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c).padding(horizontal = 16.dp, vertical = 14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(horizontal = 16.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppPill(item)
             Text(whenLabel(item.postedAt), color = c.mut, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
@@ -298,7 +298,7 @@ private fun androidx.compose.foundation.layout.RowScope.Btn(label: String, bg: C
 @Composable
 private fun HistoryRow(item: InboxEntity, merged: Boolean, onOriginal: () -> Unit, onRestore: () -> Unit, onUnsave: () -> Unit) {
     val c = LocalAppColors.current
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c, 18.dp).clickable(onClick = onOriginal).padding(horizontal = 14.dp, vertical = 12.dp),
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c, 18.dp).clickable(onClick = onOriginal).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

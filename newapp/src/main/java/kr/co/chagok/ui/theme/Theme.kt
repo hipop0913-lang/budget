@@ -51,14 +51,14 @@ val LightColors = AppColors(
 
 val DarkColors = AppColors(
     dark = true,
-    // 0.30.0 다크 팔레트 (명세 4장): 배경 #141416 · 카드 #202024 · 글자 #F4F4F5 · 보조 #B3B3B8 · 강조/지출 #ED8B7F · 수입/절약 #65BA9A · 비교 #88898F
+    // 0.30.0 다크 팔레트 (명세 4장): 배경 #141416 · 카드 #202024 · 글자 #F4F4F5 · 보조 #B3B3B8 · 강조/지출 #FF6B5F(0.49.8, 웹과 같게 · 더 선명하게) · 수입/절약 #65BA9A · 비교 #88898F
     bg = Color(0xFF141416), card = Color(0xFF202024), card2 = Color(0xFF2B2B30),
     ink = Color(0xFFF4F4F5), sub = Color(0xFFB3B3B8), mut = Color(0xFF8A8A90), line = Color(0xFF303036),
-    pri = Color(0xFFED8B7F), onPri = Color(0xFF1E1213), priSoft = Color(0x2EED8B7F), priInk = Color(0xFFF2A398),
-    expSoft = Color(0x2EED8B7F), expInk = Color(0xFFF2A398), incSoft = Color(0x2E7EA8EC), incInk = Color(0xFFA3C2F2), inc = Color(0xFF7EA8EC),
+    pri = Color(0xFFFF6B5F), onPri = Color.White, priSoft = Color(0x29FF6B5F), priInk = Color(0xFFFFB3AC),
+    expSoft = Color(0x29FF6B5F), expInk = Color(0xFFFFB3AC), incSoft = Color(0x2E7EA8EC), incInk = Color(0xFFA3C2F2), inc = Color(0xFF7EA8EC),
     transfer = Color(0xFFB3B3B8),
-    navBg = Color(0xFF202024), navInactive = Color(0xFFB3B3B8), navActiveBg = Color(0x2EED8B7F), navActiveInk = Color(0xFFED8B7F),
-    sunday = Color(0xFFED8B7F), saturday = Color(0xFF7EA8EC),
+    navBg = Color(0xFF202024), navInactive = Color(0xFFB3B3B8), navActiveBg = Color(0x29FF6B5F), navActiveInk = Color(0xFFFF6B5F),
+    sunday = Color(0xFFFF6B5F), saturday = Color(0xFF7EA8EC),
     save = Color(0xFF65BA9A), compare = Color(0xFF88898F),
     tones = listOf(
         Color(0xFF4A3325) to Color(0xFFFFC79A), Color(0xFF463C22) to Color(0xFFFFDB85), Color(0xFF2C3A57) to Color(0xFFC8D8FF),

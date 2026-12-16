@@ -297,8 +297,11 @@ private fun UpcomingRow(p: PlanItem, today: LocalDate, onClick: () -> Unit) {
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(p.title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (overdue) Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(warnColor(c)).padding(horizontal = 5.dp, vertical = 1.dp)) {
-                    Text("미확인", color = c.card, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                // 미확인 표시: 글자 위아래 빈 줄 높이를 잘라 납작하게 (0.49.7)
+                if (overdue) Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(5.dp)).background(warnColor(c)).padding(horizontal = 5.dp, vertical = 2.dp)) {
+                    Text("미확인", color = c.card, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                        style = androidx.compose.ui.text.TextStyle(lineHeight = 11.sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                            androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both)))
                 }
             }
             val who = p.schedule?.let { kr.co.chagok.ui.common.LocalOwnership.current.scheduleOwner(it) }

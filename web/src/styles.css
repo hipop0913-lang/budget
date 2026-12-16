@@ -656,7 +656,7 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .drow .t { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 15px; font-weight: 700; color: var(--ink); }
 .drow .m { color: var(--sub); font-size: 13px; }
 .drow .a { font-size: 15px; font-weight: 800; color: var(--ink); white-space: nowrap; }
-.chip-w { flex: none; background: var(--warn); color: var(--card); border-radius: 6px; padding: 1px 5px; font-size: 11px; font-weight: 800; }
+.chip-w { flex: none; background: var(--warn); color: var(--card); border-radius: 5px; padding: 2px 5px; font-size: 11px; font-weight: 800; line-height: 11px; } /* 납작하게 (0.54.9) */
 .mp-year { display: flex; align-items: center; justify-content: center; }
 .mp-year .round { width: 48px; height: 48px; }
 .mp-year b { width: 100px; text-align: center; font-size: 18px; font-weight: 800; }

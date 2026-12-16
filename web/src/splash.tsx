@@ -151,8 +151,11 @@ export function drawSplash(c: CanvasRenderingContext2D, t: number, w: number, h:
   if (t > 935) wordmark(c, t, paths)
 }
 
-/** 앱을 열 때 한 번. 끝나면 onDone */
-export function Splash({ onDone }: { onDone: () => void }) {
+/** 동작 줄이기: 움직이지 않는 로고를 잠깐 (0.54.8) */
+const STILL_HOLD = 700
+
+/** 앱을 열 때 한 번. 끝나면 onDone. still 이면 다 그려진 로고를 잠깐 보여 주고 사라짐 */
+export function Splash({ onDone, still = stillSplash() }: { onDone: () => void; still?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [fadeAt, setFadeAt] = useState<number | null>(null)
   const clock = useRef({ start: 0, skip: false })
@@ -163,7 +166,8 @@ export function Splash({ onDone }: { onDone: () => void }) {
     const frame = (now: number) => {
       const st = clock.current
       if (st.skip) { if (now - st.start < END) st.start = now - END; st.skip = false }
-      const t = now - st.start
+      // still: 처음부터 다 그려진 로고(END)에서 STILL_HOLD 만큼 머문 뒤 사라짐
+      const t = still ? END + Math.max(0, now - st.start - STILL_HOLD) : now - st.start
       const dpr = Math.min(3, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight
       if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr) }
       drawSplash(c, Math.min(t, END), w, h, dpr)
@@ -181,8 +185,10 @@ export function Splash({ onDone }: { onDone: () => void }) {
   )
 }
 
-/** 시작 화면을 보여 줄지: 움직임 줄이기 · 단축어로 열었을 때는 건너뜀 */
-export const wantSplash = () => {
-  try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false } catch { /* */ }
-  return !location.hash.startsWith('#sms=')
+/** 시작 화면을 보여 줄지: 단축어로 열었을 때만 건너뜀 (동작 줄이기면 움직이지 않는 로고, 0.54.8) */
+export const wantSplash = () => !location.hash.startsWith('#sms=') && !(window as { __moaNoSplash?: boolean }).__moaNoSplash // __moaNoSplash: 브라우저 시험용
+
+/** 동작 줄이기가 켜져 있으면 움직이지 않는 로고 */
+export const stillSplash = () => {
+  try { return matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false }
 }

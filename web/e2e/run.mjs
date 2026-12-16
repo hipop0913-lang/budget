@@ -75,7 +75,20 @@ const failures = []
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what) }
 try {
   for (const scheme of ['light', 'dark']) {
-    const ctx = await browser.newContext({ ...devices['iPhone 13'], colorScheme: scheme, locale: 'ko-KR', timezoneId: 'Asia/Seoul', reducedMotion: 'reduce' }) // 시작 화면 애니메이션은 건너뜀
+    if (scheme === 'light') {
+      // 동작 줄이기: 움직이지 않는 로고가 잠깐 보였다가 사라짐 (0.54.8)
+      const sc = await browser.newContext({ ...devices['iPhone 13'], locale: 'ko-KR', reducedMotion: 'reduce' })
+      const sp = await sc.newPage()
+      await sp.goto(URL)
+      check(await sp.locator('.splash').isVisible(), '동작 줄이기여도 시작 화면(정지 로고)이 보임')
+      await sp.waitForTimeout(400)
+      await sp.screenshot({ path: join(out, 'light-0-splash-still.png') })
+      await sp.locator('.splash').waitFor({ state: 'detached', timeout: 4000 })
+      check(true, '정지 로고는 1초 안에 사라짐')
+      await sc.close()
+    }
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], colorScheme: scheme, locale: 'ko-KR', timezoneId: 'Asia/Seoul', reducedMotion: 'reduce' })
+    await ctx.addInitScript(() => { window.__moaNoSplash = true }) // 시작 화면은 위에서 따로 봄
     const page = await ctx.newPage()
     page.on('pageerror', e => failures.push('page error: ' + e.message))
     page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') console.log('console:', m.text().slice(0, 200)) })

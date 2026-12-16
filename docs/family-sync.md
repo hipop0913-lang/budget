@@ -376,6 +376,8 @@ Vite + Preact + TypeScript, Firebase JS 10 (모듈식). 화면은 안드로이�
   (내역 id 가 `sch_{일정}_{날짜}` · `ins_{할부}_{회차}` 라 두 기기가 같은 날을 넣어도 한 건)
 - 카드번호 · 유효기간 · CVC 는 웹에서 넣거나 보지 않음(휴대폰 안에만)
 
+아이폰 실행 이미지(`web/public/launch/*.png`, `index.html` 의 apple-touch-startup-image): 시작 화면(`splash.tsx`) 마지막 장면을 기종 크기별로 찍은 것. 로고나 색을 바꾸면 `web/` 에서 `node scripts/launch-images.cjs` 로 다시 만든다. 아이폰은 홈 화면에 추가할 때 이미지를 받아 두므로, 바뀐 것을 보려면 홈 화면 아이콘을 지우고 다시 추가해야 할 수 있다.
+
 ### 12-4. 배포와 콘솔에서 할 일 (처음 한 번)
 
 cal. 의 Hosting 을 덮어쓰지 않도록 **차곡 전용 사이트**를 따로 만든다. 올리기는 GitHub Actions(`.github/workflows/web-deploy.yml`, 손으로 실행).

@@ -661,6 +661,7 @@ try {
       await page.locator('button.prow', { hasText: '정수기 구독료' }).click()
       const ownGroup = page.getByRole('radiogroup', { name: '누구 것' })
       check(await ownGroup.getByRole('radio', { name: '가족 공통' }).getAttribute('aria-checked') === 'true', 'dark: 기존 정기지출은 가족 공통')
+      check(await page.getByLabel('알림 이름', { exact: true }).inputValue() === '코웨이', "dark: 편집 화면 '알림 이름'에 기억한 가게 이름 (0.54.0)")
       await ownGroup.getByRole('radio', { name: '엄마' }).click()
       await page.getByRole('button', { name: '자산', exact: true }).click()
       await page.locator('.arow', { hasText: '엄마 국민카드' }).click()

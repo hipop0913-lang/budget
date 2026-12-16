@@ -284,7 +284,7 @@ export interface RecurMatch {
   entry?: Entry
   /** 금액이 똑같거나 가게 이름이 맞음: 일괄 저장에서 바로 합침 */
   strong: boolean
-  /** 묻지 않고 바로 합쳐도 되는 것: 이름이 맞거나, 금액이 똑같고 하루 안 */
+  /** 묻지 않고 바로 합쳐도 되는 것: 이름이 맞고 금액 ±10%, 또는 금액이 똑같고 하루 안 */
   auto?: boolean
 }
 
@@ -298,21 +298,49 @@ export const forMe = (s: Schedule, me: string, members: Set<string>) => !me || !
 export const MATCH_WINDOW = 5
 
 const normName = (s: string) => s.replace(/ /g, '').toLowerCase()
-export function sameScheduleName(party: string, s: Schedule): boolean {
-  const p = normName(party)
-  if (p.length < 2) return false
-  return [s.name, s.counterparty, s.note].map(normName).some(x => x.length >= 2 && (x.includes(p) || p.includes(x)))
+
+/** 가게 이름에서 뺄 흔한 말: 결제 방식 · 카드사 · 은행 (0.54.0). 'SKT(자동납부)(0000089)' → 'SKT' */
+const GENERIC_WORDS = /자동납부|자동이체|자동결제|정기결제|정기출금|출금이체|펌뱅킹|cms|일시불|체크승인|결제|승인|출금|입금|이체|납부|취소/gi
+const CARD_BANK = /(kb국민|국민|신한|우리|하나|삼성|현대|롯데|비씨|bc|nh농협|nh|농협|기업|ibk|씨티|sc제일|카카오|토스|케이|우체국|새마을|신협|수협|광주|전북|경남|부산|대구|제주)(카드|은행|뱅크)/gi
+export function cleanName(party: string): string {
+  return (party || '')
+    .replace(/\([^)]*\)?/g, m => ` ${m.replace(/[()]/g, '')} `)
+    .replace(CARD_BANK, ' ').replace(GENERIC_WORDS, ' ')
+    .replace(/[0-9*#\-_/.:,·…]{3,}/g, ' ')
+    .replace(/\s+/g, ' ').trim()
 }
+
+/** 문자 가게 이름과 정기지출 이름 · 알림 이름이 맞는지 (흔한 말을 빼고, 서로 포함). 맞으면 맞은 이름, 아니면 '' */
+export function nameHit(party: string, s: Schedule): string {
+  const raw = cleanName(party), p = normName(raw)
+  if (p.length < 2) return ''
+  return [s.name, s.counterparty, s.note].map(x => normName(cleanName(x))).some(x => x.length >= 2 && (x.includes(p) || p.includes(x))) ? raw : ''
+}
+export const sameScheduleName = (party: string, s: Schedule) => nameHit(party, s) !== ''
 /** ±10% */
 export const nearAmount = (amount: number, planned: number) => planned > 0 && amount > 0 && Math.abs(amount - planned) * 10 <= planned
 /** 금액이 맞는지: ±10%, 이름이 맞으면 절반~두 배(요금이 바뀌는 정기지출) */
 export const amountOk = (amount: number, planned: number, named: boolean) =>
   nearAmount(amount, planned) || (named && planned > 0 && amount > 0 && amount * 2 >= planned && amount <= planned * 2)
 
-/** 합친 뒤 기억할 이름: 정기지출 거래처가 비어 있고, 이름이 아직 안 맞을 때만 */
+/**
+ * 합친 뒤 기억할 이름: 흔한 말을 뺀 가게 이름. 정기지출 알림 이름이 비었거나 흔한 말뿐일 때만(0.54.0),
+ * 이름이 아직 안 맞을 때만
+ */
 export function learnName(s: Schedule, party: string): string | null {
-  const p = (party || '').trim()
-  return p.length >= 2 && !(s.counterparty || '').trim() && !sameScheduleName(p, s) ? p : null
+  const p = cleanName(party)
+  return p.length >= 2 && cleanName(s.counterparty || '').length < 2 && !sameScheduleName(p, s) ? p : null
+}
+
+/** 카드에 쓰는 이유 한 줄: 이름이 맞아요(SKT) · 30,310원 차이 · 2일 늦게 */
+export function matchWhy(m: RecurMatch, amount: number, party: string, date: string): string {
+  const hit = nameHit(party, m.schedule)
+  const dist = /^\d{4}-\d{2}-\d{2}$/.test(date) ? daysBetween(m.date, date) : 0
+  return [
+    hit ? `이름이 맞아요(${hit})` : '',
+    amount === m.schedule.amount ? '금액이 같아요' : `${Math.abs(amount - m.schedule.amount).toLocaleString('ko-KR')}원 차이`,
+    dist === 0 ? '같은 날' : dist < 0 ? `${-dist}일 먼저` : `${dist}일 늦게`,
+  ].filter(Boolean).join(' · ')
 }
 
 /**
@@ -333,7 +361,8 @@ export function recurMatch(kind: string, amount: number, party: string, date: st
       const run = runs.get(runId(s.id, at))
       const dist = Math.abs(daysBetween(date, at))
       const strong = amount === s.amount || named
-      const auto = named || (amount === s.amount && dist <= 1)
+      // 0.54.0: 이름만 맞고 금액이 ±10% 넘게 다르면 묻기만 (바로 합치지 않음)
+      const auto = (named && nearAmount(amount, s.amount)) || (amount === s.amount && dist <= 1)
       let m: RecurMatch | null = null
       if (!run) m = { schedule: s, date: at, state: at > today ? 'EARLY' : 'WAITING', strong, auto }
       else if (run.state === 'pending') m = { schedule: s, date: at, state: 'WAITING', strong, auto }
@@ -406,7 +435,7 @@ export interface EntryLink { schedule: Schedule; date: string; entry: Entry; pre
 
 /**
  * 알아서 연결할 것: 확인 전(기록 없음 · 확인 대기) 회차와 아직 안 묶인 내역 중
- * 금액이 똑같고 하루 안이거나, 이름이 맞고 금액이 절반~두 배이며 5일 안인 것. 매일 반복 · 이체 일정은 뺌.
+ * 금액이 똑같고 하루 안이거나, 이름이 맞고 금액 ±10% 이며 5일 안인 것. 매일 반복 · 이체 일정은 뺌.
  * 회차는 40일 전 ~ 5일 뒤. 한 회차에 한 건, 한 내역은 한 회차에만. 이름 → 금액 똑같음 → 날짜 차이 순으로 먼저 묶음.
  * 다른 구성원 것인 일정은 그 사람이 쓴(또는 쓴 사람이 없는) 내역만. 되돌린 내역(skip)은 다시 안 묶음
  */
@@ -426,7 +455,7 @@ export function entryLinks(r: RecurData, entries: Entry[], today: string, member
         const dist = Math.abs(daysBetween(at, e.date))
         const named = sameScheduleName(e.counterparty, s) || sameScheduleName(entryName(e), s)
         const exact = e.amount === s.amount
-        if (!((exact && dist <= 1) || (named && dist <= MATCH_WINDOW && amountOk(e.amount, s.amount, true)))) continue
+        if (!((exact && dist <= 1) || (named && dist <= MATCH_WINDOW && nearAmount(e.amount, s.amount)))) continue
         pairs.push([{ schedule: s, date: at, entry: e, prev: run }, named, exact, dist])
       }
     }

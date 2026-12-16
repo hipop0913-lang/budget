@@ -265,6 +265,7 @@ private fun InboxCard(item: InboxEntity, sg: kr.co.chagok.collect.Suggestion, ic
             Column(Modifier.padding(start = 8.dp)) {
                 Text("정기지출 '${rm.schedule.name}'와 같아요", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(kr.co.chagok.collect.RecurMatch.describe(rm, item.amount), color = c.sub, fontSize = 12.sp)
+                Text(kr.co.chagok.collect.RecurMatch.why(rm, item.amount, item.party, item.date), color = c.mut, fontSize = 12.sp)
             }
         }
         if (sg.note.isNotEmpty()) Text("ⓘ " + sg.note, color = Color(0xFF8A5A00), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))

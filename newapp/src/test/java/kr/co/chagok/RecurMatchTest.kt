@@ -71,7 +71,7 @@ class RecurMatchTest {
 
     @Test fun namedMatch_allowsHalfToDouble() {
         val kt = findR(82_000, "2026-12-12", "KT통신요금", "expense", listOf(phone))!!
-        assertEquals("통신요금", kt.schedule.name); assertTrue(kt.strong); assertTrue(kt.auto)
+        assertEquals("통신요금", kt.schedule.name); assertTrue(kt.strong); assertFalse(kt.auto) // 0.49.0: 금액이 ±10% 넘게 달라 묻기만
         assertNull(findR(82_000, "2026-12-12", "편의점", "expense", listOf(phone)))
         assertNull(findR(120_000, "2026-12-12", "KT", "expense", listOf(phone)))
     }
@@ -224,5 +224,30 @@ class RecurMatchTest {
         val free = RecurMatch.freeEntries(listOf(lg, ent(103, 30_000, "마트"), ent(105, 50_000, "정수기 구독료 12월", "2026-12-15")), emptyList(), emptyList())
         assertEquals(listOf(105L to "이름이 맞아요 · 1,100원 차이 · 5일 늦게", 101L to "금액이 같아요 · 같은 날"),
             RecurMatch.entryCandidates(water, "2026-12-10", free).map { it.item.id to it.why })
+    }
+
+    // ---------- 0.49.0 흔한 말 빼기 · 이름만 맞으면 묻기만 · 이유 한 줄 (웹과 같은 장면) ----------
+    @Test fun cleanName_dropsPaymentWordsCardsBanksAndNumbers() {
+        assertEquals("SKT", RecurMatch.cleanName("SKT(자동납부)(0000089123)"))
+        assertEquals("SKT", RecurMatch.cleanName("SKT(자동납부)(0000089"))
+        assertEquals("한국전력", RecurMatch.cleanName("한국전력(자동납부)"))
+        assertEquals("", RecurMatch.cleanName("우리카드 자동납부"))
+        assertEquals("", RecurMatch.cleanName("KB국민카드 CMS출금"))
+        assertEquals("LG전자구독료", RecurMatch.cleanName("LG전자구독료"))
+        assertEquals("NETFLIX.COM", RecurMatch.cleanName("NETFLIX.COM"))
+    }
+
+    @Test fun genericLearnedName_isNotAName_andIsReplacedNextTime() {
+        val elec = ScheduleEntity(id = 9, uid = "el", name = "전기세", amount = 65_160, counterparty = "자동납부", freq = Freq.MONTHLY, anchor = 15,
+            startDate = "2026-01-15", nextDate = "2027-01-15")
+        val t = LocalDate.of(2026, 12, 16)
+        assertNull(RecurMatch.find("expense", 95_470, "SKT(자동납부)(0000089", "2026-12-14", listOf(elec), emptyList(), emptyList(), t))
+        assertEquals("한국전력", RecurMatch.learn(elec, "한국전력(자동납부)")?.counterparty)
+        assertNull(RecurMatch.learn(elec.copy(counterparty = "한국전력"), "한전"))
+        val kepco = elec.copy(counterparty = "한국전력")
+        val m = RecurMatch.find("expense", 95_470, "한국전력(자동납부)", "2026-12-14", listOf(kepco), emptyList(), emptyList(), t)!!
+        assertEquals(9L, m.schedule.id); assertTrue(m.strong); assertFalse(m.auto)
+        assertTrue(RecurMatch.find("expense", 66_000, "한국전력(자동납부)", "2026-12-14", listOf(kepco), emptyList(), emptyList(), t)!!.auto)
+        assertEquals("이름이 맞아요(한국전력) · 30,310원 차이 · 1일 먼저", RecurMatch.why(m, 95_470, "한국전력(자동납부)", "2026-12-14"))
     }
 }

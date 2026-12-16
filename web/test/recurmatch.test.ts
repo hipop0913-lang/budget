@@ -1,7 +1,7 @@
 // 0.40.0 정기지출 ↔ 문자 합치기 (시안 ①). 안드로이드 RecurMatchTest 와 같은 장면
 import { describe, expect, it } from 'vitest'
 import { Entry, Kind, blankEntry } from '../src/model'
-import { Freq, Mode, RecurData, Run, Schedule, describeMatch, entryCandidates, entryLinks, forMe, freeEntries, learnName, mergedEntry, occurrenceCandidates, occurrenceMatch, recurMatch } from '../src/recur'
+import { Freq, Mode, RecurData, Run, Schedule, cleanName, describeMatch, entryCandidates, matchWhy, entryLinks, forMe, freeEntries, learnName, mergedEntry, occurrenceCandidates, occurrenceMatch, recurMatch } from '../src/recur'
 
 const today = '2026-12-10'
 const sch = (p: Partial<Schedule>): Schedule => ({ id: '', name: '', kind: Kind.EXPENSE, amount: 0, category: '', account: '미지정', toAccount: '', note: '', counterparty: '',
@@ -60,7 +60,7 @@ describe('정기지출과 같은 문자', () => {
   })
   it('이름이 맞으면 금액이 달라도(절반~두 배) 같은 건', () => {
     const kt = findR(82000, '2026-12-12', 'KT통신요금', 'expense', [phone])!
-    expect([kt.schedule.name, kt.strong, kt.auto]).toEqual(['통신요금', true, true])
+    expect([kt.schedule.name, kt.strong, kt.auto]).toEqual(['통신요금', true, false]) // 0.54.0: 금액이 ±10% 넘게 달라 묻기만
     expect(findR(82000, '2026-12-12', '편의점', 'expense', [phone])).toBeNull()
     expect(findR(120000, '2026-12-12', 'KT', 'expense', [phone])).toBeNull()
   })
@@ -158,5 +158,28 @@ describe('정기지출과 같은 문자', () => {
   it('회차 창: 이미 적은 내역 후보', () => {
     const list = entryCandidates(water, '2026-12-10', freeEntries([lg, ent('e3', { amount: 30000, note: '마트' }), ent('e5', { amount: 50000, note: '정수기 구독료 12월', date: '2026-12-15' })], rd()))
     expect(list.map(x => [x.item.id, x.why])).toEqual([['e5', '이름이 맞아요 · 1,100원 차이 · 5일 늦게'], ['e1', '금액이 같아요 · 같은 날']])
+  })
+
+  // 0.54.0 흔한 말 빼기 · 이름만 맞으면 묻기만 · 이유 한 줄 (안드로이드 RecurMatchTest 와 같은 장면)
+  it('가게 이름에서 결제 방식 · 카드사 · 은행 · 번호를 뺌', () => {
+    expect(cleanName('SKT(자동납부)(0000089123)')).toBe('SKT')
+    expect(cleanName('SKT(자동납부)(0000089')).toBe('SKT')
+    expect(cleanName('한국전력(자동납부)')).toBe('한국전력')
+    expect(cleanName('우리카드 자동납부')).toBe('')
+    expect(cleanName('KB국민카드 CMS출금')).toBe('')
+    expect(cleanName('LG전자구독료')).toBe('LG전자구독료')
+    expect(cleanName('NETFLIX.COM')).toBe('NETFLIX.COM')
+  })
+  it('흔한 말로 기억된 알림 이름은 이름으로 안 봄 · 다음 연결 때 새 이름으로 바꿈', () => {
+    const elec = sch({ id: 'el', name: '전기세', amount: 65160, anchor: 15, startDate: '2026-01-15', counterparty: '자동납부' })
+    const r = { schedules: [elec], runs: [], installments: [], parts: [] }
+    expect(recurMatch('expense', 95470, 'SKT(자동납부)(0000089', '2026-12-14', r, [], '2026-12-16')).toBeNull()
+    expect(learnName(elec, '한국전력(자동납부)')).toBe('한국전력')
+    expect(learnName({ ...elec, counterparty: '한국전력' }, '한전')).toBeNull()
+    const kepco = { ...elec, counterparty: '한국전력' }
+    const m = recurMatch('expense', 95470, '한국전력(자동납부)', '2026-12-14', { ...r, schedules: [kepco] }, [], '2026-12-16')!
+    expect([m.schedule.id, m.strong, m.auto]).toEqual(['el', true, false]) // 이름은 맞지만 금액이 ±10% 넘게 달라 묻기만
+    expect(recurMatch('expense', 66000, '한국전력(자동납부)', '2026-12-14', { ...r, schedules: [kepco] }, [], '2026-12-16')!.auto).toBe(true)
+    expect(matchWhy(m, 95470, '한국전력(자동납부)', '2026-12-14')).toBe('이름이 맞아요(한국전력) · 30,310원 차이 · 1일 먼저')
   })
 })

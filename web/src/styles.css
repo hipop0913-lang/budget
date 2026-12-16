@@ -594,6 +594,7 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .ibx-recur { display: flex; gap: 8px; align-items: center; background: var(--card2); border-radius: 12px; padding: 9px 12px; margin-top: 10px; font-size: 15px; }
 .ibx-recur b { display: block; font-size: 13px; }
 .ibx-recur small { display: block; font-size: 12px; color: var(--sub); }
+.ibx-recur small.why { color: var(--mut); margin-top: 1px; }
 
 /* 홈 대시보드 (안드로이드 Dashboard, 0.46.0) */
 .dash .dtop { display: flex; align-items: center; padding: 10px 8px 0 20px; min-height: 58px; }

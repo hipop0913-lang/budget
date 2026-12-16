@@ -7,7 +7,7 @@ import { Entry, Kind, SEP, assetLabel, numFmt, todaySeoul, addDays } from './mod
 import { label } from './parser'
 import { Badge, ConfirmSheet, Icon, Sheet, TopBar, toast, useStore } from './parts'
 import { InboxItem, clearInboxHistory, deleteEntry, ignoreInbox, mergeRecurring, restoreInbox, saveEntry, savedInbox, unsaveInbox } from './store'
-import { RecurMatch, describeMatch, forMe, recurMatch } from './recur'
+import { RecurMatch, describeMatch, forMe, matchWhy, recurMatch } from './recur'
 import { Dup, Suggestion, applyCancel, cancelCandidates, duplicateOf, sameInInbox, suggestInbox } from './suggest'
 
 type Open = (p: Omit<EditorProps, 'onClose'>) => void
@@ -115,7 +115,7 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
                 <div class={`amt ${tone}`}><b>{it.amount > 0 ? `${sign}${numFmt(it.amount)}` : '금액 ?'}</b><small>{label(it.kind)}</small></div>
               </div>
               {sameAs && <div class="hint warn">ⓘ 앞의 문자와 같은 거래로 보여요 (같은 금액 · 3분 안) · 하나만 저장하세요</div>}
-              {rm && <div class="ibx-recur"><span aria-hidden="true">🔁</span><div><b>정기지출 '{rm.schedule.name}'와 같아요</b><small>{describeMatch(rm, it.amount)}</small></div></div>}
+              {rm && <div class="ibx-recur"><span aria-hidden="true">🔁</span><div><b>정기지출 '{rm.schedule.name}'와 같아요</b><small>{describeMatch(rm, it.amount)}</small><small class="why">{matchWhy(rm, it.amount, it.party, it.date)}</small></div></div>}
               {g.note ? <div class="hint warn">ⓘ {g.note}</div> : g.reason ? <div class="hint">✨ 추천 근거: {g.reason}</div> : null}
               <div class="acts">
                 {it.kind === 'cancel' ? <>

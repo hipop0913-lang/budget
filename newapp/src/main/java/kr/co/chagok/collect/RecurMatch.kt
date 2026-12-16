@@ -14,7 +14,7 @@ import kotlin.math.abs
  * - 같은 종류(지출 · 수입), 금액이 정기지출의 ±10% 안, 돌아오는 날이 문자 날짜 앞뒤 5일 안이면 같은 거래로 봄. 매일 반복은 뺌
  * - 0.46.0: 이체로 읽힌 출금 알림도 지출 정기지출과 비교(월세처럼 직접 이체하는 정기지출). 이름이 맞으면 금액이 달라도(절반~두 배) 같은 건.
  *   한 번 합치면 문자에 찍힌 이름을 정기지출 거래처로 기억(비어 있을 때만) → 다음 달부터 이름으로 바로 찾음
- * - auto: 이름이 맞거나, 금액이 똑같고 하루 안 → 알림이 오면 묻지 않고 합침(되돌리기 가능)
+ * - auto: 이름이 맞고 금액 ±10%(0.49.0), 또는 금액이 똑같고 하루 안 → 알림이 오면 묻지 않고 합침(되돌리기 가능)
  * - 이미 그날 자동으로 적힌 내역이 있으면 그 내역을 실제 금액 · 날짜 · 시각 · 카드로 고치고(posted),
  *   아직 안 적혔으면(확인 대기 · 예정) 정기지출 내역으로 적고 그날 기록을 남겨 다시 적히지 않게 함
  * - 이미 문자로 확인한 내역(시각이 채워진 내역)은 다시 묶지 않음
@@ -40,10 +40,23 @@ object RecurMatch {
 
     private fun kindOf(k: String) = when (k) { "expense", "transfer" -> Kind.EXPENSE; "income" -> Kind.INCOME; else -> null }
     private fun norm(s: String) = s.replace(" ", "").lowercase()
-    fun sameName(party: String, s: ScheduleEntity): Boolean {
-        val p = norm(party); if (p.length < 2) return false
-        return listOf(s.name, s.counterparty, s.note).map(::norm).any { it.length >= 2 && (it.contains(p) || p.contains(it)) }
+
+    /** 가게 이름에서 뺄 흔한 말: 결제 방식 · 카드사 · 은행 (0.49.0). 'SKT(자동납부)(0000089)' → 'SKT'. 웹 recur.ts cleanName 과 같음 */
+    private val GENERIC = Regex("자동납부|자동이체|자동결제|정기결제|정기출금|출금이체|펌뱅킹|cms|일시불|체크승인|결제|승인|출금|입금|이체|납부|취소", RegexOption.IGNORE_CASE)
+    private val CARD_BANK = Regex("(kb국민|국민|신한|우리|하나|삼성|현대|롯데|비씨|bc|nh농협|nh|농협|기업|ibk|씨티|sc제일|카카오|토스|케이|우체국|새마을|신협|수협|광주|전북|경남|부산|대구|제주)(카드|은행|뱅크)", RegexOption.IGNORE_CASE)
+    fun cleanName(party: String): String = party
+        .replace(Regex("\\([^)]*\\)?")) { " " + it.value.replace("(", "").replace(")", "") + " " }
+        .replace(CARD_BANK, " ").replace(GENERIC, " ")
+        .replace(Regex("[0-9*#\\-_/.:,·…]{3,}"), " ")
+        .replace(Regex("\\s+"), " ").trim()
+
+    /** 문자 가게 이름과 정기지출 이름 · 알림 이름이 맞는지 (흔한 말을 빼고, 서로 포함). 맞으면 맞은 이름, 아니면 "" */
+    fun nameHit(party: String, s: ScheduleEntity): String {
+        val raw = cleanName(party); val p = norm(raw)
+        if (p.length < 2) return ""
+        return if (listOf(s.name, s.counterparty, s.note).map { norm(cleanName(it)) }.any { it.length >= 2 && (it.contains(p) || p.contains(it)) }) raw else ""
     }
+    fun sameName(party: String, s: ScheduleEntity): Boolean = nameHit(party, s).isNotEmpty()
     /** ±10% (원 단위 반올림) */
     fun near(amount: Long, planned: Long) = planned > 0 && amount > 0 && abs(amount - planned) * 10 <= planned
     /** 금액이 맞는지: ±10%, 이름이 맞으면 절반~두 배(요금이 바뀌는 정기지출) */
@@ -56,10 +69,21 @@ object RecurMatch {
      */
     fun forMe(s: ScheduleEntity, me: String, members: Set<String>) = me.isEmpty() || s.owner.isEmpty() || s.owner == me || s.owner !in members
 
-    /** 합친 뒤 기억할 이름: 정기지출 거래처가 비어 있고, 이름이 아직 안 맞을 때만 */
+    /** 합친 뒤 기억할 이름: 흔한 말을 뺀 가게 이름. 정기지출 알림 이름이 비었거나 흔한 말뿐일 때만(0.49.0), 이름이 아직 안 맞을 때만 */
     fun learn(s: ScheduleEntity, party: String): ScheduleEntity? {
-        val p = party.trim()
-        return if (p.length >= 2 && s.counterparty.isBlank() && !sameName(p, s)) s.copy(counterparty = p) else null
+        val p = cleanName(party)
+        return if (p.length >= 2 && cleanName(s.counterparty).length < 2 && !sameName(p, s)) s.copy(counterparty = p) else null
+    }
+
+    /** 카드에 쓰는 이유 한 줄: 이름이 맞아요(SKT) · 30,310원 차이 · 2일 늦게 */
+    fun why(m: Match, amount: Long, party: String, date: String): String {
+        val hit = nameHit(party, m.schedule)
+        val dist = runCatching { LocalDate.parse(date).toEpochDay() - LocalDate.parse(m.date).toEpochDay() }.getOrDefault(0L)
+        return listOfNotNull(
+            if (hit.isNotEmpty()) "이름이 맞아요($hit)" else null,
+            if (amount == m.schedule.amount) "금액이 같아요" else "%,d원 차이".format(abs(amount - m.schedule.amount)),
+            when { dist == 0L -> "같은 날"; dist < 0 -> "${-dist}일 먼저"; else -> "${dist}일 늦게" },
+        ).joinToString(" · ")
     }
 
     fun find(kind: String, amount: Long, party: String, date: String, schedules: List<ScheduleEntity>, runs: List<ScheduleRunEntity>,
@@ -77,7 +101,8 @@ object RecurMatch {
                 val run = runOf[s.id to at.toString()]
                 val dist = abs(at.toEpochDay() - d.toEpochDay())
                 val strong = amount == s.amount || named
-                val auto = named || (amount == s.amount && dist <= 1)
+                // 0.49.0: 이름만 맞고 금액이 ±10% 넘게 다르면 묻기만 (바로 합치지 않음)
+                val auto = (named && near(amount, s.amount)) || (amount == s.amount && dist <= 1)
                 val m = when {
                     run == null -> Match(s, at.toString(), if (at.isAfter(today)) State.EARLY else State.WAITING, null, strong, auto)
                     run.entryId == -1L -> null
@@ -151,7 +176,7 @@ object RecurMatch {
 
     /**
      * 알아서 연결할 것: 확인 전(기록 없음 · 확인 대기) 회차와 아직 안 묶인 내역 중
-     * 금액이 똑같고 하루 안이거나, 이름이 맞고 금액이 절반~두 배이며 5일 안인 것. 매일 반복 · 이체 일정은 뺌.
+     * 금액이 똑같고 하루 안이거나, 이름이 맞고 금액 ±10% 이며 5일 안인 것. 매일 반복 · 이체 일정은 뺌.
      * 회차는 40일 전 ~ 5일 뒤. 한 회차에 한 건, 한 내역은 한 회차에만. 이름 → 금액 똑같음 → 날짜 차이 순으로 먼저 묶음.
      * 다른 구성원 것인 일정은 그 사람이 쓴(또는 쓴 사람이 없는) 내역만. 되돌린 내역(skip)은 다시 안 묶음
      */
@@ -175,7 +200,7 @@ object RecurMatch {
                     val dist = abs(d.toEpochDay() - at.toEpochDay())
                     val named = sameName(e.counterparty, s) || sameName(e.note.ifBlank { e.counterparty }, s)
                     val exact = e.amount == s.amount
-                    if (!((exact && dist <= 1) || (named && dist <= WINDOW && amountOk(e.amount, s.amount, true)))) continue
+                    if (!((exact && dist <= 1) || (named && dist <= WINDOW && near(e.amount, s.amount)))) continue
                     pairs += P(Link(s, at.toString(), e, run), named, exact, dist)
                 }
             }

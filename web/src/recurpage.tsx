@@ -235,6 +235,8 @@ export function ScheduleEditorPage({ original, onClose }: { original: Schedule |
   const [picker, setPicker] = useState<'' | 'category' | 'account' | 'to' | 'start'>('')
   const [error, setError] = useState('')
   const [askDelete, setAskDelete] = useState(false)
+  // 알림 이름 (0.54.0): 알림 문자의 가게 이름. 처음 연결할 때 기억한 것을 보고 고치거나 지울 수 있게
+  const [party, setParty] = useState(original?.counterparty ?? '')
 
   function save() {
     const a = Number(amount || '0')
@@ -244,7 +246,7 @@ export function ScheduleEditorPage({ original, onClose }: { original: Schedule |
     if (kind === Kind.TRANSFER && (!toAccount || toAccount === account)) { setError('입금 자산을 출금과 다르게 골라주세요'); return }
     const base: Schedule = original ?? { id: '', name: '', kind: Kind.EXPENSE, amount: 0, category: '', account: '미지정', toAccount: '', note: '', counterparty: '', fee: 0, freq, anchor, startDate: start, mode, enabled: true, position: 0, owner: '' }
     saveSchedule({ ...base, name: name.trim(), kind, amount: a, category: kind === Kind.TRANSFER ? '' : category, account, toAccount: kind === Kind.TRANSFER ? toAccount : '',
-      note: name.trim(), freq, anchor, startDate: start, mode, enabled, owner: own.inFamily ? owner : base.owner }, !original)
+      note: name.trim(), counterparty: party.trim(), freq, anchor, startDate: start, mode, enabled, owner: own.inFamily ? owner : base.owner }, !original)
     onClose()
   }
   const next = Recur.firstOnOrAfter(!original || start > today ? start : today, freq, anchor)
@@ -269,6 +271,10 @@ export function ScheduleEditorPage({ original, onClose }: { original: Schedule |
         {kind !== Kind.TRANSFER && <button class="frow" aria-label="분류" onClick={() => setPicker('category')}><span class="l">분류</span><span class={`v ${category ? '' : 'mut'}`}>{category || '분류 고르기'}</span><span class="mut"><Icon name="right" size={16} /></span></button>}
         <button class="frow" aria-label={kind === Kind.TRANSFER ? '출금' : '자산'} onClick={() => setPicker('account')}><span class="l">{kind === Kind.TRANSFER ? '출금' : '자산'}</span><span class="v">{names(account)}</span><span class="mut"><Icon name="right" size={16} /></span></button>
         {kind === Kind.TRANSFER && <button class="frow" aria-label="입금" onClick={() => setPicker('to')}><span class="l">입금</span><span class={`v ${toAccount ? '' : 'mut'}`}>{toAccount ? names(toAccount) : '입금 자산 고르기'}</span><span class="mut"><Icon name="right" size={16} /></span></button>}
+        <label class="frow"><span class="l">알림 이름</span>
+          <input aria-label="알림 이름" placeholder="문자에 찍히는 가게 이름" maxLength={30} value={party} onInput={e => setParty((e.target as HTMLInputElement).value)} />
+          {party && <button class="mut" aria-label="알림 이름 지우기" onClick={e => { e.preventDefault(); setParty('') }}><Icon name="close" size={16} /></button>}
+        </label>
       </div>
       {own.inFamily && <OwnerChips owner={owner} onPick={setOwner} />}
       <div class="card box">

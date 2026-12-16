@@ -83,6 +83,8 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
     val data by vm.data.collectAsStateWithLifecycle()
     val today = LocalDate.now()
     var name by rememberSaveable { mutableStateOf(original?.name ?: "") }
+    // 알림 이름 (0.49.0): 알림 문자의 가게 이름. 처음 연결할 때 기억한 것을 보고 고치거나 지울 수 있게
+    var party by rememberSaveable { mutableStateOf(original?.counterparty ?: "") }
     var kind by rememberSaveable { mutableIntStateOf(original?.kind ?: Kind.EXPENSE) }
     var amount by rememberSaveable { mutableStateOf(original?.amount?.toString() ?: "") }
     var category by rememberSaveable { mutableStateOf(original?.category ?: "") }
@@ -114,7 +116,7 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
         }
         vm.saveSchedule((original ?: ScheduleEntity(name = "", amount = 0, startDate = start, nextDate = start)).copy(
             name = name.trim(), kind = kind, amount = a, category = if (kind == Kind.TRANSFER) "" else category, account = account, toAccount = if (kind == Kind.TRANSFER) toAccount else "",
-            note = name.trim(), freq = freq, anchor = anchor, startDate = start, mode = mode, enabled = enabled,
+            note = name.trim(), counterparty = party.trim(), freq = freq, anchor = anchor, startDate = start, mode = mode, enabled = enabled,
             owner = if (own.inFamily) owner else original?.owner ?: "",
         )) { onClose() }
     }
@@ -155,6 +157,16 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
                 }
                 PickRow(if (kind == Kind.TRANSFER) "출금" else "자산", assetLabel(account)) { picker = "account" }
                 if (kind == Kind.TRANSFER) { Line(); PickRow("입금", if (toAccount.isBlank()) "입금 자산 고르기" else assetLabel(toAccount), toAccount.isBlank()) { picker = "to" } }
+                Line()
+                Row(Modifier.fillMaxWidth().height(54.dp).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("알림 이름", color = c.sub, fontSize = 13.sp, modifier = Modifier.width(64.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (party.isEmpty()) Text("문자에 찍히는 가게 이름", color = c.mut, fontSize = 15.sp)
+                        BasicTextField(party, { party = it.take(30) }, singleLine = true, textStyle = TextStyle(color = c.ink, fontSize = 15.sp, fontFamily = Pretendard),
+                            cursorBrush = SolidColor(c.pri), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "알림 이름" })
+                    }
+                    if (party.isNotEmpty()) IconButton(Icons.Close, "알림 이름 지우기", { party = "" }, tint = c.mut)
+                }
             }
             if (own.inFamily) OwnerChips(own, owner) { owner = it }
             // 반복

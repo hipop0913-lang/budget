@@ -427,7 +427,8 @@ try {
     if (scheme === 'light') {
       const setOwner = u => fsq((db, f) => f.updateDoc(f.doc(db, `households/${HID}`), { ownerUid: u }))
       const by = () => fsq(async (db, f) => (await f.getDoc(f.doc(db, `households/${HID}/entries/e2`))).get('createdBy'))
-      await setOwner(uid)
+      const myUid = await fsq(async (db, f) => Object.entries((await f.getDoc(f.doc(db, `households/${HID}`))).get('members')).find(([, m]) => m.name === '아내')?.[0])
+      await setOwner(myUid)
       await page.waitForTimeout(400)
       await page.getByText('장보기').first().click()
       const grp = page.getByRole('radiogroup', { name: '구성원' })
@@ -436,7 +437,7 @@ try {
       await grp.getByRole('radio', { name: /\(나\)/ }).click()
       await shot('10b-edit-member')
       await page.getByRole('button', { name: '저장하기' }).click()
-      await poll(async () => (await by()) === uid, 'light: 구성원을 바꿔 저장하면 entries.createdBy 가 바뀜 (규칙 통과)')
+      await poll(async () => (await by()) === myUid, 'light: 구성원을 바꿔 저장하면 entries.createdBy 가 바뀜 (규칙 통과)')
       await page.getByText('장보기').first().click()
       await page.getByRole('radiogroup', { name: '구성원' }).getByRole('radio', { name: '엄마' }).click()
       await page.getByRole('button', { name: '저장하기' }).click()

@@ -59,13 +59,13 @@ export function StatsScreen({ onEdit, onRecur }: { onEdit: (e: Entry) => void; o
           ))}
         </div>
         <div class="st-two">
-          <div><div class="l">{current ? '이번 달 지출' : `${month.m}월 지출`}</div><div class="v">{numFmt(cmp.now)}원</div>{current && ahead > 0 && <div class="st-ahead">예정 {numFmt(ahead)}원 빼고</div>}</div>
+          <div><div class="l">{current ? '이번 달 지출' : `${month.m}월 지출`}</div><div class="v">{numFmt(cmp.now)}원</div>{current && ahead > 0 && <div class="st-ahead">예정 {numFmt(ahead)}원 제외</div>}</div>
           <i />
           <div><div class="l">{cmp.months > 0 ? `이전 ${cmp.months}개월 평균` : '이전 평균'}</div><div class={`v ${cmp.months > 0 ? '' : 'none'}`}>{cmp.months > 0 ? `${numFmt(cmp.avg)}원` : '기록 없음'}</div></div>
         </div>
         {cmp.months > 0 ? <>
           <div class="st-diff" style={{ color: tone }}>{diff > 0 ? '↗ ' : diff < 0 ? '↘ ' : ''}{pctLabel(pct, cmp.now > 0 && cmp.avg === 0)}  ({diff > 0 ? '+' : diff < 0 ? '-' : ''}{numFmt(Math.abs(diff))}원)</div>
-          <div class="st-basis">{cmp.used.length ? `${cmp.used[0].m}월~${cmp.used[cmp.used.length - 1].m}월 ` : ''}{cmp.sameDays !== null ? `각 달 ${cmp.sameDays}일째까지` : '달 전체'} 기준 · 기록 시작 전 달은 빼고 평균</div>
+          <div class="st-basis">{cmp.used.length ? `${cmp.used[0].m}월~${cmp.used[cmp.used.length - 1].m}월 ` : ''}{cmp.sameDays !== null ? `각 달 ${cmp.sameDays}일째까지` : '달 전체'} 기준 · 기록 시작 전 달 제외 평균</div>
         </> : <div class="sub" style={{ fontSize: 13, marginTop: 10 }}>비교할 지난 기록이 없어요</div>}
         {saved > 0 && <div class="sub" style={{ fontSize: 12, marginTop: 6 }}>포인트 · 할인으로 {numFmt(saved)}원 아꼈어요</div>}
         {total > 0 && <>
@@ -149,7 +149,7 @@ function MemberCard({ now, onOpen }: { now: Entry[]; onOpen: (uid: string) => vo
   const colorOf = (uid: string) => authors.get(uid)?.color ?? 'var(--s-other)'
   return (
     <div class="card sc st-who">
-      <h3>누가 썼나요</h3>
+      <h3>구성원별 지출</h3>
       <div class="share" role="img" aria-label={'사람별 지출 ' + rows.map((r, i) => `${nameOf(r.uid)} ${pct[i]}%`).join(', ')}>
         {rows.map(r => <div key={r.uid} style={{ flex: Math.max(r.amount / total, 0.004), background: colorOf(r.uid) }} />)}
       </div>

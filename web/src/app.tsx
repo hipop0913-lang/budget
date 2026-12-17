@@ -222,12 +222,12 @@ function SelectionBar({ onDone }: { onDone: (deleted: Entry[]) => void }) {
     <div class="selbar" role="toolbar" aria-label="고른 내역">
       <div class="r1"><b>{list.length}건 선택</b><span>합계</span><strong style={{ color: sum > 0 ? 'var(--inc)' : 'var(--ink)' }}>{sum > 0 ? '+' : sum < 0 ? '-' : ''}{numFmt(Math.abs(sum))}원</strong></div>
       {canReassign && who && (
-        <div class="own-chips sel-who" role="group" aria-label="쓴 사람 고르기">
+        <div class="own-chips sel-who" role="group" aria-label="작성자 고르기">
           {people.map(m => <button key={m.uid} disabled={!list.length} onClick={() => pick(m.uid, m.name || '이름 없음')}>{(m.name || '이름 없음') + (m.uid === me ? ' (나)' : '')}</button>)}
         </div>
       )}
       <div class="r2">
-        {canReassign && <button class={`who ${who ? 'on' : ''}`} aria-expanded={who} disabled={!list.length} onClick={() => setWho(!who)}>쓴 사람</button>}
+        {canReassign && <button class={`who ${who ? 'on' : ''}`} aria-expanded={who} disabled={!list.length} onClick={() => setWho(!who)}>작성자</button>}
         <button class="cp" aria-label="오늘 날짜로 복사" disabled={!list.length} onClick={() => { const n = copyToToday(list); endSelect(); toast(`${n}건을 오늘 날짜로 복사했어요`) }}><Icon name="copy" size={18} />오늘로 복사</button>
         <button class="dl" disabled={!list.length} onClick={() => { deleteEntries(list); endSelect(); onDone(list) }}><Icon name="trash" size={18} />삭제 {list.length}건</button>
       </div>

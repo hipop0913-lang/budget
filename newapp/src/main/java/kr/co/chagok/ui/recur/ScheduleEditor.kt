@@ -288,13 +288,13 @@ private fun OwnerChips(own: kr.co.chagok.data.Ownership, owner: String, onPick: 
     // 가족을 나간 사람 것은 공통으로 보여 줌
     val current = if (owner.isNotEmpty() && owner !in own.names) "" else owner
     Column(Modifier.fillMaxWidth().padding(top = 12.dp).card(c).padding(16.dp)) {
-        Text("누구 것", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text("소유자", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             people.forEach { (uid, label) ->
                 val on = uid == current
                 Box(Modifier.height(38.dp).clip(RoundedCornerShape(12.dp)).background(if (on) c.pri else c.card2)
-                    .clickable(role = Role.RadioButton) { onPick(uid) }.semantics { contentDescription = "누구 것 $label" + if (on) ", 선택됨" else "" }
+                    .clickable(role = Role.RadioButton) { onPick(uid) }.semantics { contentDescription = "소유자 $label" + if (on) ", 선택됨" else "" }
                     .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                     Text(label, color = if (on) c.onPri else c.ink, fontSize = 14.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.SemiBold)
                 }

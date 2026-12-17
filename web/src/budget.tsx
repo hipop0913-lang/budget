@@ -62,14 +62,14 @@ export function BudgetPage({ onBack, onRecur }: { onBack: () => void; onRecur: (
 
       {/* 전체 예산: 금액 + 막대(정기지출 · 그 외 · 남은 돈) */}
       <button class="card box first" style={{ display: 'block', width: 'calc(100% - 32px)', textAlign: 'left', padding: 18 }} onClick={() => setEditing('')}
-        aria-label={whole > 0 ? `${ym.m}월 예산 ${numFmt(whole)}원, 정기지출 ${numFmt(fixedPart)}원, 그 외 ${numFmt(other)}원, ${left >= 0 ? `남은 돈 ${numFmt(left)}원` : `${numFmt(-left)}원 넘음`}, 눌러서 바꾸기` : '전체 예산 정하기'}>
+        aria-label={whole > 0 ? `${ym.m}월 예산 ${numFmt(whole)}원, 정기지출 ${numFmt(fixedPart)}원, 그 외 ${numFmt(other)}원, ${left >= 0 ? `남은 예산 ${numFmt(left)}원` : `${numFmt(-left)}원 초과`}, 눌러서 바꾸기` : '전체 예산 정하기'}>
         <div class="k">{ym.m}월 예산</div>
         {whole <= 0 ? <>
           <div style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>아직 정하지 않았어요</div>
           <div style={{ color: 'var(--pri-ink)', fontSize: 13, fontWeight: 700, marginTop: 6 }}>
-            {byCategory.length ? `분류 예산을 더하면 ${numFmt(byCategory.reduce((a, b) => a + b.amount, 0))}원 · 눌러서 전체 예산 정하기` : '눌러서 한 달에 쓸 돈 정하기'}
+            {byCategory.length ? `분류 예산을 더하면 ${numFmt(byCategory.reduce((a, b) => a + b.amount, 0))}원 · 눌러서 전체 예산 정하기` : '예산 설정'}
           </div>
-          {spentAll > 0 && <div class="sub" style={{ fontSize: 13, marginTop: 4 }}>{ym.m}월에 쓴 돈 {numFmt(spentAll)}원</div>}
+          {spentAll > 0 && <div class="sub" style={{ fontSize: 13, marginTop: 4 }}>{ym.m}월 지출 {numFmt(spentAll)}원</div>}
         </> : <>
           <div class="big3">{numFmt(whole)}원</div>
           <div class="sbar">
@@ -80,10 +80,10 @@ export function BudgetPage({ onBack, onRecur }: { onBack: () => void; onRecur: (
           <div class="blegend">
             <span><i style={{ background: 'var(--pri)' }} />정기지출 {numFmt(fixedPart)}</span>
             <span><i style={{ background: 'color-mix(in srgb, var(--pri) 35%, transparent)' }} />그 외 {numFmt(other)}</span>
-            {left >= 0 ? <span><i style={{ background: 'var(--card2)', boxShadow: 'inset 0 0 0 1px var(--line)' }} />남은 돈 {numFmt(left)}</span>
-              : <b style={{ color: 'var(--pri-ink)', fontWeight: 800 }}>{numFmt(-left)}원 넘었어요</b>}
+            {left >= 0 ? <span><i style={{ background: 'var(--card2)', boxShadow: 'inset 0 0 0 1px var(--line)' }} />남은 예산 {numFmt(left)}</span>
+              : <b style={{ color: 'var(--pri-ink)', fontWeight: 800 }}>{numFmt(-left)}원 초과</b>}
           </div>
-          {ahead > 0 && <div class="st-ahead" style={{ marginTop: 6 }}>앞날짜로 미리 적은 {numFmt(ahead)}원은 지출 예정이라 빼고 셌어요</div>}
+          {ahead > 0 && <div class="st-ahead" style={{ marginTop: 6 }}>지출 예정 {numFmt(ahead)}원 제외</div>}
         </>}
       </button>
 
@@ -130,7 +130,7 @@ export function BudgetPage({ onBack, onRecur }: { onBack: () => void; onRecur: (
                   <span style={{ fontSize: 14 }}><b style={{ fontWeight: 800, color: l < 0 ? 'var(--pri-ink)' : 'var(--ink)' }}>{numFmt(spent)}</b><span class="mut"> / {numFmt(b.amount)}원</span></span>
                 </div>
                 <div class="mtrack" style={{ height: 7, marginTop: 8, flex: 'none' }}><div style={{ width: `${Math.min(100, b.amount > 0 ? (spent * 100) / b.amount : 0)}%` }} /></div>
-                {l < 0 && <div style={{ color: 'var(--pri-ink)', fontSize: 12, fontWeight: 800, marginTop: 5 }}>{numFmt(-l)}원 넘었어요</div>}
+                {l < 0 && <div style={{ color: 'var(--pri-ink)', fontSize: 12, fontWeight: 800, marginTop: 5 }}>{numFmt(-l)}원 초과</div>}
               </div>
             </button>
           )
@@ -150,7 +150,7 @@ export function BudgetPage({ onBack, onRecur }: { onBack: () => void; onRecur: (
         const cur = budgets.find(b => b.category === editing)?.amount ?? 0
         return (
           <AmountSheet title={editing === '' ? `${ym.m}월 전체 예산` : `${ym.m}월 ${editing} 예산`}
-            hint={`${ym.m}월에 쓴 돈 ${numFmt(editing === '' ? spentAll : BudgetCalc.spent(loose, editing))}원`} initial={cur}
+            hint={`${ym.m}월 지출 ${numFmt(editing === '' ? spentAll : BudgetCalc.spent(loose, editing))}원`} initial={cur}
             onSave={v => { saveBudget(month, editing, v); setEditing(null) }} onClose={() => setEditing(null)}
             extra={cur > 0 ? { label: '예산 없애기', onClick: () => { deleteBudget(month, editing); setEditing(null) } } : undefined} />
         )

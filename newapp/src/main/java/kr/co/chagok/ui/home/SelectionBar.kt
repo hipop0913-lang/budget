@@ -65,9 +65,9 @@ fun SelectionBar(selected: List<EntryEntity>, onCopy: () -> Unit, onDelete: () -
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (people.isNotEmpty()) Box(Modifier.weight(0.8f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(if (who) c.pri else c.priSoft)
-                .clickable(role = Role.Button) { who = !who }.semantics { contentDescription = "쓴 사람 바꾸기" + if (who) ", 펼쳐짐" else "" },
+                .clickable(role = Role.Button) { who = !who }.semantics { contentDescription = "작성자 변경" + if (who) ", 펼쳐짐" else "" },
                 contentAlignment = Alignment.Center) {
-                Text("쓴 사람", color = if (who) c.onPri else c.priInk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text("작성자", color = if (who) c.onPri else c.priInk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             }
             // 복사: 테두리 버튼 (바와 다른 바탕 + 테두리로 다크에서도 잘 보이게)
             Row(Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(if (c.dark) c.card else c.card2)

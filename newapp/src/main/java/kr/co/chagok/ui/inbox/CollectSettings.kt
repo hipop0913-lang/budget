@@ -177,7 +177,7 @@ fun CollectSettings(vm: LedgerViewModel, onBack: () -> Unit, onHistory: () -> Un
     if (pasting) kr.co.chagok.ui.common.BudSheet({ pasting = false }, "문자 내용 붙여넣기") {
         kr.co.chagok.ui.common.SheetField("문자 내용", pasteText, { pasteText = it }, Modifier.padding(top = 14.dp), maxLen = 32_000, placeholder = "[Web발신] ...", multiline = true, minHeight = 130.dp)
         kr.co.chagok.ui.common.SheetButtons("넣기", {
-            vm.pasteToInbox(pasteText) { err -> if (err != null) toast(err) else { pasting = false; toast("확인할 거래 알림에 넣었어요"); onHistory() } }
+            vm.pasteToInbox(pasteText) { err -> if (err != null) toast(err) else { pasting = false; toast("확인할 거래 알림에 추가했어요"); onHistory() } }
         }, { pasting = false }, enabled = pasteText.isNotBlank())
     }
 }

@@ -152,7 +152,7 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
             <Row1 label="포인트" onClick={() => setActive('fee')} minH={(hasOp(fee) ? 64 : 50) + (paid > 0 && used > 0 ? 14 : 0)}>
               <div>
                 <Money expr={fee} focused={active === 'fee'} accent={accent} size={15} />
-                {paid > 0 && used > 0 && <div class="ptsum">물건 값 {numFmt(paid + used)}원 (낸 돈 + 포인트)</div>}
+                {paid > 0 && used > 0 && <div class="ptsum">총액 {numFmt(paid + used)}원 (결제액 + 포인트)</div>}
               </div>
             </Row1>
             <Dv on={active === 'fee'} accent={accent} />
@@ -285,7 +285,7 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
           const nm = (note.trim() || party.trim() || category.split(SEP).pop() || '이체').slice(0, 20)
           const ok = saveFavorite({ name: nm, kind, amount: evaluate(amount) ?? 0, category: kind === Kind.TRANSFER ? '' : category, account, toAccount: kind === Kind.TRANSFER ? toAccount : '',
             note: note.trim(), counterparty: party.trim(), fee: kind === Kind.TRANSFER ? evaluate(fee) ?? 0 : 0 })
-          toast(ok ? '즐겨찾기에 넣었어요' : '이미 같은 즐겨찾기가 있어요')
+          toast(ok ? '즐겨찾기에 추가했어요' : '이미 같은 즐겨찾기가 있어요')
         }}
         onClose={() => setFavOpen(false)} />}
       {confirmDelete && original && (

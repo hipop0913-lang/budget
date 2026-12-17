@@ -56,7 +56,7 @@ fun MonthNotes(vm: LedgerViewModel, month: YearMonth) {
             Text("${month.monthValue}월 메모", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 6.dp))
             Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { editing = NoteEntity(0, month.toString(), "") }
                 .semantics { contentDescription = "${month.monthValue}월 메모 쓰기" }.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                Text("＋ 쓰기", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                Text("＋ 입력", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
         list.forEachIndexed { i, n ->

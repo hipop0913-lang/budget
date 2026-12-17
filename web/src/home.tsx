@@ -100,7 +100,7 @@ export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e
       ) : (
         <>
           <SummaryHero expense={heroSum.expense} income={heroSum.income} label={yearly ? `${month.y}년 지출` : current ? '이번 달 지출' : `${month.m}월 지출`}
-            budgetLabel={current ? '이번 달 쓸 수 있는 돈' : `${month.m}월 예산`} budget={budget} daysLeft={daysLeft}
+            budgetLabel={current ? '이번 달 사용 가능 금액' : `${month.m}월 예산`} budget={budget} daysLeft={daysLeft}
             upcoming={upcoming.reduce((a, e) => a + expenseAmount(e), 0)} planned={planned} onBudget={onBudget} />
           <InboxBanner onOpen={onInbox} />
           {pending}
@@ -134,15 +134,15 @@ function SummaryHero({ expense, income, label, budgetLabel, budget, daysLeft, up
   const left = budget - used
   const gap = income - expense
   const gapText = gap < 0 && income > 0 ? `수입보다 ${numFmt(-gap)}원 더 씀` : gap > 0 ? `${numFmt(gap)}원 남음` : ''
-  const perDay = budget > 0 && left > 0 && daysLeft > 0 ? `하루 ${shortWon(Math.trunc(left / daysLeft))}원씩 · ${daysLeft}일` : ''
-  const ahead = budget > 0 ? (upcoming + planned > 0 ? `지출 예정 ${numFmt(upcoming + planned)}원도 빼고 셌어요` : '') : upcoming > 0 ? `다가올 내역 ${numFmt(upcoming)}원은 따로 세요` : ''
+  const perDay = budget > 0 && left > 0 && daysLeft > 0 ? `일 ${shortWon(Math.trunc(left / daysLeft))}원 · ${daysLeft}일 남음` : ''
+  const ahead = budget > 0 ? (upcoming + planned > 0 ? `지출 예정 ${numFmt(upcoming + planned)}원 제외` : '') : upcoming > 0 ? `예정 내역 ${numFmt(upcoming)}원 별도` : ''
   const amount = numFmt(expense)
   if (budget > 0) return (
     <button class="hero" onClick={onBudget}>
       <div class="lbl">{budgetLabel}</div>
-      <div class={`big left ${left < 0 ? 'over' : ''}`}><span class="n">{shortWon(Math.abs(left))}원</span><span class="u">{left < 0 ? ' 넘었어요' : ' 남았어요'}</span></div>
+      <div class={`big left ${left < 0 ? 'over' : ''}`}><span class="u">{left < 0 ? '초과' : '잔액'}</span><span class="n">{shortWon(Math.abs(left))}원</span></div>
       <div class="meter"><div style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></div>
-      <div class="foot"><span class="grow">쓴 돈 <b class="exp">{amount}원</b></span><span>{perDay}</span></div>
+      <div class="foot"><span class="grow">지출 <b class="exp">{amount}원</b></span><span>{perDay}</span></div>
       {ahead && <div class="soon">{ahead}</div>}
     </button>
   )
@@ -199,7 +199,7 @@ function DayHead({ date, total, high, ids, count }: { date: string; total?: [num
       <DateText date={date} />
       {count !== undefined && <span class="wd">&nbsp;· {count}건</span>}
       {date === todaySeoul() && <span class="tdy">&nbsp;· 오늘</span>}
-      {high && <span class="high">많이 씀</span>}
+      {high && <span class="high">지출 많음</span>}
       {total && <>
         <span class="grow" />
         {total[0] > 0 && <span class="exp">{numFmt(total[0])}{count !== undefined && '원'}</span>}
@@ -223,8 +223,8 @@ function DayList({ list, iconOf, authors, onEdit, today }: { list: Entry[]; icon
   const ahead = today ? all.filter(([d]) => d > today).reverse() : []
   return <>
     {today && <TodayCard date={today} list={todayList} iconOf={iconOf} authors={authors} onEdit={onEdit} />}
-    {ahead.length > 0 && <section class="soon-wrap" aria-label="다가올 내역">
-      <div class="soon-lbl">다가올 내역</div>
+    {ahead.length > 0 && <section class="soon-wrap" aria-label="예정 내역">
+      <div class="soon-lbl">예정 내역</div>
       <div class="card days soon">
         {ahead.map(([d, l], i) => {
           const [exp, inc] = dayTotal(l)
@@ -300,12 +300,12 @@ function CalendarPane({ month, selected, periodEntries, budget, expense, ahead, 
   return (
     <>
       <div class="calbar">
-        <span class="sub">쓴 돈&nbsp;</span>
+        <span class="sub">지출&nbsp;</span>
         <b class="exp" style={{ fontWeight: 800 }}>{numFmt(expense)}</b>
         <span class="grow calahead">{ahead > 0 && `예정 ${numFmt(ahead)}`}</span>
         {!weekMode && high.size > 0 && (
-          <button class={`hichip ${high0 ? 'on' : ''}`} role="switch" aria-checked={high0} aria-label={`많이 쓴 날 ${high.size}일만 보기`}
-            onClick={() => setOnlyHigh(high0 ? '' : ymKey(month))}><i />많이 쓴 날 {high.size}</button>
+          <button class={`hichip ${high0 ? 'on' : ''}`} role="switch" aria-checked={high0} aria-label={`지출 많은 날 ${high.size}일만 보기`}
+            onClick={() => setOnlyHigh(high0 ? '' : ymKey(month))}><i />지출 많은 날 {high.size}</button>
         )}
         <div class="mode">
           {([['month', '달력'], ['week', '주간']] as const).map(([k, l]) => (
@@ -326,7 +326,7 @@ function CalendarPane({ month, selected, periodEntries, budget, expense, ahead, 
                 const hi = high.has(day), sel = day === selected, dow = weekday(day)
                 return (
                   <button key={i} class="cell" onClick={() => select(day)}
-                    aria-label={`${+day.slice(5, 7)}월 ${+day.slice(8)}일` + (exp > 0 ? ` 지출 ${numFmt(exp)}원` : '') + (inc > 0 ? ` 수입 ${numFmt(inc)}원` : '') + (hi ? ', 많이 쓴 날' : '')}>
+                    aria-label={`${+day.slice(5, 7)}월 ${+day.slice(8)}일` + (exp > 0 ? ` 지출 ${numFmt(exp)}원` : '') + (inc > 0 ? ` 수입 ${numFmt(inc)}원` : '') + (hi ? ', 지출 많은 날' : '')}>
                     <span class={`c ${sel ? 'sel' : hi ? 'hi' : day === today ? 'td' : ''}`}
                       style={!sel && !hi ? { color: dow === 0 ? 'var(--sunday)' : dow === 6 ? 'var(--saturday)' : undefined } : undefined}>{+day.slice(8)}</span>
                     {exp > 0 ? <span class={`v ${hi ? 'hi' : ''}`}>{shortWon(exp)}</span> : inc > 0 ? <span class="v in">{shortWon(inc)}</span> : null}
@@ -335,11 +335,11 @@ function CalendarPane({ month, selected, periodEntries, budget, expense, ahead, 
               })}
             </div>
           ))}
-          {high.size > 0 && <div class="legend">동그라미 = {budget > 0 ? `하루 예산(${shortWon(limit)})` : `하루 평균의 1.5배(${shortWon(limit)})`}보다 많이 쓴 날</div>}
+          {high.size > 0 && <div class="legend">동그라미 = {budget > 0 ? `하루 예산(${shortWon(limit)})` : `하루 평균의 1.5배(${shortWon(limit)})`}보다 지출 많은 날</div>}
         </div>
       )}
       <div style={{ height: 10 }} />
-      {high0 && <div class="sub" style={{ fontSize: 12, fontWeight: 700, padding: '0 22px 6px' }}>많이 쓴 날 {high.size}일 · 기준 {numFmt(limit)}원</div>}
+      {high0 && <div class="sub" style={{ fontSize: 12, fontWeight: 700, padding: '0 22px 6px' }}>지출 많은 날 {high.size}일 · 기준 {numFmt(limit)}원</div>}
       {shown.map((d, i) => {
         const l = (byDay.get(d) ?? []).slice().sort(byTime)
         if (!l.length) return (
@@ -496,7 +496,7 @@ export function MonthNotes({ month }: { month: YM }) {
       <div class="row">
         <Icon name="note" size={18} />
         <b class="grow" style={{ fontSize: 15, fontWeight: 800, paddingLeft: 6 }}>{month.m}월 메모</b>
-        <button class="txtbtn" aria-label={`${month.m}월 메모 쓰기`} onClick={() => setEditing({ id: '', body: '' })}>＋ 쓰기</button>
+        <button class="txtbtn" aria-label={`${month.m}월 메모 쓰기`} onClick={() => setEditing({ id: '', body: '' })}>＋ 입력</button>
       </div>
       {!list.length && <div class="sub" style={{ fontSize: 13, padding: '2px 8px 8px 0' }}>이번 달 다짐 · 할 일 · 카드 혜택을 적어 두세요</div>}
       {list.map(n => <button key={n.id} class="n" onClick={() => setEditing({ id: n.id, body: n.body })}>{n.body}</button>)}

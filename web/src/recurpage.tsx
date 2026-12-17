@@ -45,7 +45,7 @@ export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onOccu
       {tab !== 2 && (
         <div class="card box first">
           <div class="row">
-            <span class="k grow">{tab === 1 ? `${month.m}월 정기 일정` : `${month.m}월에 나갈 돈`}</span>
+            <span class="k grow">{tab === 1 ? `${month.m}월 정기 일정` : `${month.m}월 납부 예정액`}</span>
             <button class="icon-btn" style={{ width: 32, height: 32, color: 'var(--sub)' }} aria-label="이전 달" onClick={() => setMonth(addMonths(month, -1))}><Icon name="left" size={16} /></button>
             <button class="icon-btn" style={{ width: 32, height: 32, color: 'var(--sub)' }} aria-label="다음 달" onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" size={16} /></button>
           </div>
@@ -114,11 +114,11 @@ function InstallmentSummary({ month, active }: { month: YM; active: Installment[
   for (const i of active) for (let n = 1; n <= i.months; n++) if (Recur.partDate(i.startDate, n).slice(0, 7) === key) thisMonth += Recur.partAmount(i.total, i.months, n)
   const end = active.map(i => PlanCalc.lastDate(i)).sort().pop()
   return (
-    <div class="card box first" aria-label={`남은 할부 ${won(left)}, ${month.m}월에 나갈 돈 ${won(thisMonth)}` + (end ? `, ${end.slice(0, 4)}년 ${+end.slice(5, 7)}월에 끝나요` : '')}>
+    <div class="card box first" aria-label={`남은 할부 ${won(left)}, ${month.m}월 납부 예정액 ${won(thisMonth)}` + (end ? `, ${end.slice(0, 4)}년 ${+end.slice(5, 7)}월에 끝나요` : '')}>
       <div class="k">남은 할부</div>
       <div class="big2" style={{ marginTop: 2 }}>{won(left)}</div>
       <div class="kv2">
-        <div><div class="k">{month.m}월에 나갈 돈</div><div class="v">{won(thisMonth)}</div></div>
+        <div><div class="k">{month.m}월 납부 예정액</div><div class="v">{won(thisMonth)}</div></div>
         <div><div class="k">끝나는 달</div><div class="v">{end ? `${end.slice(0, 4)}년 ${+end.slice(5, 7)}월` : '-'}</div></div>
       </div>
     </div>
@@ -200,7 +200,7 @@ function PlanRow({ p, icon, onClick, onConfirm, onSkip }: { p: PlanItem; icon: s
       {ask && (
         <div class="acts">
           <button class="go" aria-label={`${p.title} 금액 확인하고 입력`} onClick={onConfirm}>금액 확인하고 입력</button>
-          <button class="skip" aria-label={`${p.title} 이번엔 건너뛰기`} onClick={onSkip}>이번엔 건너뛰기</button>
+          <button class="skip" aria-label={`${p.title} 이번 회차 건너뛰기`} onClick={onSkip}>이번 회차 건너뛰기</button>
         </div>
       )}
     </div>
@@ -374,7 +374,7 @@ export function InstallmentPage({ id, onClose, onEdit }: { id: string; onClose: 
         const part = parts.get(n)
         const entry = part?.entry ? s.entries.find(e => e.id === part.entry) : undefined
         const d = Recur.partDate(i.startDate, n)
-        const [label, tone]: [string, Tone] = part && d <= todaySeoul() ? ['✓ 입력됨', 'ok'] : part ? ['미리 적음', 'gray'] : i.closed ? ['안 함', 'mut'] : n === nextNumber ? ['다음 차례', 'pri'] : ['예정', 'gray']
+        const [label, tone]: [string, Tone] = part && d <= todaySeoul() ? ['✓ 입력됨', 'ok'] : part ? ['미리 입력', 'gray'] : i.closed ? ['안 함', 'mut'] : n === nextNumber ? ['다음 차례', 'pri'] : ['예정', 'gray']
         const amt = entry?.amount ?? Recur.partAmount(i.total, i.months, n)
         return (
           <button key={n} class="irow" disabled={!entry} onClick={() => entry && onEdit(entry)} aria-label={`${n}회 ${d.slice(0, 4)}년 ${md(d)} ${won(amt)}, ${label}`}>
@@ -412,8 +412,8 @@ function OwnerChips({ owner, onPick }: { owner: string; onPick: (uid: string) =>
   const current = owner && !own.names.has(owner) ? '' : owner
   return (
     <div class="card box">
-      <div class="k" style={{ fontWeight: 700 }}>누구 것</div>
-      <div class="own-chips" role="radiogroup" aria-label="누구 것">
+      <div class="k" style={{ fontWeight: 700 }}>소유자</div>
+      <div class="own-chips" role="radiogroup" aria-label="소유자">
         {people.map(([u, l]) => <button key={u || 'all'} role="radio" aria-checked={u === current} class={u === current ? 'on' : ''} onClick={() => onPick(u)}>{l}</button>)}
       </div>
     </div>

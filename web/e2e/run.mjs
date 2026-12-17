@@ -123,7 +123,7 @@ try {
     check(await use.getAttribute('aria-expanded') === 'false' && await page.locator('.sp-more').count() === 0, `${scheme}: 쓸 수 있는 돈 아래는 처음엔 접힘`)
     const dayCol = await page.locator('.sp-day b').evaluate(el => getComputedStyle(el).color)
     check(dayCol === (scheme === 'light' ? 'rgb(22, 128, 91)' : 'rgb(101, 186, 154)'), `${scheme}: 하루에 쓸 수 있는 돈은 녹색 (${dayCol})`)
-    check(/^하루에 [\d,]+원 쓸 수 있어요 · \d+일$/.test(await page.locator('.sp-day').textContent()), `${scheme}: '하루에 N원 쓸 수 있어요 · N일'`)
+    check(/^일 [\d,]+원 · \d+일 남음$/.test(await page.locator('.sp-day').textContent()), `${scheme}: '일 N원 · N일 남음'`)
     if (d0 >= 3) {
       check(await page.locator('.dsec .badge-w').textContent() === '미확인 1' && await page.locator('.drow', { hasText: '정수기 구독료' }).locator('.chip-w').count() === 1,
         `${scheme}: 지출 예정에 '미확인 1' · 줄에 미확인 표시`)
@@ -153,7 +153,7 @@ try {
     await shot('4-list')
     const hero0 = await page.locator('.hero').first().textContent()
     const sw = v => v >= 10000 ? `${Math.round(v / 1000) / 10}만` : v.toLocaleString('ko-KR')
-    check(hero0.includes(`${sw(Math.abs(usable))}원 ${usable < 0 ? '넘었어요' : '남았어요'}`), `${scheme}: 달력 탭 요약 = 홈 쓸 수 있는 돈 (${sw(usable)})`)
+    check(hero0.includes(`${usable < 0 ? '초과' : '잔액'}${sw(Math.abs(usable))}원`), `${scheme}: 달력 탭 요약 = 홈 쓸 수 있는 돈 (${sw(usable)})`)
     check(await page.locator('.adot').count() >= 5, `${scheme}: 쓴 사람 동그라미 (2명이 되면 보임)`)
     const tcard = page.locator('section.today')
     check(await tcard.count() === 1 && (await tcard.locator('.thead').textContent()).includes('오늘'), `${scheme}: 목록 맨 위 오늘 카드`)
@@ -161,13 +161,13 @@ try {
     check(await page.getByText('+ 오늘 내역 적기').count() === 0, `${scheme}: 오늘 카드엔 적기 버튼 없음`)
     // 0.45.0: 위 요약은 남은 예산 · 날짜 '12.7. 월 · N건' + 그날 합계 · 다가올 내역 따로 · 내가 쓴 줄엔 동그라미 없음
     const hero = (await page.locator('.hero').first().textContent())
-    check(/남았어요|넘었어요/.test(hero) && hero.includes('쓴 돈'), `${scheme}: 위 요약은 남은 예산을 크게`)
+    check(/잔액|초과/.test(hero) && hero.includes('지출'), `${scheme}: 위 요약은 남은 예산을 크게`)
     const dh = page.locator('.card.days:not(.soon) .dhead.lg').first()
     check(/^\d{1,2}\.\d{1,2}\.\s?[일월화수목금토]\s?· \d+건.*원$/.test((await dh.textContent()).replace(/\u00a0/g, ' ')), `${scheme}: 날짜 머리 '12.7. 월 · N건' + 합계`)
     check(/\d{1,2}\.\d{1,2}\./.test(await tcard.locator('.thead').textContent()), `${scheme}: 오늘 카드도 '12.14.' 표기`)
     if (+today.slice(8, 10) <= 25) {
       check(await page.locator('.soon-wrap').getByText('유산균(2/2)').count() === 1 && (await page.locator('.soon-wrap .dday').textContent()) === 'D-5', `${scheme}: 다가올 내역은 오늘 아래 따로, D-5`)
-      const ahead = +(hero.match(/지출 예정 ([\d,]+)원도 빼고 셌어요/)?.[1] ?? '0').replace(/,/g, '')
+      const ahead = +(hero.match(/지출 예정 ([\d,]+)원 제외/)?.[1] ?? '0').replace(/,/g, '')
       check(ahead >= 7000 + (d0 >= 3 ? 48900 : 0), `${scheme}: 남은 돈은 다가올 내역 · 확인 안 한 정기지출까지 빼고 (${ahead})`)
       check(await page.locator('.card.days:not(.soon)').getByText('유산균(2/2)').count() === 0, `${scheme}: 지난 내역엔 안 섞임`)
       await page.locator('.soon-wrap').scrollIntoViewIfNeeded(); await shot('4a-soon'); await page.evaluate(() => window.scrollTo(0, 0))
@@ -175,7 +175,7 @@ try {
 
 
     // 가계부 탭: 달력 · 월별 · 결산
-    const listSpent = (hero.match(/쓴 돈 ?([\d,]+)원/) ?? [])[1]
+    const listSpent = (hero.match(/지출 ?([\d,]+)원/) ?? [])[1]
     await page.locator('.tabs').getByRole('tab', { name: '달력' }).click()
     await page.locator('.cal').waitFor()
     // 0.56.0: 달력 보기 '쓴 돈' = 목록 '쓴 돈' (미리 적은 건 '예정'으로 따로)
@@ -237,7 +237,7 @@ try {
     // 단축어가 연 주소 (#sms=)
     const sms = '[Web발신]\n신한카드(1234)승인\n김*곡 12,000원 일시불\n' + today.slice(5).replace('-', '/') + ' 12:31 스타벅스강남점\n누적1,284,500원'
     await page.goto(`${URL}/add#sms=${encodeURIComponent(sms)}`)
-    await page.getByText('확인할 거래 알림에 담았어요').waitFor()
+    await page.getByText('확인할 거래 알림에 추가했어요').waitFor()
     check(!page.url().includes('sms='), `${scheme}: 읽은 뒤 주소에서 문자를 지움`)
     check(await page.locator('.collected .what').filter({ hasText: '12,000원' }).filter({ hasText: '스타벅스강남점' }).count() === 1, `${scheme}: 담은 값 12,000원 · 스타벅스강남점`)
     await shot('6-collected')
@@ -247,7 +247,7 @@ try {
     // 다른 문자 하나 더 (나중에 제외)
     const sms2 = `[Web발신]\nKB국민체크(5678)\n김*곡님\n${today.slice(5).replace('-', '/')} 19:41\n6,500원 이마트성수 사용`
     await page.goto(`${URL}/add#sms=${encodeURIComponent(sms2)}`)
-    await page.getByText('확인할 거래 알림에 담았어요').waitFor()
+    await page.getByText('확인할 거래 알림에 추가했어요').waitFor()
     await page.getByRole('button', { name: '가계부 열기' }).click()
     await page.locator('.ibx-banner').filter({ hasText: '2건' }).waitFor()
     check(true, `${scheme}: 홈에 '확인할 거래 알림 2건'`)
@@ -370,7 +370,7 @@ try {
     check(await page.evaluate(() => JSON.parse(localStorage.getItem('chagok.prefs') || '{}').statsSameDay === true), `${scheme}: 오늘 날짜까지 비교로 바꾸면 기억`)
     await page.locator('.st-mode button', { hasText: '달 전체 비교' }).click()
     // 0.56.0: 통계 이번 달 지출도 미리 적은 건 빼고 '예정 N원 빼고', 누가 썼나요 (가족 2명)
-    if (+today.slice(8, 10) <= 25) check((await page.locator('.st-two').textContent()).includes('예정 7,000원 빼고'), `${scheme}: 통계 이번 달 지출은 미리 적은 건 빼고`)
+    if (+today.slice(8, 10) <= 25) check((await page.locator('.st-two').textContent()).includes('예정 7,000원 제외'), `${scheme}: 통계 이번 달 지출은 미리 적은 건 빼고`)
     check(await page.locator('.st-who .mrow').count() >= 2 && (await page.locator('.st-who').textContent()).includes('(나)'), `${scheme}: 통계 '누가 썼나요' 사람별 줄`)
     await shot('12-stats')
     await page.locator('.st-who .mrow').first().click()
@@ -522,7 +522,7 @@ try {
         return all.length === before && n.length === 1 && n[0].id.startsWith('sch_') && n[0].get('time') === '09:12' && n[0].get('account') === '생활 신용카드'
       })
       await page.goto(`${URL}/add#sms=${encodeURIComponent(nfx)}`)
-      await page.getByText('확인할 거래 알림에 담았어요').waitFor()
+      await page.getByText('확인할 거래 알림에 추가했어요').waitFor()
       await page.getByText("'넷플릭스' 정기지출을 알림과 연결했어요").waitFor()
       check(true, 'light: 이름이 맞는 정기지출 문자는 묻지 않고 연결 · 알려 줌')
       await poll(nfxOk, 'light: 알아서 연결 → 넷플릭스 한 건만, 실제 시각 09:12 · 생활 신용카드로 고침')
@@ -543,7 +543,7 @@ try {
       }), 'light: 되돌리기 → 넷플릭스 내역 지우고 그날 회차는 확인 대기')
       await page.waitForTimeout(1200)
       check(await nCard.count() === 1, 'light: 되돌린 알림은 다시 자동으로 묶지 않음')
-      check(await nCard.getByRole('button', { name: '따로 적기' }).count() === 1, 'light: 정기지출과 같은 문자엔 합치기 · 따로 적기')
+      check(await nCard.getByRole('button', { name: '별도 입력' }).count() === 1, 'light: 정기지출과 같은 문자엔 합치기 · 따로 적기')
       await shot('6c-recur-merge')
       await nCard.getByRole('button', { name: '합치기' }).click()
       await page.getByText('확인할 거래 알림이 없어요').waitFor()
@@ -725,7 +725,7 @@ try {
       // 회차 창 (0.51.0): 자동이체 문자(이름이 달라 자동 연결 안 됨) → 홈 '정수기 구독료' 줄 → 맞을 만한 알림과 연결 → 이름 기억
       const cw = `[국민] ${today.slice(5).replace('-', '/')} 09:02 자동이체 48,900원 코웨이 잔액 1,234,567원`
       await page.goto(`${URL}/add#sms=${encodeURIComponent(cw)}`)
-      await page.getByText('확인할 거래 알림에 담았어요').waitFor()
+      await page.getByText('확인할 거래 알림에 추가했어요').waitFor()
       await page.getByRole('button', { name: '가계부 열기' }).click()
       await nav('홈')
       await page.locator('.drow', { hasText: '정수기 구독료' }).first().click()
@@ -734,7 +734,7 @@ try {
       const cand = sh.locator('.oc-cand', { hasText: '코웨이' })
       check((await cand.textContent()).includes('금액이 같아요 · 2일 늦게'), 'dark: 회차 창에 맞을 만한 알림 · 이유 (금액이 같아요 · 2일 늦게)')
       check(await sh.getByRole('button', { name: '이대로 입력' }).count() === 1 && await sh.getByRole('button', { name: '금액 고치기' }).count() === 1
-        && await sh.getByRole('button', { name: '이번 달 건너뛰기' }).count() === 1, 'dark: 회차 창에 이대로 입력 · 금액 고치기 · 이번 달 건너뛰기')
+        && await sh.getByRole('button', { name: '이번 회차 건너뛰기' }).count() === 1, 'dark: 회차 창에 이대로 입력 · 금액 고치기 · 이번 달 건너뛰기')
       await shot('4j-occurrence')
       await cand.getByRole('button', { name: '이 알림과 연결' }).click()
       await page.getByText('알림과 연결했어요').waitFor()
@@ -748,7 +748,7 @@ try {
       // 누구 것 (0.52.0): 정기지출을 엄마 것으로 → 엄마 카드도 고를 수 있고, 서버 owner, 목록 · 홈에 이름
       await more('정기·할부')
       await page.locator('button.prow', { hasText: '정수기 구독료' }).click()
-      const ownGroup = page.getByRole('radiogroup', { name: '누구 것' })
+      const ownGroup = page.getByRole('radiogroup', { name: '소유자' })
       check(await ownGroup.getByRole('radio', { name: '가족 공통' }).getAttribute('aria-checked') === 'true', 'dark: 기존 정기지출은 가족 공통')
       check(await page.getByLabel('알림 이름', { exact: true }).inputValue() === '코웨이', "dark: 편집 화면 '알림 이름'에 기억한 가게 이름 (0.54.0)")
       await ownGroup.getByRole('radio', { name: '엄마' }).click()
@@ -782,13 +782,13 @@ try {
       // 정기·할부 일정 줄 → 회차 창 '이미 적은 내역' → 연결 · 이름 기억 → 연결 풀기 → 건너뛰기 → 건너뛰기 취소
       const gRow = page.locator('.prow button.r', { hasText: '가전 구독' })
       await gRow.click()
-      let gs = page.locator('.sheet', { hasText: '이미 적은 내역' })
+      let gs = page.locator('.sheet', { hasText: '기존 내역' })
       await gs.waitFor()
       const gc = gs.locator('.oc-cand', { hasText: 'LG전자구독료' })
       check((await gc.textContent()).includes('금액이 같아요 · 같은 날'), 'dark: 회차 창에 이미 적은 내역 · 이유')
       await shot('4k-occurrence-entry')
       await gc.getByRole('button', { name: '이 내역과 연결' }).click()
-      await page.getByText('이미 적은 내역과 연결했어요').waitFor()
+      await page.getByText('기존 내역과 연결했어요').waitFor()
       await poll(() => fsq(async (fs, { getDoc, doc }) => {
         const r = await getDoc(doc(fs, runPath)), sc = await getDoc(doc(fs, `households/${HID}/schedules/s9`))
         return r.get('state') === 'done' && r.get('entry') === 'e9' && r.get('deleted') === false && sc.get('counterparty') === 'LG전자구독료'
@@ -800,7 +800,7 @@ try {
       await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, runPath))).get('state') === 'pending'), 'dark: 연결 풀기 → 확인 대기')
       await gRow.click()
       gs = page.locator('.sheet', { hasText: '맞을 만한 알림' })
-      await gs.getByRole('button', { name: '이번 달 건너뛰기' }).click()
+      await gs.getByRole('button', { name: '이번 회차 건너뛰기' }).click()
       await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, runPath))).get('state') === 'skipped'), 'dark: 건너뛰기')
       await gRow.click()
       await page.locator('.sheet').getByRole('button', { name: '건너뛰기 취소' }).click()

@@ -340,7 +340,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
 private fun ReassignBar(vm: LedgerViewModel, modifier: Modifier) {
     val last by vm.lastReassigned.collectAsStateWithLifecycle()
     LaunchedEffect(last) { if (last.first.isNotEmpty()) { kotlinx.coroutines.delay(6000); vm.lastReassigned.value = emptyList<kr.co.chagok.data.EntryEntity>() to "" } }
-    if (last.first.isNotEmpty()) kr.co.chagok.ui.home.ActionBar("${last.first.size}건을 ${last.second} 내역으로 바꿨어요", "되돌리기", "쓴 사람 되돌리기", modifier) { vm.undoReassign() }
+    if (last.first.isNotEmpty()) kr.co.chagok.ui.home.ActionBar("${last.first.size}건을 ${last.second} 내역으로 바꿨어요", "되돌리기", "작성자 되돌리기", modifier) { vm.undoReassign() }
 }
 
 /** 이미 적은 내역을 정기지출과 알아서 연결했을 때 (0.48.0): 6초 동안 되돌리기 줄 */

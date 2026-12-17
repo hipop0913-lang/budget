@@ -985,7 +985,7 @@ export function restoreEntries(list: Entry[]) { commit(list.map(entryWrite), '�
 /** 고른 내역의 쓴 사람을 한 번에 바꿈 (가족을 만든 사람만, 규칙도 막음, 0.56.0). 바뀐 내역의 원래 모습을 돌려줌 (되돌리기용) */
 export function reassignEntries(list: Entry[], uid: string): Entry[] {
   const changed = list.filter(e => e.createdBy !== uid)
-  if (changed.length) commit(changed.map(e => entryWrite({ ...e, createdBy: uid })), '쓴 사람을 바꾸지 못했어요')
+  if (changed.length) commit(changed.map(e => entryWrite({ ...e, createdBy: uid })), '작성자를 바꾸지 못했어요')
   return changed
 }
 /** 고른 내역을 오늘 날짜로 다시 입력 */

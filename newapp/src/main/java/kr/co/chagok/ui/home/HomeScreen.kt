@@ -120,7 +120,7 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
             else item { Header(label = if (yearly) "${month.year}년" else if (month.year == LocalDate.now().year) "${month.monthValue}월" else "${month.year}년 ${month.monthValue}월", unit = if (yearly) "해" else "달", vm = vm, showToday = month != vm.periods.period(LocalDate.now()), onSearch = onSearch) }
             item { TabPills(listOf("목록", "달력", "월별", "결산"), view.tab, vm::setTab) }
             item { SummaryHero(heroSum, label = if (yearly) "${month.year}년 지출" else if (current) "이번 달 지출" else "${month.monthValue}월 지출",
-                budgetLabel = if (current) "이번 달 쓸 수 있는 돈" else "${month.monthValue}월 예산", budget, daysLeft, upcoming.sumOf { it.expenseAmount }, planned, onBudget) }
+                budgetLabel = if (current) "이번 달 사용 가능 금액" else "${month.monthValue}월 예산", budget, daysLeft, upcoming.sumOf { it.expenseAmount }, planned, onBudget) }
             // 확인할 알림이 있을 때만 배너
             if (pending.isNotEmpty() && !selecting) item { InboxBanner(pending.size, onInbox) }
             when (view.tab) {
@@ -231,35 +231,35 @@ private fun SummaryHero(sum: Summary, label: String, budgetLabel: String, budget
     val left = budget - used
     val gap = sum.balance
     val gapText = when { gap < 0 && sum.income > 0 -> "수입보다 ${num(-gap)}원 더 씀"; gap > 0 -> "${num(gap)}원 남음"; else -> "" }
-    val perDay = if (budget > 0 && left > 0 && daysLeft > 0) "하루 ${shortWon(left / daysLeft)}원씩 · ${daysLeft}일" else ""
+    val perDay = if (budget > 0 && left > 0 && daysLeft > 0) "일 ${shortWon(left / daysLeft)}원 · ${daysLeft}일 남음" else ""
     val aheadText = when {
-        budget > 0 && upcoming + planned > 0 -> "지출 예정 ${num(upcoming + planned)}원도 빼고 셌어요"
-        budget <= 0 && upcoming > 0 -> "다가올 내역 ${num(upcoming)}원은 따로 세요"
+        budget > 0 && upcoming + planned > 0 -> "지출 예정 ${num(upcoming + planned)}원 제외"
+        budget <= 0 && upcoming > 0 -> "예정 내역 ${num(upcoming)}원 별도"
         else -> ""
     }
     val amount = num(sum.expense)
     Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 12.dp).clip(RoundedCornerShape(18.dp))
         .then(if (budget > 0) Modifier.clickable(role = Role.Button, onClick = onBudget) else Modifier)
         .semantics(mergeDescendants = true) {
-            contentDescription = if (budget > 0) "$budgetLabel ${won(budget)} 중 " + (if (left >= 0) "${won(left)} 남음" else "${won(-left)} 넘음") +
-                ", 쓴 돈 ${won(sum.expense)}" + (if (perDay.isNotEmpty()) ", $perDay" else "") + (if (aheadText.isNotEmpty()) ", $aheadText" else "") + ", 눌러서 예산 보기"
+            contentDescription = if (budget > 0) "$budgetLabel ${won(budget)} 중 " + (if (left >= 0) "${won(left)} 남음" else "${won(-left)} 초과") +
+                ", 지출 ${won(sum.expense)}" + (if (perDay.isNotEmpty()) ", $perDay" else "") + (if (aheadText.isNotEmpty()) ", $aheadText" else "") + ", 눌러서 예산 보기"
             else "$label ${won(sum.expense)}, 수입 ${won(sum.income)}" + (if (gapText.isNotEmpty()) ", $gapText" else "") + if (aheadText.isNotEmpty()) ", $aheadText" else ""
         }
         .padding(horizontal = 12.dp, vertical = 6.dp)) {
         if (budget > 0) {
             Text(budgetLabel, color = c.sub, fontSize = 13.sp)
             Row(Modifier.padding(top = 2.dp)) {
+                Text(if (left < 0) "초과" else "잔액", color = if (left < 0) c.pri else c.ink, fontSize = 19.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.alignByBaseline().padding(end = 6.dp))
                 Text(shortWon(kotlin.math.abs(left)) + "원", color = if (left < 0) c.pri else c.ink, fontSize = 34.sp, fontWeight = FontWeight.Black, maxLines = 1,
                     softWrap = false, modifier = Modifier.alignByBaseline())
-                Text(if (left < 0) " 넘었어요" else " 남았어요", color = if (left < 0) c.pri else c.ink, fontSize = 19.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.alignByBaseline().padding(start = 2.dp))
             }
             Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.line)) {
                 Box(Modifier.fillMaxWidth(pct.coerceIn(0, 100) / 100f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.pri))
             }
             Row(Modifier.padding(top = 7.dp)) {
                 Text(buildAnnotatedString {
-                    append("쓴 돈 ")
+                    append("지출 ")
                     withStyle(SpanStyle(color = c.pri, fontWeight = FontWeight.Bold)) { append("${num(sum.expense)}원") }
                 }, color = c.sub, fontSize = 12.sp)
                 Spacer(Modifier.weight(1f))
@@ -311,7 +311,7 @@ internal fun DayGroup(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEn
             if (count) Text(" · ${list.size}건", color = c.sub, fontSize = 13.sp)
             if (date == LocalDate.now()) Text(" · 오늘", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             if (high) Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).background(c.pri).padding(horizontal = 6.dp, vertical = 1.dp)) {
-                Text("많이 씀", color = c.onPri, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                Text("지출 많음", color = c.onPri, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
             }
             // 달력 탭에서만 그날 합계
             if (total != null) {
@@ -357,7 +357,7 @@ internal fun AheadCard(today: LocalDate, groups: List<kr.co.chagok.ui.DayGroup>,
     val selecting = pick.selected.isNotEmpty()
     val shape = RoundedCornerShape(22.dp)
     Column(Modifier.fillMaxWidth()) {
-    Text("다가올 내역", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 26.dp, bottom = 6.dp, top = 2.dp))
+    Text("예정 내역", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 26.dp, bottom = 6.dp, top = 2.dp))
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).clip(shape).border(1.dp, c.line, shape)
         .alpha(0.62f).padding(vertical = 6.dp)) {
         groups.forEachIndexed { i, g ->

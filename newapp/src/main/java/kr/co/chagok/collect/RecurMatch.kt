@@ -240,7 +240,7 @@ object RecurMatch {
         return when (m.state) {
             State.POSTED -> if (diff) "${won(m.entry?.amount ?: m.schedule.amount)} → 실제 금액 ${won(amount)}으로 고쳐요" else "$md 자동으로 적힌 ${won(m.entry?.amount ?: amount)}"
             State.WAITING -> "$md 정기지출로 적어요" + if (diff) " · 실제 금액 ${won(amount)}" else ""
-            State.EARLY -> "$md 예정 · 미리 적고 그날은 다시 안 적어요"
+            State.EARLY -> "$md 예정 · 미리 입력됨"
         }
     }
 }

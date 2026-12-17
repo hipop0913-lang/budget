@@ -3,7 +3,7 @@
 // 0.53.0: 정기·할부 일정 줄에서도 열림. 이미 적은 내역과 연결 · 입력된 회차는 연결 풀기 · 건너뛴 회차는 건너뛰기 취소
 import { useMemo } from 'preact/hooks'
 import { WEEKDAYS, daysBetween, numFmt, titleOf, todaySeoul, weekday } from './model'
-import { Freq, Recur, Schedule, entryCandidates, freeEntries, occurrenceCandidates } from './recur'
+import { Recur, Schedule, entryCandidates, freeEntries, occurrenceCandidates } from './recur'
 import { Sheet, toast, useOwnership, useStore } from './parts'
 import { confirmRun, linkEntry, linkOccurrence, skipRun, unlinkRun, unskipRun } from './store'
 import { whenLabel } from './inbox'
@@ -37,7 +37,7 @@ export function OccurrenceSheet({ s, date, onEdit, onClose }: { s: Schedule; dat
           <button class="textbtn" onClick={() => { unlinkRun(s, date, ''); done('확인 대기로 바꿨어요') }}>다시 확인 대기로</button>
         </>}
       </> : <>
-      {written.length > 0 && <div class="oc-lbl">이미 적은 내역</div>}
+      {written.length > 0 && <div class="oc-lbl">기존 내역</div>}
       {written.slice(0, 3).map(({ item, why }) => (
         <div key={item.id} class="oc-cand">
           <div class="grow">
@@ -45,7 +45,7 @@ export function OccurrenceSheet({ s, date, onEdit, onClose }: { s: Schedule; dat
             <div class="t ell">{titleOf(item)} · {numFmt(item.amount)}원</div>
             <div class="why">{why}</div>
           </div>
-          <button class="oc-link" aria-label="이 내역과 연결" onClick={() => { linkEntry(s, date, item); done('이미 적은 내역과 연결했어요') }}>연결</button>
+          <button class="oc-link" aria-label="이 내역과 연결" onClick={() => { linkEntry(s, date, item); done('기존 내역과 연결했어요') }}>연결</button>
         </div>
       ))}
       <div class="oc-lbl">맞을 만한 알림</div>
@@ -66,7 +66,7 @@ export function OccurrenceSheet({ s, date, onEdit, onClose }: { s: Schedule; dat
       </div>
       {run?.state === 'skipped'
         ? <button class="textbtn" onClick={() => { unskipRun(s, date); done('건너뛰기를 취소했어요') }}>건너뛰기 취소</button>
-        : <button class="textbtn" onClick={() => { skipRun(s, date); done('이번에는 건너뛰어요') }}>{s.freq === Freq.MONTHLY ? '이번 달 건너뛰기' : '이번 회차 건너뛰기'}</button>}
+        : <button class="textbtn" onClick={() => { skipRun(s, date); done('이번 회차를 건너뛰었어요') }}>이번 회차 건너뛰기</button>}
       </>}
     </Sheet>
   )

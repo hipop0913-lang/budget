@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kr.co.chagok.data.EntryEntity
-import kr.co.chagok.data.Freq
 import kr.co.chagok.data.InboxEntity
 import kr.co.chagok.data.NotificationParser
 import kr.co.chagok.data.ScheduleEntity
@@ -73,9 +72,9 @@ fun OccurrenceSheet(
                 SheetTextButton("다시 확인 대기로") { vm.unlinkRun(s, date.toString(), 0) { onLinked("확인 대기로 바꿨어요") } }
             }
         } else {
-        if (written.isNotEmpty()) Label("이미 적은 내역")
+        if (written.isNotEmpty()) Label("기존 내역")
         written.take(3).forEach { cand ->
-            EntryRow(cand.item, cand.why, "연결", primary = true) { vm.linkEntry(s, date.toString(), cand.item) { onLinked("이미 적은 내역과 연결했어요") } }
+            EntryRow(cand.item, cand.why, "연결", primary = true) { vm.linkEntry(s, date.toString(), cand.item) { onLinked("기존 내역과 연결했어요") } }
         }
         Label("맞을 만한 알림")
         if (cands.isEmpty()) Text("앞뒤 7일 안에 맞을 만한 알림이 없어요", color = c.mut, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp))
@@ -88,8 +87,8 @@ fun OccurrenceSheet(
             onCancel = onEdit, cancel = "금액 고치기")
         if (run != null && run.entryId < 0) SheetTextButton("건너뛰기 취소") { vm.unskipRun(s, date.toString()) { onLinked("건너뛰기를 취소했어요") } }
         else {
-            val skip = if (s.freq == Freq.MONTHLY) "이번 달 건너뛰기" else "이번 회차 건너뛰기"
-            SheetTextButton(skip) { vm.skipOccurrence(s, date.toString()); onLinked("이번에는 건너뛰어요") }
+            val skip = "이번 회차 건너뛰기"
+            SheetTextButton(skip) { vm.skipOccurrence(s, date.toString()); onLinked("이번 회차를 건너뛰었어요") }
         }
         }
     }

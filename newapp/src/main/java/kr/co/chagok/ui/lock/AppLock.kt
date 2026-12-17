@@ -168,7 +168,7 @@ fun LockSettings(vm: LedgerViewModel, onBack: () -> Unit, onHideRecent: (Boolean
         ToggleCard("최근 앱 화면 가리기", "최근 앱 목록 · 화면 캡처에서 금액이 안 보이게", hide) {
             hide = !hide; s.hideRecent = hide; onHideRecent(hide)
         }
-        if (on) ToggleCard("위젯에 금액 보이기", "잠금 중에도 홈 화면 위젯에 쓴 돈 표시 (끄면 가려요)", widget) {
+        if (on) ToggleCard("위젯에 금액 보이기", "잠금 중에도 홈 화면 위젯에 지출 표시 (끄면 가려요)", widget) {
             widget = !widget; s.widgetShowLocked = widget; kr.co.chagok.widget.Widgets.refresh(context)
         }
         Spacer(Modifier.height(24.dp))

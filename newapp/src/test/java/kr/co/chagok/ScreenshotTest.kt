@@ -153,7 +153,7 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("포인트 · 할인 넣기").performClick()
         listOf("숫자 5", "숫자 00").forEach { rule.onNodeWithContentDescription(it).performClick() }
         settle()
-        rule.onNodeWithText("물건 값 16,000원 (낸 돈 + 포인트)").assertExists()
+        rule.onNodeWithText("총액 16,000원 (결제액 + 포인트)").assertExists()
         shot("$prefix-editor-points")
         rule.onNodeWithContentDescription("키패드 닫기").performClick()
         // S-1 추천 → S-3 지난번 기록
@@ -762,11 +762,11 @@ class ScreenshotTest {
         if (java.time.LocalDate.now() == java.time.LocalDate.of(2026, 12, 8)) {
             // 명세 3.2 예시 숫자
             // 0.44.0: 쓸 수 있는 돈만 보이고 남은 예산 · 지출 예정은 눌러야 펼침
-            listOf("51.4%", "932,000원", "하루에 38,833원 쓸 수 있어요 · 24일").forEach { rule.onNodeWithText(it, substring = true).assertExists() }
-            rule.onNodeWithContentDescription("쓸 수 있는 돈", substring = true).performClick()
+            listOf("51.4%", "932,000원", "일 38,833원 · 24일 남음").forEach { rule.onNodeWithText(it, substring = true).assertExists() }
+            rule.onNodeWithContentDescription("사용 가능 금액", substring = true).performClick()
             settle()
             listOf("1,215,500원", "-283,500원").forEach { rule.onNodeWithText(it, substring = true).assertExists() }
-            rule.onNodeWithContentDescription("쓸 수 있는 돈", substring = true).performClick()
+            rule.onNodeWithContentDescription("사용 가능 금액", substring = true).performClick()
             settle()
         }
         rule.onAllNodesWithText("확인할 거래 알림").onFirst().assertExists()

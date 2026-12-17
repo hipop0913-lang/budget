@@ -158,7 +158,7 @@ fun AssetEditor(vm: LedgerViewModel, original: AssetEntity?, onClose: () -> Unit
             }
             if (own.inFamily) {
                 // 누구 것: 가족 공통이면 모두의 입력 창에, 나만이면 내 입력 창에만
-                Text("누구 것", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
+                Text("소유자", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
                 Segmented(listOf("가족 공통", "나만"), if (owner == own.me) 1 else 0, { owner = if (it == 1) own.me else "" })
             }
             if (original != null) {

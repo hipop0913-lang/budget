@@ -27,7 +27,7 @@ class WidgetReminderTest {
         assertEquals(2_600, s.perDay) // 남은 75,700 ÷ 29일(3~31일) = 2,610 → 백 원 내림
         assertEquals("예산 24% · 하루 2,600원", WidgetCalc.budgetLine(s))
         assertEquals("예산 없음 · 더보기에서 정하기", WidgetCalc.budgetLine(s.copy(budget = 0)))
-        assertEquals("예산 5,000원 넘음", WidgetCalc.budgetLine(s.copy(spent = 105_000)))
+        assertEquals("예산 5,000원 초과", WidgetCalc.budgetLine(s.copy(spent = 105_000)))
         assertEquals("앱 잠금 중 · 눌러서 열기", WidgetCalc.budgetLine(s.copy(hidden = true)))
     }
 

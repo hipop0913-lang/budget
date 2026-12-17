@@ -219,7 +219,7 @@ private fun Summary(c: AppColors, r: SearchResult) {
             if (r.hits.isNotEmpty()) Text(signed(r.net) + "원", color = netColor(c, r.net), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
         }
         if (r.months >= 2 && r.topMonth != null) {
-            val label = if (r.expense > 0) "가장 많이 쓴 달" else "가장 많이 들어온 달"
+            val label = if (r.expense > 0) "최대 지출 월" else "최대 수입 월"
             Text("월 평균 ${num(r.monthlyAverage)}원 · $label ${r.topMonth.monthValue}월 (${num(r.topMonthAmount)}원)", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         } else if (r.income > 0 && r.expense > 0) {
             Text("지출 ${num(r.expense)}원 · 수입 ${num(r.income)}원", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))

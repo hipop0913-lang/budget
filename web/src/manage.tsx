@@ -202,7 +202,7 @@ export function AssetEditorPage({ original, onClose }: { original: Asset | null;
 
   function save() {
     const e = saveAsset(original, { ...a, last4: k === AssetKind.CARD ? a.last4 : '', payDay: k === AssetKind.CARD ? a.payDay : 0, payAccount: k === AssetKind.CARD ? a.payAccount : '', border: k === AssetKind.CARD ? a.border : 0 })
-    if (e) setError(e); else { toast(original ? '자산을 고쳤어요' : '자산을 넣었어요'); onClose() }
+    if (e) setError(e); else { toast(original ? '자산을 고쳤어요' : '자산을 추가했어요'); onClose() }
   }
 
   return (
@@ -245,7 +245,7 @@ export function AssetEditorPage({ original, onClose }: { original: Asset | null;
         <label class="frow"><span class="l">메모</span><input aria-label="메모" placeholder="없음" maxLength={60} value={a.memo} onInput={e => up({ memo: (e.target as HTMLInputElement).value })} /></label>
       </div>}
       {own.inFamily && <div style={{ padding: '0 16px' }}>
-        <div class="sub" style={{ fontSize: 13, fontWeight: 700, margin: '16px 4px 8px' }}>누구 것</div>
+        <div class="sub" style={{ fontSize: 13, fontWeight: 700, margin: '16px 4px 8px' }}>소유자</div>
         <Segmented items={['가족 공통', '나만']} selected={a.owner === own.me ? 1 : 0} onSelect={i => up({ owner: i === 1 ? own.me : '' })} />
       </div>}
       {original && <div style={{ padding: '0 16px' }}><UsageRow title="내역" count={used} onHistory={() => setSheet('history')} /></div>}

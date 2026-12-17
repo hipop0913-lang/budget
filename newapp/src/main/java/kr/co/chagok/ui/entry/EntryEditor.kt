@@ -208,7 +208,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                     Row1("포인트", height = (if (Calc.hasOp(fee)) 64.dp else 50.dp) + (if (sum) 14.dp else 0.dp), onClick = { focus.clearFocus(); active = Field.FEE }) {
                         Column {
                             MoneyText(fee, active == Field.FEE, accent, 15.sp)
-                            if (sum) Text("물건 값 ${num(paid + used)}원 (낸 돈 + 포인트)", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 1.dp))
+                            if (sum) Text("총액 ${num(paid + used)}원 (결제액 + 포인트)", color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 1.dp))
                         }
                     }
                     Divider(if (active == Field.FEE) accent else null)
@@ -316,7 +316,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                 .semantics { contentDescription = "추가 옵션 (메모 · 영수증 사진), " + if (details) "접기" else "펼치기" }, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.rotate(if (details) 270f else 90f)) { Icon(Icons.Chevron, c.sub, 18.dp) }
                 Text("추가 옵션 (메모 · 영수증 사진)", color = c.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                if (!details && (memo.isNotBlank() || photos.isNotBlank())) Text("적은 내용 있음", color = c.mut, fontSize = 12.sp)
+                if (!details && (memo.isNotBlank() || photos.isNotBlank())) Text("입력된 내용 있음", color = c.mut, fontSize = 12.sp)
             }
             if (details) Column {
     Spacer(Modifier.height(10.dp))
@@ -458,7 +458,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             vm.saveFavorite(kr.co.chagok.data.FavoriteEntity(name = nm.trim().take(20), kind = kind, amount = a, category = if (kind == Kind.TRANSFER) "" else category,
                 account = account, toAccount = if (kind == Kind.TRANSFER) toAccount else "", note = note.trim(), counterparty = party.trim(),
                 fee = if (kind == Kind.TRANSFER) Calc.eval(fee) ?: 0 else 0)) { ok ->
-                android.widget.Toast.makeText(context, if (ok) "즐겨찾기에 넣었어요" else "이미 같은 즐겨찾기가 있어요", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(context, if (ok) "즐겨찾기에 추가했어요" else "이미 같은 즐겨찾기가 있어요", android.widget.Toast.LENGTH_SHORT).show()
             }
         },
         onDelete = { vm.deleteFavorite(it) },

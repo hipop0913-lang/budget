@@ -52,7 +52,7 @@ object WidgetCalc {
     fun budgetLine(s: WidgetSnapshot): String = when {
         s.hidden -> "앱 잠금 중 · 눌러서 열기"
         s.budget <= 0 -> "예산 없음 · 더보기에서 정하기"
-        s.spent > s.budget -> "예산 ${num(s.spent - s.budget)}원 넘음"
+        s.spent > s.budget -> "예산 ${num(s.spent - s.budget)}원 초과"
         s.perDay > 0 -> "예산 ${s.percent}% · 하루 ${num(s.perDay)}원"
         else -> "예산 ${s.percent}%"
     }
@@ -103,7 +103,7 @@ object Widgets {
 
     fun summaryViews(context: Context, s: WidgetSnapshot, preview: Boolean = false): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_summary).apply {
-            setTextViewText(R.id.w_title, "moa. · ${s.month.monthValue}월 쓴 돈")
+            setTextViewText(R.id.w_title, "moa. · ${s.month.monthValue}월 지출")
             setTextViewText(R.id.w_amount, if (s.hidden) "••••••원" else "${num(s.spent)}원")
             setProgressBar(R.id.w_bar, 100, if (s.hidden) 0 else s.percent.coerceIn(0, 100), false)
             setTextViewText(R.id.w_budget, WidgetCalc.budgetLine(s))

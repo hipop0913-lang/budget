@@ -125,7 +125,7 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
                   <button style={{ flex: 1.1 }} onClick={() => act.edit(it, g)}>이체로 저장</button>
                 </> : rm ? <>
                   <button class={`solid ${tone}`} style={{ flex: 1.4 }} onClick={() => merge(it, rm, g.entry)}>합치기</button>
-                  <button style={{ flex: 1.2 }} onClick={() => (g.quick ? act.quick(it, g) : act.edit(it, g))}>따로 적기</button>
+                  <button style={{ flex: 1.2 }} onClick={() => (g.quick ? act.quick(it, g) : act.edit(it, g))}>별도 입력</button>
                 </> : <>
                   {sure && <button class={`solid ${tone}`} style={{ flex: 1.4 }} onClick={() => quickSave(it, g)}>바로 저장</button>}
                   <button class={sure ? '' : 'solid'} style={{ flex: 1.2 }} onClick={() => act.edit(it, g)}>고쳐서 저장</button>
@@ -244,7 +244,7 @@ export function CollectedScreen({ c, onInbox, onHome, onWrite }: { c: Collected;
         <div class="h">거래 문자를 찾지 못했어요</div>
         <p class="sub">금액이나 승인·입금 같은 말이 없어서 담지 않았어요.<br />거래가 맞다면 직접 적어 주세요.</p>
         <div class="col">
-          <button class="btn" onClick={onWrite}>직접 적기</button>
+          <button class="btn" onClick={onWrite}>직접 입력</button>
           <button class="btn ghost" onClick={onHome}>가계부 열기</button>
         </div>
       </div>
@@ -256,7 +256,7 @@ export function CollectedScreen({ c, onInbox, onHome, onWrite }: { c: Collected;
     <div class="center collected">
       <div>
         <div class="mark"><Icon name="check" size={36} color="#fff" /></div>
-        <div class="h">{c.status === 'same' ? '이미 담아 둔 문자예요' : '확인할 거래 알림에 담았어요'}</div>
+        <div class="h">{c.status === 'same' ? '이미 담아 둔 문자예요' : '확인할 거래 알림에 추가했어요'}</div>
         <div class="what">
           <b>{item.amount > 0 ? `${numFmt(item.amount)}원` : '금액 ?'}</b>
           <span>{item.party || label(item.kind)}</span>

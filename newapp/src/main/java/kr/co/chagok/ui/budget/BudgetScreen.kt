@@ -184,7 +184,7 @@ fun BudgetScreen(vm: LedgerViewModel, onRecur: () -> Unit = {}, onBack: () -> Un
         val current = budgets.firstOrNull { it.category == cat }?.amount ?: 0
         AmountDialog(
             title = if (cat.isEmpty()) "${ym.monthValue}월 전체 예산" else "${ym.monthValue}월 $cat 예산",
-            hint = if (cat.isEmpty()) "${ym.monthValue}월에 쓴 돈 ${num(spentAll)}원" else "${ym.monthValue}월에 쓴 돈 ${num(BudgetCalc.spent(loose, cat))}원",
+            hint = if (cat.isEmpty()) "${ym.monthValue}월 지출 ${num(spentAll)}원" else "${ym.monthValue}월 지출 ${num(BudgetCalc.spent(loose, cat))}원",
             initial = current,
             onSave = { vm.saveBudget(ym, cat, it); editing = null },
             onDelete = if (current > 0) ({ vm.deleteBudget(ym, cat); editing = null }) else null,
@@ -207,14 +207,14 @@ private fun WholeCard(month: YearMonth, whole: Long, spent: Long, fixedDone: Lon
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp).card(c).clickable(role = Role.Button, onClick = onEdit).padding(16.dp)
         .semantics {
             contentDescription = if (whole > 0) "${month.monthValue}월 예산 ${num(whole)}원, 정기지출 ${num(fixedPart)}원, 그 외 ${num(other)}원, " +
-                (if (left >= 0) "남은 돈 ${num(left)}원" else "${num(-left)}원 넘음") + ", 눌러서 바꾸기" else "전체 예산 정하기"
+                (if (left >= 0) "남은 예산 ${num(left)}원" else "${num(-left)}원 초과") + ", 눌러서 바꾸기" else "전체 예산 정하기"
         }) {
         Text("${month.monthValue}월 예산", color = c.sub, fontSize = 13.sp)
         if (whole <= 0) {
             Text("아직 정하지 않았어요", color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 4.dp))
-            Text(if (categorySum > 0) "분류 예산을 더하면 ${num(categorySum)}원 · 눌러서 전체 예산 정하기" else "눌러서 한 달에 쓸 돈 정하기",
+            Text(if (categorySum > 0) "분류 예산을 더하면 ${num(categorySum)}원 · 눌러서 전체 예산 정하기" else "예산 설정",
                 color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-            if (spent > 0) Text("${month.monthValue}월에 쓴 돈 ${num(spent)}원", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            if (spent > 0) Text("${month.monthValue}월 지출 ${num(spent)}원", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
             return@Column
         }
         Text("${num(whole)}원", color = c.ink, fontSize = 30.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 2.dp))
@@ -229,10 +229,10 @@ private fun WholeCard(month: YearMonth, whole: Long, spent: Long, fixedDone: Lon
         FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Legend(c.pri, "정기지출 ${num(fixedPart)}")
             Legend(soft, "그 외 ${num(other)}")
-            if (left >= 0) Legend(c.card2, "남은 돈 ${num(left)}")
-            else Text("${num(-left)}원 넘었어요", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            if (left >= 0) Legend(c.card2, "남은 예산 ${num(left)}")
+            else Text("${num(-left)}원 초과", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
         }
-        if (ahead > 0) Text("앞날짜로 미리 적은 ${num(ahead)}원은 지출 예정이라 빼고 셌어요", color = c.mut, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+        if (ahead > 0) Text("지출 예정 ${num(ahead)}원 제외", color = c.mut, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
@@ -313,7 +313,7 @@ private fun CategoryRow(b: BudgetEntity, spent: Long, icon: String, onClick: () 
                 }, fontSize = 14.sp)
             }
             Bar(spent, b.amount, Modifier.padding(top = 8.dp), 7.dp)
-            if (left < 0) Text("${num(-left)}원 넘었어요", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 5.dp))
+            if (left < 0) Text("${num(-left)}원 초과", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 5.dp))
         }
     }
 }

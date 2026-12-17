@@ -8,7 +8,7 @@ import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
 import { deleteFamily, deleteInvite, leave, makeInvite, myInvite, reason, removeMember, rename, saveLedgerConfig, showCode, signOut } from './store'
 
-export const VERSION = '0.56.1'
+export const VERSION = '0.56.2'
 
 const Back = TopBar
 
@@ -375,7 +375,7 @@ export function SearchPage({ onBack, onEdit }: { onBack: () => void; onEdit: (e:
             {result.hits.length > 0 && <b style={{ fontSize: 20, fontWeight: 800, color: result.income - result.expense > 0 ? 'var(--inc)' : result.income - result.expense < 0 ? 'var(--pri)' : 'var(--ink)' }}>{signed(result.income - result.expense)}원</b>}
           </div>
           {result.months >= 2 && result.topMonth ? (
-            <div class="sub" style={{ fontSize: 13, marginTop: 4 }}>월 평균 {numFmt(Math.trunc((result.expense > 0 ? result.expense : result.income) / result.months))}원 · {result.expense > 0 ? '가장 많이 쓴 달' : '가장 많이 들어온 달'} {result.topMonth.m}월 ({numFmt(result.topMonthAmount)}원)</div>
+            <div class="sub" style={{ fontSize: 13, marginTop: 4 }}>월 평균 {numFmt(Math.trunc((result.expense > 0 ? result.expense : result.income) / result.months))}원 · {result.expense > 0 ? '최대 지출 월' : '최대 수입 월'} {result.topMonth.m}월 ({numFmt(result.topMonthAmount)}원)</div>
           ) : result.income > 0 && result.expense > 0 && <div class="sub" style={{ fontSize: 13, marginTop: 4 }}>지출 {numFmt(result.expense)}원 · 수입 {numFmt(result.income)}원</div>}
         </div>
         {!result.hits.length && <div class="card empty"><div class="h">찾은 내역이 없어요</div><div class="t">다른 말로 찾거나 위의 칩을 풀어보세요.</div></div>}

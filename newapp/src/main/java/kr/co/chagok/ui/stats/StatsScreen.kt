@@ -126,7 +126,7 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                         Text(if (current) "이번 달 지출" else "${month.monthValue}월 지출", color = c.sub, fontSize = 13.sp)
                         Text(won(cmp.now), color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
-                        if (current && ahead > 0) Text("예정 ${num(ahead)}원 빼고", color = c.mut, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
+                        if (current && ahead > 0) Text("예정 ${num(ahead)}원 제외", color = c.mut, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
                     }
                     Box(Modifier.padding(horizontal = 12.dp).width(1.dp).fillMaxHeight().background(c.line))
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
@@ -141,7 +141,7 @@ fun StatsScreen(vm: LedgerViewModel, bottom: PaddingValues, onRecur: () -> Unit 
                     val sign = when { cmp.diff > 0 -> "+"; cmp.diff < 0 -> "-"; else -> "" }
                     Text(arrow + Insights.pctLabel(cmp.pct, cmp.now > 0 && cmp.avg == 0L) + "  (" + sign + won(kotlin.math.abs(cmp.diff)) + ")", color = tone, fontSize = 15.sp,
                         fontWeight = FontWeight.ExtraBold, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
-                    Text(cmp.used.let { u -> "${u.first().monthValue}월~${u.last().monthValue}월 " } + (cmp.sameDays?.let { "각 달 ${it}일째까지" } ?: "달 전체") + " 기준 · 기록 시작 전 달은 빼고 평균",
+                    Text(cmp.used.let { u -> "${u.first().monthValue}월~${u.last().monthValue}월 " } + (cmp.sameDays?.let { "각 달 ${it}일째까지" } ?: "달 전체") + " 기준 · 기록 시작 전 달 제외 평균",
                         color = c.mut, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center)
                 } else Text("비교할 지난 기록이 없어요", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
                 val saved = StatsCalc.points(now)
@@ -416,7 +416,7 @@ private fun MemberCard(now: List<EntryEntity>, onOpen: (String) -> Unit) {
     val nameOf = { uid: String -> if (uid.isEmpty()) "그 외" else (authors[uid]?.name?.ifBlank { null } ?: "이름 없음") + if (uid == me) " (나)" else "" }
     val colorOf = { uid: String -> authors[uid]?.color ?: other }
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(16.dp)) {
-        Text("누가 썼나요", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.semantics { heading() })
+        Text("구성원별 지출", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.semantics { heading() })
         Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(16.dp).clip(RoundedCornerShape(8.dp)).semantics {
             contentDescription = "사람별 지출 " + rows.mapIndexed { i, (uid, _) -> "${nameOf(uid)} ${pct[i]}%" }.joinToString(", ")
         }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -158,9 +158,9 @@ function SpendCard({ b, cmp, current, future, month, onBudget, open, onToggle }:
       {!(current || future) ? (
         <div class="sp-stat big"><span>{left >= 0 ? '남은 예산' : '예산 초과'}</span><b style={{ color: left >= 0 ? 'var(--ink)' : 'var(--pri)' }}>{signed(left)}</b></div>
       ) : <>
-        <button class="sp-use" aria-expanded={open} aria-label={`쓸 수 있는 돈 ${numFmt(usable)}원, 남은 예산 · 지출 예정 ${open ? '접기' : '펼치기'}`}
+        <button class="sp-use" aria-expanded={open} aria-label={`사용 가능 금액 ${numFmt(usable)}원, 남은 예산 · 지출 예정 ${open ? '접기' : '펼치기'}`}
           onClick={e => { e.stopPropagation(); onToggle() }}>
-          <b>쓸 수 있는 돈</b><span class="chev">{open ? ' ▴' : ' ▾'}</span><span class="grow" />
+          <b>사용 가능 금액</b><span class="chev">{open ? ' ▴' : ' ▾'}</span><span class="grow" />
           <strong style={{ color: usable < 0 ? 'var(--pri)' : 'var(--ink)' }}>{signed(usable)}</strong>
         </button>
         {open && (
@@ -169,7 +169,7 @@ function SpendCard({ b, cmp, current, future, month, onBudget, open, onToggle }:
             <div class="sp-stat"><span>지출 예정</span><b class="sub">{b.upcoming > 0 ? '-' : ''}{b.upcomingApprox ? '약 ' : ''}{numFmt(b.upcoming)}원</b></div>
           </div>
         )}
-        {b.perDay !== null && b.daysLeft !== null ? <div class="sp-day">하루에 <b>{numFmt(b.perDay)}원</b> 쓸 수 있어요 · {b.daysLeft}일</div>
+        {b.perDay !== null && b.daysLeft !== null ? <div class="sp-day">일 <b>{numFmt(b.perDay)}원</b> · {b.daysLeft}일 남음</div>
           : usable < 0 ? <div class="sp-day over">지출 예정까지 더하면 예산을 넘어요</div> : null}
       </>}
     </div>
@@ -199,7 +199,7 @@ function LaterRow({ e, today, onClick }: { e: Entry; today: string; onClick: () 
     <button class="drow" onClick={onClick}>
       <span class="ib"><Icon name="rows" size={20} color="var(--sub)" /></span>
       <span class="grow">
-        <span class="t"><span class="ell">{title}</span><span class="chip-g">미리 적음</span></span>
+        <span class="t"><span class="ell">{title}</span><span class="chip-g">미리 입력</span></span>
         <span class="m">{+e.date.slice(5, 7)}월 {+e.date.slice(8)}일 (D-{d})</span>
       </span>
       <b class="a">{numFmt(expenseAmount(e))}원</b>

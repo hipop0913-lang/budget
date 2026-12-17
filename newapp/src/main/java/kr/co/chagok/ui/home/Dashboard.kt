@@ -250,9 +250,9 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
         val usable = b.usable ?: 0
         // 여백 (0.49.5): 구분선 → 제목 14 · 제목 → 하루에 8 · 펼친 상자 안 위아래 12 로 같게
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onToggle).padding(vertical = 6.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "쓸 수 있는 돈 ${num(usable)}원, " + if (open) "남은 예산 · 지출 예정 접기" else "남은 예산 · 지출 예정 펼치기" },
+            .semantics(mergeDescendants = true) { contentDescription = "사용 가능 금액 ${num(usable)}원, " + if (open) "남은 예산 · 지출 예정 접기" else "남은 예산 · 지출 예정 펼치기" },
             verticalAlignment = Alignment.CenterVertically) {
-            Text("쓸 수 있는 돈", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            Text("사용 가능 금액", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Text(if (open) " ▴" else " ▾", color = c.sub, fontSize = 14.sp) // 달 고르기 ▾ 와 같은 표시
             Spacer(Modifier.weight(1f))
             Text((if (usable < 0) "-" else "") + num(kotlin.math.abs(usable)) + "원", color = if (usable < 0) c.pri else c.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
@@ -265,9 +265,9 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
             }
         }
         if (b.perDay != null && b.daysLeft != null) Text(buildAnnotatedString {
-            append("하루에 ")
+            append("일 ")
             withStyle(SpanStyle(color = c.save, fontWeight = FontWeight.ExtraBold)) { append(num(b.perDay) + "원") }
-            append(" 쓸 수 있어요 · ${b.daysLeft}일")
+            append(" · ${b.daysLeft}일 남음")
         }, color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
         else if (usable < 0) Text("지출 예정까지 더하면 예산을 넘어요", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
     }
@@ -341,7 +341,7 @@ private fun LaterRow(e: EntryEntity, today: LocalDate, onClick: () -> Unit) {
                 Text(e.note.ifBlank { e.counterparty.ifBlank { e.category.ifBlank { "내역" } } }, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(5.dp)).background(c.card2).padding(horizontal = 5.dp, vertical = 2.dp)) {
-                    Text("미리 적음", color = c.sub, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                    Text("미리 입력", color = c.sub, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
                         style = androidx.compose.ui.text.TextStyle(lineHeight = 11.sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
                             androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both)))
                 }

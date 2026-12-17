@@ -108,16 +108,16 @@ fun CalendarPane(
     Column(Modifier.fillMaxSize()) {
         // 위 한 줄: 이번 달 지출 · 많이 쓴 날 · 달력/주간
         if (!selecting) Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("쓴 돈 ", color = c.sub, fontSize = 13.sp)
+            Text("지출 ", color = c.sub, fontSize = 13.sp)
             Text(num(expense), color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
             // 앞날짜로 미리 적은 건 쓴 돈에서 빼고 '예정'으로 (홈 · 목록과 같은 숫자, 0.50.0)
             Text(if (ahead > 0) "  예정 ${num(ahead)}" else "", color = c.mut, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
             if (!weekMode && high.isNotEmpty()) {
                 Row(Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(if (onlyHigh) c.pri else c.priSoft)
                     .clickable(role = Role.Switch) { onlyHigh = !onlyHigh }.padding(horizontal = 10.dp)
-                    .semantics { contentDescription = "많이 쓴 날 ${high.size}일만 보기" + if (onlyHigh) ", 켜짐" else "" }, verticalAlignment = Alignment.CenterVertically) {
+                    .semantics { contentDescription = "지출 많은 날 ${high.size}일만 보기" + if (onlyHigh) ", 켜짐" else "" }, verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(9.dp).border(1.5.dp, if (onlyHigh) Color.White else c.pri, CircleShape))
-                    Text(" 많이 쓴 날 ${high.size}", color = if (onlyHigh) c.onPri else c.priInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(" 지출 많은 날 ${high.size}", color = if (onlyHigh) c.onPri else c.priInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Spacer(Modifier.width(6.dp))
             }
@@ -205,7 +205,7 @@ fun CalendarPane(
                         }
                     }
                     if (high.isNotEmpty() && f < 1f) Text(
-                        "동그라미 = " + (if (budget > 0) "하루 예산(${shortWon(limit)})" else "하루 평균의 1.5배(${shortWon(limit)})") + "보다 많이 쓴 날",
+                        "동그라미 = " + (if (budget > 0) "하루 예산(${shortWon(limit)})" else "하루 평균의 1.5배(${shortWon(limit)})") + "보다 지출 많은 날",
                         color = c.mut, fontSize = 11.sp, maxLines = 1,
                         modifier = Modifier.fillMaxWidth().height((22 * (1 - f)).dp).alpha(1 - f).padding(start = 8.dp, top = 4.dp))
                     Box(Modifier.fillMaxWidth().clickable(role = Role.Button) { scope.launch { animate(collapsed, if (collapsed > 0f) 0f else maxCollapse) { v, _ -> collapsed = v } } }
@@ -217,7 +217,7 @@ fun CalendarPane(
             LazyColumn(Modifier.fillMaxWidth().weight(1f), state = state, contentPadding = PaddingValues(top = 10.dp, bottom = bottom.calculateBottomPadding() + 96.dp)) {
                 if (pending.isNotEmpty() && !selecting) item { InboxBanner(pending.size, onInbox) }
                 if (onlyHigh) item {
-                    Text("많이 쓴 날 ${high.size}일 · 기준 ${won(limit)}", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    Text("지출 많은 날 ${high.size}일 · 기준 ${won(limit)}", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 22.dp, bottom = 6.dp))
                 }
                 val shown = days.filter { it == selected && !onlyHigh || byDay[it.toString()].orEmpty().isNotEmpty() }
@@ -246,7 +246,7 @@ private fun DayCell(day: LocalDate, items: List<EntryEntity>, sel: Boolean, toda
     val exp = items.sumOf { it.expenseAmount }; val inc = items.sumOf { it.incomeAmount }
     val dow = day.dayOfWeek.value % 7
     Column(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
-        .semantics { contentDescription = "${day.monthValue}월 ${day.dayOfMonth}일" + (if (exp > 0) " 지출 ${won(exp)}" else "") + (if (inc > 0) " 수입 ${won(inc)}" else "") + (if (high) ", 많이 쓴 날" else "") },
+        .semantics { contentDescription = "${day.monthValue}월 ${day.dayOfMonth}일" + (if (exp > 0) " 지출 ${won(exp)}" else "") + (if (inc > 0) " 수입 ${won(inc)}" else "") + (if (high) ", 지출 많은 날" else "") },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Top) {
         val ring = when { sel -> Modifier.background(c.pri, CircleShape); high -> Modifier.background(c.priSoft, CircleShape).border(1.5.dp, c.pri, CircleShape)
             today -> Modifier.border(1.5.dp, c.mut, CircleShape); else -> Modifier }

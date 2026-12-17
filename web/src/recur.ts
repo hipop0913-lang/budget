@@ -507,7 +507,7 @@ export function describeMatch(m: RecurMatch, amount: number): string {
   switch (m.state) {
     case 'POSTED': return diff ? `${won(m.entry?.amount ?? m.schedule.amount)} → 실제 금액 ${won(amount)}으로 고쳐요` : `${md} 자동으로 적힌 ${won(m.entry?.amount ?? amount)}`
     case 'WAITING': return `${md} 정기지출로 적어요` + (diff ? ` · 실제 금액 ${won(amount)}` : '')
-    default: return `${md} 예정 · 미리 적고 그날은 다시 안 적어요`
+    default: return `${md} 예정 · 미리 입력됨`
   }
 }
 

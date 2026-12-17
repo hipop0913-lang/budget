@@ -114,7 +114,7 @@ fun RecurScreen(
                 val (total, paid) = if (tab == 1) PlanCalc.sum(shown.filter { !it.date.isBefore(from) }) else plan.total to plan.paid
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp).card(c).padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (tab == 1) "${month.monthValue}월 정기 일정" else "${month.monthValue}월에 나갈 돈", color = c.sub, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text(if (tab == 1) "${month.monthValue}월 정기 일정" else "${month.monthValue}월 납부 예정액", color = c.sub, fontSize = 13.sp, modifier = Modifier.weight(1f))
                         Box(Modifier.size(32.dp).clip(CircleShape).clickable { month = month.minusMonths(1) }.semantics { contentDescription = "이전 달" }, contentAlignment = Alignment.Center) { Icon(Icons.Left, c.sub, 16.dp) }
                         Box(Modifier.size(32.dp).clip(CircleShape).clickable { month = month.plusMonths(1) }.semantics { contentDescription = "다음 달" }, contentAlignment = Alignment.Center) { Icon(Icons.Right, c.sub, 16.dp) }
                     }
@@ -194,11 +194,11 @@ private fun InstallmentSummary(month: java.time.YearMonth, active: List<Installm
     }
     val end = active.maxOfOrNull { PlanCalc.lastDate(it) }
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp).card(c).padding(16.dp)
-        .semantics(mergeDescendants = true) { contentDescription = "남은 할부 ${won(left)}, ${month.monthValue}월에 나갈 돈 ${won(thisMonth)}" + (end?.let { ", ${it.year}년 ${it.monthValue}월에 끝나요" } ?: "") }) {
+        .semantics(mergeDescendants = true) { contentDescription = "남은 할부 ${won(left)}, ${month.monthValue}월 납부 예정액 ${won(thisMonth)}" + (end?.let { ", ${it.year}년 ${it.monthValue}월에 끝나요" } ?: "") }) {
         Text("남은 할부", color = c.sub, fontSize = 13.sp)
         Text(won(left), color = c.ink, fontSize = 26.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 2.dp))
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("${month.monthValue}월에 나갈 돈" to won(thisMonth), "끝나는 달" to (end?.let { "${it.year}년 ${it.monthValue}월" } ?: "-")).forEach { (k, v) ->
+            listOf("${month.monthValue}월 납부 예정액" to won(thisMonth), "끝나는 달" to (end?.let { "${it.year}년 ${it.monthValue}월" } ?: "-")).forEach { (k, v) ->
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(c.card2).padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Text(k, color = c.sub, fontSize = 12.sp)
                     Text(v, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 2.dp))
@@ -330,8 +330,8 @@ private fun PlanRow(p: PlanItem, icons: Map<String, String>, onClick: () -> Unit
                     Text("금액 확인하고 입력", color = c.onPri, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(c.card2).clickable(role = Role.Button, onClick = onSkip)
-                    .semantics { contentDescription = "${p.title} 이번엔 건너뛰기" }, contentAlignment = Alignment.Center) {
-                    Text("이번엔 건너뛰기", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    .semantics { contentDescription = "${p.title} 이번 회차 건너뛰기" }, contentAlignment = Alignment.Center) {
+                    Text("이번 회차 건너뛰기", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

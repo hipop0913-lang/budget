@@ -278,7 +278,7 @@ private fun InboxCard(item: InboxEntity, sg: kr.co.chagok.collect.Suggestion, ic
                 "transfer" -> { Btn("지출로 저장", c.pri, c.onPri, 1.1f, onAsExpense); Btn("이체로 저장", c.card2, c.ink, 1.1f, onEdit) }
                 else -> if (rm != null) {
                     Btn("합치기", kc, Color.White, 1.4f) { onMerge(rm) }
-                    Btn("따로 적기", c.card2, c.ink, 1.2f, onSeparate)
+                    Btn("별도 입력", c.card2, c.ink, 1.2f, onSeparate)
                 } else {
                     if (sg.quick && sameAs == null) Btn("바로 저장", kc, Color.White, 1.4f, onQuick)
                     Btn("고쳐서 저장", if (sg.quick && sameAs == null) c.card2 else c.pri, if (sg.quick && sameAs == null) c.ink else c.onPri, 1.2f, onEdit)

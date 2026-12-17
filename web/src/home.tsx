@@ -261,7 +261,7 @@ function TodayCard({ date, list, iconOf, authors, onEdit }: { date: string; list
         <b>오늘</b><span class="d"><DateText date={date} />{list.length > 0 && <span class="wd">&nbsp;· {list.length}건</span>}</span>
         <span class="grow" />
         {list.length > 0 && (exp > 0 || inc === 0) && <span class={`sum ${exp > 0 ? 'exp' : ''}`}>{numFmt(exp)}원</span>}
-        {inc > 0 && <span class={`sum inc ${exp > 0 ? 'small' : ''}`}>{numFmt(inc)}원</span>}
+        {inc > 0 && <span class="sum inc">{numFmt(inc)}원</span>}
       </Tag>
       {!list.length && <div class="none">오늘은 아직 없어요</div>}
       {list.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable showTime />)}

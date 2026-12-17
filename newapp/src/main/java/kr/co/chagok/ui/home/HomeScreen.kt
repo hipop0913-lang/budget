@@ -326,7 +326,7 @@ internal fun DayGroup(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEn
     }
 }
 
-/** 목록 맨 위 오늘 카드: 코럴 테두리, 오늘 합계, 내역마다 시각. 오늘 내역이 없어도 보임 */
+/** 목록 맨 위 오늘 카드: 얇은 코럴 테두리, 오늘 합계, 내역마다 시각. 머리줄 글자 크기는 다른 날짜와 같게 (0.50.3). 오늘 내역이 없어도 보임 */
 @Composable
 internal fun TodayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEntity) -> String, pick: Pick) {
     val c = LocalAppColors.current
@@ -334,16 +334,16 @@ internal fun TodayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryE
     val exp = list.sumOf { it.expenseAmount }
     val inc = list.sumOf { it.incomeAmount }
     val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).clip(shape).background(c.card).border(1.5.dp, c.pri, shape).padding(vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).clip(shape).background(c.card).border(1.dp, c.pri, shape).padding(vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth().then(if (selecting && list.isNotEmpty()) Modifier.clickable { pick.onGroup(list.map { it.id }) } else Modifier)
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp).semantics(mergeDescendants = true) {},
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 0.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically) {
-            Text("오늘", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(end = 8.dp))
+            Text("오늘", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(end = 6.dp))
             DateText(date, 13.sp)
             if (list.isNotEmpty()) Text(" · ${list.size}건", color = c.sub, fontSize = 13.sp)
             Spacer(Modifier.weight(1f))
-            if (list.isNotEmpty() && (exp > 0 || inc == 0L)) Text(won(exp), color = if (exp > 0) c.pri else c.sub, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-            if (inc > 0) Text(won(inc), color = c.inc, fontSize = if (exp > 0) 13.sp else 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
+            if (list.isNotEmpty() && (exp > 0 || inc == 0L)) Text(won(exp), color = if (exp > 0) c.pri else c.sub, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+            if (inc > 0) Text(won(inc), color = c.inc, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
         }
         if (list.isEmpty()) Text("오늘은 아직 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e), pick, showTime = true) }

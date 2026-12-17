@@ -101,8 +101,10 @@ svg { display: block; flex: none; }
 .empty .t { font-size: 13px; color: var(--sub); margin-top: 6px; }
 
 /* 목록: 날짜 묶음 */
-.days { margin: 12px 16px 0; padding: 6px 0; }
-.dhead { display: flex; align-items: center; padding: 6px 16px 0; font-size: 12px; font-weight: 700; }
+.days { margin: 10px 16px 0; padding: 0 0 6px; }
+.dhead { display: flex; align-items: center; padding: 11px 16px 9px; margin-bottom: 4px; font-size: 12px; font-weight: 700;
+  background: linear-gradient(var(--line), var(--line)) center bottom / calc(100% - 32px) 1px no-repeat; }
+.dhead .tl { color: var(--sub); font-weight: 400; margin-right: 2px; } .dhead .tv { color: var(--sub); font-weight: 800; margin-left: 4px; white-space: nowrap; }
 .dhead .wd { font-weight: 400; color: var(--sub); }
 .dhead .sun { color: var(--sunday); } .dhead .sat { color: var(--saturday); }
 .dhead .tdy { color: var(--pri-ink); }
@@ -113,15 +115,17 @@ svg { display: block; flex: none; }
 /* 다가올 내역 (오늘 뒤 날짜): 오늘 카드 아래 흐린 테두리 카드 */
 .soon-wrap { margin-top: 12px; }
 .soon-lbl { font-size: 13px; font-weight: 700; color: var(--sub); padding: 0 26px 6px; }
-.card.days.soon { margin-top: 0; background: transparent; box-shadow: inset 0 0 0 1px var(--line); opacity: .62; }
+.card.days.soon { background: transparent; box-shadow: inset 0 0 0 1px var(--line); opacity: .62; } .soon-lbl + .card.days.soon { margin-top: 0; }
 .soon-wrap + .days { margin-top: 10px; }
 .hero .soon { font-size: 12px; color: var(--sub); margin-top: 3px; }
 .hero .foot .exp { color: var(--pri); }
 .big.left { color: var(--ink); } .big.left .u { font-size: 19px; margin: 0 6px 0 0; } .big.over { color: var(--pri); }
 .dsep { height: 1px; background: var(--line); margin: 2px 16px; }
-.card.today { margin: 12px 16px 0; padding: 6px 0; box-shadow: inset 0 0 0 1px var(--pri); }
+.card.today { margin: 12px 16px 0; padding: 0 0 6px; box-shadow: inset 0 0 0 1px var(--pri); }
 .card.today + .days { margin-top: 10px; }
-.today .thead { display: flex; align-items: center; width: 100%; text-align: left; padding: 6px 16px 0; gap: 6px; font-size: 13px; }
+.today .thead { display: flex; align-items: center; width: 100%; text-align: left; padding: 11px 16px 9px; margin-bottom: 4px; gap: 6px; font-size: 13px;
+  background: linear-gradient(var(--line), var(--line)) center bottom / calc(100% - 32px) 1px no-repeat; }
+.today .thead .tl { color: var(--sub); font-weight: 400; margin-right: -4px; } .today .thead .tv { color: var(--sub); font-weight: 800; white-space: nowrap; }
 .today .thead b { font-size: 13px; font-weight: 800; color: var(--pri-ink); }
 .today .thead .d { font-size: 13px; font-weight: 700; }
 .today .thead .d .wd { font-weight: 400; color: var(--sub); } .today .thead .d .sun { color: var(--sunday); font-weight: 400; } .today .thead .d .sat { color: var(--saturday); font-weight: 400; }

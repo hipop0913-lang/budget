@@ -190,23 +190,30 @@ function DateText({ date }: { date: string }) {
 }
 const dayTotal = (l: Entry[]): [number, number] => [l.reduce((a, e) => a + expenseAmount(e), 0), l.reduce((a, e) => a + incomeAmount(e), 0)]
 
-function DayHead({ date, total, high, ids, count }: { date: string; total?: [number, number]; high?: boolean; ids?: string[]; count?: number }) {
+function DayHead({ date, total, high, ids, count, dday }: { date: string; total?: [number, number]; high?: boolean; ids?: string[]; count?: number; dday?: number }) {
   const sel = useSelection()
   const Tag = sel.size > 0 && ids ? 'button' : 'div'
   return (
-    <Tag class={`dhead ${count !== undefined ? 'lg' : ''}`} style={Tag === 'button' ? { width: '100%', textAlign: 'left' } : undefined} onClick={Tag === 'button' ? () => toggleMany(ids!) : undefined}
+    <Tag class={`dhead ${count !== undefined || dday !== undefined ? 'lg' : ''}`} style={Tag === 'button' ? { width: '100%', textAlign: 'left' } : undefined} onClick={Tag === 'button' ? () => toggleMany(ids!) : undefined}
       aria-label={Tag === 'button' ? `${+date.slice(5, 7)}월 ${+date.slice(8, 10)}일 내역 전부 고르기` : undefined}>
       <DateText date={date} />
       {count !== undefined && <span class="wd">&nbsp;· {count}건</span>}
+      {dday !== undefined && <span class="dday">D-{dday}</span>}
       {date === todaySeoul() && <span class="tdy">&nbsp;· 오늘</span>}
       {high && <span class="high">지출 많음</span>}
-      {total && <>
-        <span class="grow" />
-        {total[0] > 0 && <span class="exp">{numFmt(total[0])}{count !== undefined && '원'}</span>}
-        {total[1] > 0 && <span class="inc" style={{ marginLeft: 8 }}>{numFmt(total[1])}{count !== undefined && '원'}</span>}
-      </>}
+      {total && <DayTotal total={total} />}
     </Tag>
   )
+}
+
+/** 날짜 줄 합계: 내역 금액(빨강 · 파랑)과 헷갈리지 않게 '합계' + 회색 (0.56.4) */
+function DayTotal({ total: [exp, inc] }: { total: [number, number] }) {
+  return <>
+    <span class="grow" />
+    {(exp > 0 || inc > 0) && <span class="tl">합계</span>}
+    {exp > 0 && <span class="tv">−{numFmt(exp)}</span>}
+    {inc > 0 && <span class="tv">+{numFmt(inc)}</span>}
+  </>
 }
 
 function groupByDay(list: Entry[]): [string, Entry[]][] {
@@ -217,7 +224,7 @@ function groupByDay(list: Entry[]): [string, Entry[]][] {
 
 function DayList({ list, iconOf, authors, onEdit, today }: { list: Entry[]; iconOf: (e: Entry) => string; authors: Map<string, Author>; onEdit: (e: Entry) => void; today: string }) {
   const all = groupByDay(list)
-  // 이번 달이면 오늘은 맨 위 카드로 따로 (0.42.0 시안 ②), 나머지 날은 한 장 안에
+  // 이번 달이면 오늘은 맨 위 카드로 따로 (0.42.0 시안 ②), 나머지 날도 날짜마다 칸 하나 (0.56.4)
   const todayList = today ? all.find(([d]) => d === today)?.[1] ?? [] : []
   const groups = today ? all.filter(([d]) => d < today) : all
   const ahead = today ? all.filter(([d]) => d > today).reverse() : []
@@ -225,28 +232,20 @@ function DayList({ list, iconOf, authors, onEdit, today }: { list: Entry[]; icon
     {today && <TodayCard date={today} list={todayList} iconOf={iconOf} authors={authors} onEdit={onEdit} />}
     {ahead.length > 0 && <section class="soon-wrap" aria-label="예정 내역">
       <div class="soon-lbl">예정 내역</div>
-      <div class="card days soon">
-        {ahead.map(([d, l], i) => {
-          const [exp, inc] = dayTotal(l)
-          return <div key={d}>
-            {i > 0 && <div class="dsep" />}
-            <div class="dhead lg"><DateText date={d} /><span class="dday">D-{daysBetween(today, d)}</span><span class="grow" />
-              {exp > 0 && <span class="exp">{numFmt(exp)}원</span>}{inc > 0 && <span class="inc" style={{ marginLeft: 8 }}>{numFmt(inc)}원</span>}</div>
-            {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable />)}
-          </div>
-        })}
-      </div>
-    </section>}
-    {!today && !groups.length && <div class="empty card"><div class="h">아직 기록이 없어요</div><div class="t">아래 + 버튼으로 첫 내역을 남겨보세요.</div></div>}
-    {groups.length > 0 && <div class="card days">
-      {groups.map(([d, l], i) => (
-        <div key={d}>
-          {i > 0 && <div class="dsep" />}
-          <DayHead date={d} ids={l.map(e => e.id)} total={dayTotal(l)} count={l.length} />
+      {ahead.map(([d, l]) => (
+        <div key={d} class="card days soon">
+          <DayHead date={d} ids={l.map(e => e.id)} total={dayTotal(l)} dday={daysBetween(today, d)} />
           {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable />)}
         </div>
       ))}
-    </div>}
+    </section>}
+    {!today && !groups.length && <div class="empty card"><div class="h">아직 기록이 없어요</div><div class="t">아래 + 버튼으로 첫 내역을 남겨보세요.</div></div>}
+    {groups.map(([d, l]) => (
+      <div key={d} class="card days">
+        <DayHead date={d} ids={l.map(e => e.id)} total={dayTotal(l)} count={l.length} />
+        {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable />)}
+      </div>
+    ))}
   </>
 }
 
@@ -259,9 +258,7 @@ function TodayCard({ date, list, iconOf, authors, onEdit }: { date: string; list
     <section class="card today" aria-label="오늘 내역">
       <Tag class="thead" onClick={Tag === 'button' ? () => toggleMany(list.map(e => e.id)) : undefined}>
         <b>오늘</b><span class="d"><DateText date={date} />{list.length > 0 && <span class="wd">&nbsp;· {list.length}건</span>}</span>
-        <span class="grow" />
-        {list.length > 0 && (exp > 0 || inc === 0) && <span class={`sum ${exp > 0 ? 'exp' : ''}`}>{numFmt(exp)}원</span>}
-        {inc > 0 && <span class="sum inc">{numFmt(inc)}원</span>}
+        {list.length > 0 && <DayTotal total={[exp, inc]} />}
       </Tag>
       {!list.length && <div class="none">오늘은 아직 없어요</div>}
       {list.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable showTime />)}
@@ -348,11 +345,8 @@ function CalendarPane({ month, selected, periodEntries, budget, expense, ahead, 
             <div class="sub" style={{ fontSize: 13, marginTop: 4 }}>이 날은 기록이 없어요</div>
           </div>
         )
-        const prevEmpty = i === 0 || (byDay.get(shown[i - 1])?.length ?? 0) === 0
-        const last = i === shown.length - 1
         return (
-          <div key={d} style={{ margin: `${i > 0 && prevEmpty ? 10 : 0}px 16px 0`, background: 'var(--card)', borderRadius: `${prevEmpty ? 22 : 0}px ${prevEmpty ? 22 : 0}px ${last ? 22 : 0}px ${last ? 22 : 0}px`, padding: `${prevEmpty ? 6 : 0}px 0 ${last ? 6 : 0}px` }}>
-            {!prevEmpty && <div class="dsep" />}
+          <div key={d} class="card days" style={{ marginTop: i > 0 ? 10 : 0 }}>
             <DayHead date={d} total={[l.reduce((a, e) => a + expenseAmount(e), 0), l.reduce((a, e) => a + incomeAmount(e), 0)]} high={high.has(d)} ids={l.map(e => e.id)} />
             {l.map(e => <EntryRow key={e.id} e={e} icon={iconOf(e)} author={authors.get(e.createdBy)} onEdit={onEdit} selectable />)}
           </div>

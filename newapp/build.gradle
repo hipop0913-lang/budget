@@ -26,8 +26,8 @@ android {
         applicationId 'kr.co.chagok'
         minSdk 26
         targetSdk 35
-        versionCode 81
-        versionName '0.50.3'
+        versionCode 82
+        versionName '0.50.4'
     }
 
     signingConfigs {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -126,7 +127,7 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
             when (view.tab) {
                 0 -> {
                     val all = vm.groups(periodEntries)
-                    // 이번 달이면 오늘은 맨 위 따로 (0.41.0 시안 ②), 나머지 날은 한 장 안에 날짜로만 나눔
+                    // 이번 달이면 오늘은 맨 위 따로 (0.41.0 시안 ②), 나머지 날도 날짜마다 칸 하나 (0.50.4)
                     val todayList = if (current) all.firstOrNull { it.date == today }?.entries.orEmpty() else emptyList()
                     val groups = if (current) all.filter { it.date < today } else all
                     val ahead = if (current) all.filter { it.date > today }.reversed() else emptyList()
@@ -301,27 +302,20 @@ internal fun DayGroup(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryEn
                       total: Pair<Long, Long>? = null, high: Boolean = false, count: Boolean = false) {
     val c = LocalAppColors.current
     val selecting = pick.selected.isNotEmpty()
-    val r = 22.dp
-    val shape = RoundedCornerShape(topStart = if (first) r else 0.dp, topEnd = if (first) r else 0.dp, bottomStart = if (last) r else 0.dp, bottomEnd = if (last) r else 0.dp)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape).background(c.card).padding(top = if (first) 6.dp else 0.dp, bottom = if (last) 6.dp else 0.dp)) {
-        if (!first) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).height(1.dp).background(c.line))
+    // 날짜마다 칸 하나, 날짜 줄 아래 얇은 선 (0.50.4). first · last 는 예전 이어 붙이던 때 인자라 간격에만 씀
+    val shape = RoundedCornerShape(22.dp)
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (last) 0.dp else 10.dp).clip(shape).background(c.card).padding(bottom = 6.dp)) {
         Row(Modifier.fillMaxWidth().then(if (selecting) Modifier.clickable { pick.onGroup(list.map { it.id }) } else Modifier)
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 0.dp), verticalAlignment = Alignment.CenterVertically) {
+            .padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             DateText(date, if (count) 13.sp else 12.sp)
             if (count) Text(" · ${list.size}건", color = c.sub, fontSize = 13.sp)
             if (date == LocalDate.now()) Text(" · 오늘", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             if (high) Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).background(c.pri).padding(horizontal = 6.dp, vertical = 1.dp)) {
                 Text("지출 많음", color = c.onPri, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
             }
-            // 달력 탭에서만 그날 합계
-            if (total != null) {
-                Spacer(Modifier.weight(1f))
-                val unit = if (count) "원" else ""
-                val size = if (count) 13.sp else 12.sp
-                if (total.first > 0) Text(num(total.first) + unit, color = c.pri, fontSize = size, fontWeight = if (count) FontWeight.ExtraBold else FontWeight.Bold)
-                if (total.second > 0) Text(num(total.second) + unit, color = c.inc, fontSize = size, fontWeight = if (count) FontWeight.ExtraBold else FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
-            }
+            if (total != null) DayTotal(total.first, total.second, if (count) 13.sp else 12.sp)
         }
+        HeadLine()
         list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e), pick) }
     }
 }
@@ -334,17 +328,16 @@ internal fun TodayCard(date: LocalDate, list: List<EntryEntity>, iconOf: (EntryE
     val exp = list.sumOf { it.expenseAmount }
     val inc = list.sumOf { it.incomeAmount }
     val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).clip(shape).background(c.card).border(1.dp, c.pri, shape).padding(vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).clip(shape).background(c.card).border(1.dp, c.pri, shape).padding(bottom = 6.dp)) {
         Row(Modifier.fillMaxWidth().then(if (selecting && list.isNotEmpty()) Modifier.clickable { pick.onGroup(list.map { it.id }) } else Modifier)
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 0.dp).semantics(mergeDescendants = true) {},
+            .padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 9.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically) {
             Text("오늘", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(end = 6.dp))
             DateText(date, 13.sp)
             if (list.isNotEmpty()) Text(" · ${list.size}건", color = c.sub, fontSize = 13.sp)
-            Spacer(Modifier.weight(1f))
-            if (list.isNotEmpty() && (exp > 0 || inc == 0L)) Text(won(exp), color = if (exp > 0) c.pri else c.sub, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-            if (inc > 0) Text(won(inc), color = c.inc, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
+            if (list.isNotEmpty()) DayTotal(exp, inc, 13.sp)
         }
+        HeadLine()
         if (list.isEmpty()) Text("오늘은 아직 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         list.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e), pick, showTime = true) }
     }
@@ -358,25 +351,39 @@ internal fun AheadCard(today: LocalDate, groups: List<kr.co.chagok.ui.DayGroup>,
     val shape = RoundedCornerShape(22.dp)
     Column(Modifier.fillMaxWidth()) {
     Text("예정 내역", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 26.dp, bottom = 6.dp, top = 2.dp))
+    groups.forEach { g ->
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).clip(shape).border(1.dp, c.line, shape)
-        .alpha(0.62f).padding(vertical = 6.dp)) {
-        groups.forEachIndexed { i, g ->
-            if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).height(1.dp).background(c.line))
+        .alpha(0.62f).padding(bottom = 6.dp)) {
             Row(Modifier.fillMaxWidth().then(if (selecting) Modifier.clickable { pick.onGroup(g.entries.map { it.id }) } else Modifier)
-                .padding(start = 16.dp, end = 16.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                .padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 DateText(g.date, 13.sp)
                 Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(c.sub).padding(horizontal = 5.dp)) {
                     Text("D-${ChronoUnit.DAYS.between(today, g.date)}", color = c.card, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                 }
-                Spacer(Modifier.weight(1f))
                 val (exp, inc) = dayTotal(g.entries)
-                if (exp > 0) Text(num(exp) + "원", color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                if (inc > 0) Text(num(inc) + "원", color = c.inc, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
+                DayTotal(exp, inc, 13.sp)
             }
+            HeadLine()
             g.entries.sortedWith(compareByDescending<EntryEntity> { it.time }.thenByDescending { it.id }).forEach { e -> EntryRow(e, iconOf(e), pick) }
-        }
     }
     }
+    }
+}
+
+/** 날짜 줄 합계: 내역 금액(코랄 · 파랑)과 헷갈리지 않게 '합계' + 회색 (0.50.4) */
+@Composable
+private fun RowScope.DayTotal(exp: Long, inc: Long, size: androidx.compose.ui.unit.TextUnit) {
+    val c = LocalAppColors.current
+    Spacer(Modifier.weight(1f))
+    if (exp > 0 || inc > 0) Text("합계", color = c.sub, fontSize = size)
+    if (exp > 0) Text("−" + num(exp), color = c.sub, fontSize = size, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 5.dp))
+    if (inc > 0) Text("+" + num(inc), color = c.sub, fontSize = size, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 5.dp))
+}
+
+/** 날짜 줄과 내역 사이 얇은 선 */
+@Composable
+private fun HeadLine() {
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp).height(1.dp).background(LocalAppColors.current.line))
 }
 
 @Composable

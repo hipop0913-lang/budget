@@ -99,7 +99,7 @@ fun InstallmentDetail(vm: LedgerViewModel, installmentId: Long, onClose: () -> U
                 val entry = part?.entryId?.takeIf { it > 0 }?.let { id -> data.entries.firstOrNull { it.id == id } }
                 val d = Recur.partDate(start, n)
                 val (label, bg, fg) = when {
-                    part != null && !d.isAfter(today) -> Triple("입력됨", c.incSoft, c.incInk)
+                    part != null && !d.isAfter(today) -> Triple("✓ 입력됨", c.save.copy(alpha = 0.14f), c.save)
                     part != null -> Triple("미리 적음", c.card2, c.sub)
                     i.closed -> Triple("안 함", c.card2, c.mut)
                     n == nextNumber -> Triple("다음 차례", c.priSoft, c.priInk)

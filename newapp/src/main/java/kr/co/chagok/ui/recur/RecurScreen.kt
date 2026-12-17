@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -223,7 +224,7 @@ private fun InstallmentRow(i: InstallmentEntity, r: kr.co.chagok.ui.RecurData, m
     val today = LocalDate.now()
     val (label, bg, fg) = when {
         finished -> Triple(if (i.closed) "멈춤" else "끝", c.card2, c.mut)
-        made -> Triple("자동 입력됨", c.incSoft, c.incInk)
+        made -> Triple("✓ 자동 입력됨", c.save.copy(alpha = 0.14f), c.save)
         partNow == null -> Triple("이번 달 없음", c.card2, c.mut)
         date == today -> Triple("오늘", c.priSoft, c.priInk)
         java.time.temporal.ChronoUnit.DAYS.between(today, date) in 1..7 -> Triple("${java.time.temporal.ChronoUnit.DAYS.between(today, date)}일 남음", c.card2, c.sub)
@@ -291,17 +292,19 @@ private fun PlanRow(p: PlanItem, icons: Map<String, String>, onClick: () -> Unit
     val c = LocalAppColors.current
     val root = (p.schedule?.category ?: p.installment?.category ?: "").substringBefore(" › ")
     val (label, bg, fg) = when (p.status) {
-        PlanStatus.AUTO_DONE -> Triple("자동 입력됨", c.incSoft, c.incInk)
-        PlanStatus.DONE -> Triple("입력됨", c.incSoft, c.incInk)
+        PlanStatus.AUTO_DONE -> Triple("✓ 자동 입력됨", c.save.copy(alpha = 0.14f), c.save)
+        PlanStatus.DONE -> Triple("✓ 입력됨", c.save.copy(alpha = 0.14f), c.save)
         PlanStatus.CONFIRM -> Triple("확인 필요", c.priSoft, c.priInk)
         PlanStatus.SKIPPED -> Triple("건너뜀", c.card2, c.mut)
         PlanStatus.TODAY -> Triple("오늘", c.priSoft, c.priInk)
         PlanStatus.SOON -> Triple("${p.daysLeft}일 남음", c.card2, c.sub)
         PlanStatus.LATER -> Triple("예정", c.card2, c.sub)
     }
-    val amountColor = when { p.status == PlanStatus.SKIPPED -> c.mut; p.kind == Kind.INCOME -> c.inc; p.kind == Kind.TRANSFER -> c.transfer; else -> c.pri }
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c, 18.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp)
-        .semantics { contentDescription = "${p.date.dayOfMonth}일 ${p.title} ${won(p.amount)}, $label" }) {
+    // 입력 · 건너뜀 끝난 줄은 흐리게, 남은 일정만 진하게 (0.50.1)
+    val done = p.status == PlanStatus.AUTO_DONE || p.status == PlanStatus.DONE || p.status == PlanStatus.SKIPPED
+    val amountColor = when { done -> c.sub; p.kind == Kind.INCOME -> c.inc; p.kind == Kind.TRANSFER -> c.transfer; else -> c.pri }
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c, 18.dp).clickable(onClick = onClick).alpha(if (done) 0.5f else 1f).padding(horizontal = 16.dp, vertical = 12.dp)
+        .semantics { contentDescription = "${p.date.dayOfMonth}일 ${p.title} ${won(p.amount)}, ${label.removePrefix("✓ ")}" }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("${p.date.dayOfMonth}", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Black)

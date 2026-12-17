@@ -139,7 +139,7 @@ function InstallmentRow({ i, month, icon, onClick }: { i: Installment; month: YM
   const made = PlanCalc.paid(i, r, n, today)
   const left = PlanCalc.remaining(i, r)
   const dl = Math.round((Date.parse(date) - Date.parse(today)) / 864e5)
-  const [label, tone]: [string, Tone] = finished ? [i.closed ? '멈춤' : '끝', 'mut'] : made ? ['자동 입력됨', 'inc'] : partNow === null ? ['이번 달 없음', 'mut']
+  const [label, tone]: [string, Tone] = finished ? [i.closed ? '멈춤' : '끝', 'mut'] : made ? ['✓ 자동 입력됨', 'ok'] : partNow === null ? ['이번 달 없음', 'mut']
     : date === today ? ['오늘', 'pri'] : dl >= 1 && dl <= 7 ? [`${dl}일 남음`, 'gray'] : ['예정', 'gray']
   return (
     <button class="prow" onClick={onClick} aria-label={`${i.name} 할부 ${i.months}개월 중 ${done}회, 남은 ${won(left)}, ${label}`}>
@@ -174,7 +174,7 @@ function ListRow({ icon, root, kind, title, sub, amount, onClick }: { icon: stri
 }
 
 const STATUS: Record<PlanStatus, [string, Tone]> = {
-  AUTO_DONE: ['자동 입력됨', 'inc'], DONE: ['입력됨', 'inc'], CONFIRM: ['확인 필요', 'pri'], SKIPPED: ['건너뜀', 'mut'], TODAY: ['오늘', 'pri'], SOON: ['', 'gray'], LATER: ['예정', 'gray'],
+  AUTO_DONE: ['✓ 자동 입력됨', 'ok'], DONE: ['✓ 입력됨', 'ok'], CONFIRM: ['확인 필요', 'pri'], SKIPPED: ['건너뜀', 'mut'], TODAY: ['오늘', 'pri'], SOON: ['', 'gray'], LATER: ['예정', 'gray'],
 }
 
 function PlanRow({ p, icon, onClick, onConfirm, onSkip }: { p: PlanItem; icon: string; onClick: () => void; onConfirm: () => void; onSkip: () => void }) {
@@ -183,11 +183,12 @@ function PlanRow({ p, icon, onClick, onConfirm, onSkip }: { p: PlanItem; icon: s
   const who = p.schedule ? own.scheduleOwner(p.schedule) : null
   const label = p.status === 'SOON' ? `${p.daysLeft}일 남음` : label0
   const color = p.status === 'SKIPPED' ? 'var(--mut)' : p.kind === Kind.INCOME ? 'var(--inc)' : p.kind === Kind.TRANSFER ? 'var(--transfer)' : 'var(--pri)'
+  const done = p.status === 'AUTO_DONE' || p.status === 'DONE' || p.status === 'SKIPPED'
   const ask = p.status === 'CONFIRM' || (p.status === 'TODAY' && p.schedule?.mode === Mode.CONFIRM)
   const root = rootOf(p.schedule?.category ?? p.installment?.category ?? '')
   return (
-    <div class="prow">
-      <button class="r" style={{ width: '100%', textAlign: 'left' }} onClick={onClick} aria-label={`${+p.date.slice(8)}일 ${p.title} ${won(p.amount)}, ${label}`}>
+    <div class={`prow ${done ? 'done' : ''}`}>
+      <button class="r" style={{ width: '100%', textAlign: 'left' }} onClick={onClick} aria-label={`${+p.date.slice(8)}일 ${p.title} ${won(p.amount)}, ${label.replace('✓ ', '')}`}>
         <div class="d"><b>{+p.date.slice(8)}</b><span>일</span></div>
         <Badge category={root} icon={icon} kind={p.kind} size={38} />
         <div class="grow" style={{ minWidth: 0 }}><div class="t ell">{p.title}</div><div class="m ell">{who ? `${who} · ` : ''}{p.sub}</div></div>
@@ -373,7 +374,7 @@ export function InstallmentPage({ id, onClose, onEdit }: { id: string; onClose: 
         const part = parts.get(n)
         const entry = part?.entry ? s.entries.find(e => e.id === part.entry) : undefined
         const d = Recur.partDate(i.startDate, n)
-        const [label, tone]: [string, Tone] = part && d <= todaySeoul() ? ['입력됨', 'inc'] : part ? ['미리 적음', 'gray'] : i.closed ? ['안 함', 'mut'] : n === nextNumber ? ['다음 차례', 'pri'] : ['예정', 'gray']
+        const [label, tone]: [string, Tone] = part && d <= todaySeoul() ? ['✓ 입력됨', 'ok'] : part ? ['미리 적음', 'gray'] : i.closed ? ['안 함', 'mut'] : n === nextNumber ? ['다음 차례', 'pri'] : ['예정', 'gray']
         const amt = entry?.amount ?? Recur.partAmount(i.total, i.months, n)
         return (
           <button key={n} class="irow" disabled={!entry} onClick={() => entry && onEdit(entry)} aria-label={`${n}회 ${d.slice(0, 4)}년 ${md(d)} ${won(amt)}, ${label}`}>

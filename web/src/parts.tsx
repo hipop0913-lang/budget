@@ -361,5 +361,5 @@ export function AmountSheet({ title, hint, initial, onSave, onClose, money = tru
 export function Toggle({ on }: { on: boolean }) { return <span class={`tgl ${on ? 'on' : ''}`}><i /></span> }
 
 /** 상태 꼬리표 (자동 입력됨 · 확인 필요 · 예정 …) */
-export type Tone = 'inc' | 'pri' | 'gray' | 'mut'
+export type Tone = 'inc' | 'pri' | 'gray' | 'mut' | 'ok'
 export function Tag({ text, tone }: { text: string; tone: Tone }) { return <span class={`tag ${tone}`}>{text}</span> }

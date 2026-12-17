@@ -419,6 +419,7 @@ svg { display: block; flex: none; }
 .tag { display: inline-block; padding: 2px 7px; border-radius: 10px; font-size: 11px; font-weight: 800; white-space: nowrap; }
 .tag.inc { background: var(--inc-soft); color: var(--inc-ink); } .tag.pri { background: var(--pri-soft); color: var(--pri-ink); }
 .tag.gray { background: var(--card2); color: var(--sub); } .tag.mut { background: var(--card2); color: var(--mut); }
+.tag.ok { background: color-mix(in srgb, var(--save) 14%, transparent); color: var(--save); } /* 입력됨 (0.56.1) */
 .sec { color: var(--sub); font-size: 13px; font-weight: 700; padding: 18px 22px 2px; }
 .secnote { color: var(--sub); font-size: 13px; padding: 8px 22px; line-height: 1.5; }
 /* 여백 기준 (0.54.6, 앱과 같음): 카드 사이 12 · 안쪽 16 · 한 줄 항목 카드 좌우 16 위아래 12 (그 사이 8) · 모서리 18 */
@@ -445,6 +446,8 @@ svg { display: block; flex: none; }
 .prow .m { font-size: 12px; color: var(--sub); }
 .prow .rt { text-align: right; flex: none; }
 .prow .rt .a { font-size: 15px; font-weight: 800; margin-bottom: 3px; }
+.prow.done { opacity: .5; } /* 입력 · 건너뜀 끝난 줄은 흐리게, 남은 일정만 진하게 (0.56.1) */
+.prow.done .rt .a { color: var(--sub) !important; }
 .prow .acts { display: flex; gap: 8px; margin-top: 10px; }
 .prow .acts button { height: 40px; border-radius: 12px; font-size: 13px; }
 .prow .acts .go { flex: 1.4; background: var(--pri); color: #fff; font-weight: 800; }

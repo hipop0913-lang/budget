@@ -52,12 +52,10 @@ import kr.co.chagok.ui.common.won
 import kr.co.chagok.ui.theme.LocalAppColors
 import java.time.LocalDate
 
-private const val UNASSIGNED = "미지정"
-
 /** 자산 화면. 설정의 "자산 화면"에 따라 A-1 카드 넘기기 / A-2 목록형 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun AssetsScreen(vm: LedgerViewModel, bottom: PaddingValues, cardsView: Boolean, onEntry: (kr.co.chagok.data.EntryEntity) -> Unit = {}, onEdit: (AssetEntity?) -> Unit) {
+fun AssetsScreen(vm: LedgerViewModel, bottom: PaddingValues, cardsView: Boolean, onEdit: (AssetEntity?) -> Unit) {
     val c = LocalAppColors.current
     val data by vm.data.collectAsStateWithLifecycle()
     var showHidden by remember { mutableStateOf(false) }
@@ -70,11 +68,7 @@ fun AssetsScreen(vm: LedgerViewModel, bottom: PaddingValues, cardsView: Boolean,
     // 가족 공통 · 내 것은 위에, 다른 사람 것은 맨 아래 "엄마 것"에 (보기만)
     val all = everything.filter { own.mine(it.asset) }
     val theirs = everything.filter { !own.mine(it.asset) && !it.asset.hidden }
-    // '미지정'은 자산을 안 고른 내역이 쓰는 칸이라 목록에서 빼고, 그런 내역이 있을 때만 맨 아래 한 줄로 (0.51.0)
-    val unassigned = all.firstOrNull { it.asset.name == UNASSIGNED }
-    val unassignedCount = if (unassigned == null) 0 else vm.entriesOf(data, UNASSIGNED).size
-    var unassignedOpen by remember { mutableStateOf(false) }
-    val visible = all.filter { !it.asset.hidden && it.asset.name != UNASSIGNED }
+    val visible = all.filter { !it.asset.hidden }
     val hidden = all.filter { it.asset.hidden }
     val groupOrder = data.groups.sortedBy { it.position }.map { it.name }
     fun order(list: List<AssetBalance>) = list.sortedWith(compareBy<AssetBalance>({ groupOrder.indexOf(it.asset.groupName).let { i -> if (i < 0) 999 else i } }, { it.asset.position }))
@@ -133,20 +127,12 @@ fun AssetsScreen(vm: LedgerViewModel, bottom: PaddingValues, cardsView: Boolean,
         }
         if (!editMode) theirs.groupBy { own.ownerName(it.asset) ?: "" }.forEach { (who, items) ->
             item(key = "theirs-$who") {
-                Header("$who 소유", "보기만")
+                Header("$who 것", "보기만")
                 ListCard(order(items)) { detail = it }
             }
         }
         if (visible.isEmpty() && !editMode) item {
             Text("자산이 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
-        }
-        if (!editMode && unassigned != null && unassignedCount > 0) item(key = "unassigned") {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp).card(c).clickable { unassignedOpen = true }
-                .padding(horizontal = 18.dp, vertical = 14.dp).semantics { contentDescription = "자산 미지정 내역 ${unassignedCount}건, 보기" },
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("자산 미지정 내역", color = c.sub, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Text("${unassignedCount}건 ›", color = c.mut, fontSize = 13.sp)
-            }
         }
         if (hidden.isNotEmpty() && !editMode) item {
             Text(if (showHidden) "숨긴 자산 접기" else "숨긴 자산 ${hidden.size}개 보기", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
@@ -154,7 +140,6 @@ fun AssetsScreen(vm: LedgerViewModel, bottom: PaddingValues, cardsView: Boolean,
             if (showHidden) ListCard(order(hidden)) { detail = it }
         }
     }
-    if (unassignedOpen && unassigned != null) AssetHistorySheet(vm, unassigned.asset, onEntry = { unassignedOpen = false; onEntry(it) }) { unassignedOpen = false }
     detail?.let { d -> AssetDetailSheet(vm, d, onEdit = { onEdit(it) }) { detail = null } }
     deleting?.let { d -> AssetDeleteFlow(vm, d, onCancel = { deleting = null }, onDone = { deleting = null }) }
 }

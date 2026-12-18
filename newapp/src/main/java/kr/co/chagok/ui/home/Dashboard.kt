@@ -131,25 +131,6 @@ fun Dashboard(
         PlanCalc.plan(recur, today, today.plusDays(40), today).items.count { it.status == PlanStatus.CONFIRM && it.date.isBefore(today) && it.kind != Kind.INCOME }
     }
     var spendOpen by remember { mutableStateOf(vm.settings.homeSpendOpen) }
-    // ⑤ 분류 예산 경고 (0.51.0): 80% 넘은 분류만. 예산 화면과 같은 셈 (정기지출이 만든 내역은 뺌, 이번 달은 오늘까지)
-    val catWarn = remember(data.entries, data.budgets, recur, month, vm.periods) {
-        if (future) emptyList() else {
-            val fixedIds = recur.runs.filter { it.entryId > 0 }.map { it.entryId }.toSet()
-            val t = today.toString()
-            val loose = periodEntries.filter { it.id !in fixedIds && (!current || it.date <= t) }
-            budgetWarnings(budgetsOfMonth.filter { it.category.isNotEmpty() }.map { it.category to it.amount }, loose)
-        }
-    }
-    // ⑥ 지난 달 결산 (0.51.0): 기간 첫 5일 동안만, 닫으면 그 달은 끝. 미리보기 앱은 비교용이라 날짜와 상관없이 띄움
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val preview = context.packageName.endsWith(".preview") || forceReview
-    val lastMonth = month.minusMonths(1)
-    var closeTick by remember { mutableStateOf(0) }
-    val reviewClosed = closeTick.let { vm.settings.reviewClosed }
-    val showReview = current && reviewClosed != lastMonth.toString() && (preview || today.isBefore(start.plusDays(5)))
-    val review = remember(data.entries, data.budgets, lastMonth, vm.periods, showReview) {
-        if (!showReview) null else monthReview(data.entries, data.budgets, lastMonth, { vm.periods.start(it) to vm.periods.end(it) })
-    }
     val icons = remember(data.categories) { data.categories.filter { it.isRoot }.associate { (if (it.income) "1:" else "0:") + it.name to it.icon } }
 
     LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 104.dp)) {
@@ -184,8 +165,6 @@ fun Dashboard(
         }
         // 3) 이번 달 지출 요약
         item { SpendCard(b, cmp, current, future, month, onBudget, spendOpen) { spendOpen = !spendOpen; vm.settings.homeSpendOpen = spendOpen } }
-        if (catWarn.isNotEmpty()) item { CategoryWarnCard(catWarn, icons, onBudget) }
-        review?.let { r -> item { ReviewCard(r) { vm.settings.reviewClosed = r.month.toString(); closeTick++ } } }
         // 4) 확인할 거래 알림 (0건이면 숨김)
         if (pending.isNotEmpty()) item { InboxBanner(pending.size, onInbox) }
         // 5) 지출 예정(정기·할부)
@@ -291,100 +270,6 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
             append(" · ${b.daysLeft}일 남음")
         }, color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
         else if (usable < 0) Text("지출 예정까지 더하면 예산을 넘어요", color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
-    }
-}
-
-/** 화면 시험용: 날짜와 상관없이 지난 달 결산을 띄움 */
-@androidx.annotation.VisibleForTesting internal var forceReview = false
-
-internal data class CatWarn(val category: String, val budget: Long, val spent: Long) { val over get() = spent > budget }
-
-/** 예산의 80% 이상 쓴 분류 (초과 먼저, 그다음 많이 쓴 비율 순) */
-internal fun budgetWarnings(budgets: List<Pair<String, Long>>, entries: List<EntryEntity>): List<CatWarn> =
-    budgets.filter { it.second > 0 }
-        .map { (cat, amt) -> CatWarn(cat, amt, kr.co.chagok.ui.budget.BudgetCalc.spent(entries, cat)) }
-        .filter { it.spent * 10 >= it.budget * 8 }
-        .sortedWith(compareByDescending<CatWarn> { it.over }.thenByDescending { it.spent.toDouble() / it.budget })
-
-@Composable
-private fun CategoryWarnCard(rows: List<CatWarn>, icons: Map<String, String>, onBudget: () -> Unit) {
-    val c = LocalAppColors.current
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c, 18.dp).clickable(role = Role.Button, onClick = onBudget)
-        .padding(horizontal = 16.dp, vertical = 6.dp)) {
-        rows.forEachIndexed { i, w ->
-            if (i > 0) Line()
-            val root = w.category.substringBefore(" › ")
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) {
-                contentDescription = "${w.category} 예산 ${num(w.budget)}원, 지출 ${num(w.spent)}원, " + if (w.over) "${num(w.spent - w.budget)}원 초과" else "${w.spent * 100 / w.budget}%"
-            }, verticalAlignment = Alignment.CenterVertically) {
-                CategoryBadge(root, icons["0:$root"] ?: "", 0, 36.dp)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(w.category.replace(" › ", " · "), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("예산 ${num(w.budget)} · 지출 ${num(w.spent)}", color = c.sub, fontSize = 12.sp, maxLines = 1)
-                }
-                Text(if (w.over) "${num(w.spent - w.budget)} 초과" else "${w.spent * 100 / w.budget}%",
-                    color = if (w.over) c.pri else warnColor(c), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
-            }
-        }
-    }
-}
-
-internal data class Review(val month: YearMonth, val spent: Long, val budget: Long?, val up: Pair<String, Long>?, val down: Pair<String, Long>?, val bars: List<Pair<YearMonth, Long>>)
-
-/** 지난 달 결산: 지출 · 예산 잔액 · 전월 대비 가장 늘고 준 분류 · 최근 3개월 지출 */
-internal fun monthReview(entries: List<EntryEntity>, budgets: List<kr.co.chagok.data.BudgetEntity>, month: YearMonth,
-                         range: (YearMonth) -> Pair<LocalDate, LocalDate>): Review? {
-    fun of(m: YearMonth): List<EntryEntity> { val (s, e) = range(m); val a = s.toString(); val b = e.toString(); return entries.filter { it.date >= a && it.date <= b && it.expenseAmount > 0 } }
-    val now = of(month)
-    if (now.isEmpty()) return null
-    val before = of(month.minusMonths(1))
-    val byNow = now.groupBy { it.rootCategory.ifBlank { "미분류" } }.mapValues { (_, l) -> l.sumOf { it.expenseAmount } }
-    val byBefore = before.groupBy { it.rootCategory.ifBlank { "미분류" } }.mapValues { (_, l) -> l.sumOf { it.expenseAmount } }
-    val diffs = if (before.isEmpty()) emptyList() else (byNow.keys + byBefore.keys).map { it to (byNow[it] ?: 0) - (byBefore[it] ?: 0) }
-    val whole = budgets.firstOrNull { it.month == month.toString() && it.category.isEmpty() }?.amount
-        ?: budgets.filter { it.month == month.toString() && it.category.isNotEmpty() }.sumOf { it.amount }.takeIf { it > 0 }
-    return Review(month, now.sumOf { it.expenseAmount }, whole,
-        diffs.filter { it.second > 0 }.maxByOrNull { it.second }, diffs.filter { it.second < 0 }.minByOrNull { it.second },
-        (2 downTo 0).map { month.minusMonths(it.toLong()) }.map { it to of(it).sumOf { e -> e.expenseAmount } })
-}
-
-@Composable
-private fun ReviewCard(r: Review, onClose: () -> Unit) {
-    val c = LocalAppColors.current
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c, 18.dp).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${r.month.monthValue}월 결산", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).semantics { heading() })
-            IconButton(Icons.Close, "${r.month.monthValue}월 결산 닫기", onClose, tint = c.mut, size = 44.dp)
-        }
-        Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ReviewLine("지출", num(r.spent) + "원", c.ink)
-            if (r.budget != null) {
-                val left = r.budget - r.spent
-                ReviewLine("예산 ${num(r.budget)}원", if (left >= 0) "잔액 ${num(left)}원" else "${num(-left)}원 초과", if (left >= 0) c.save else c.pri)
-            }
-            r.up?.let { ReviewLine("전월 대비 증가", "${it.first} +${num(it.second)}원", c.ink) }
-            r.down?.let { ReviewLine("전월 대비 감소", "${it.first} −${num(-it.second)}원", c.ink) }
-            val max = r.bars.maxOf { it.second }.coerceAtLeast(1)
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(78.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
-                r.bars.forEachIndexed { i, (m, v) ->
-                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "${m.monthValue}월 지출 ${num(v)}원" },
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.fillMaxWidth().height((56f * v / max).coerceAtLeast(2f).dp).clip(RoundedCornerShape(6.dp))
-                            .background(if (i == r.bars.lastIndex) c.pri else c.card2))
-                        Text("${m.monthValue}월", color = c.sub, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReviewLine(label: String, value: String, color: androidx.compose.ui.graphics.Color) {
-    val c = LocalAppColors.current
-    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = c.sub, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Text(value, color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 

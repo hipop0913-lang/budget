@@ -32,16 +32,16 @@ object Suggest {
         val catOk = { name: String -> categories.any { it.name == name && it.income == (kind == Kind.INCOME) && !it.archived } }
         var category = past?.category?.takeIf { kind != Kind.TRANSFER && catOk(it) } ?: ""
         val matched = past?.let { if (it.counterparty == party || it.note == party) party else it.counterparty.ifBlank { it.note } } ?: party
-        var reason = if (category.isNotEmpty()) "지난 \"$matched\" 내역과 같은 분류" else ""
-        if (category.isEmpty() && kind == Kind.INCOME && (item.body + party).contains("급여") && catOk("급여")) { category = "급여"; reason = "\"급여\" 문구로 분류" }
+        var reason = if (category.isNotEmpty()) "지난번 \"$matched\" 기록과 같은 분류" else ""
+        if (category.isEmpty() && kind == Kind.INCOME && (item.body + party).contains("급여") && catOk("급여")) { category = "급여"; reason = "\"급여\"라는 말로 짐작" }
         val account = appAsset.takeIf { it in live } ?: past?.account?.takeIf { it in live }
             ?: entries.firstOrNull { it.kind == kind }?.account?.takeIf { it in live } ?: "미지정"
-        if (appAsset in live && reason.isEmpty()) reason = "알림 앱에 연결된 자산"
+        if (appAsset in live && reason.isEmpty()) reason = "알림 온 앱에 연결한 자산"
         val note = when (item.kind) {
-            "cancel" -> "취소·환불 알림이에요. 원래 내역을 찾아 수정하거나 수입으로 넣어주세요"
+            "cancel" -> "취소·환불 알림이에요. 원래 내역을 찾아 고치거나 수입으로 넣어주세요"
             "transfer" -> "본인 계좌끼리 옮긴 건지, 다른 사람에게 보낸 지출인지 확인해주세요"
             "card_bill" -> "카드대금은 카드로 쓴 내역과 겹칠 수 있어요. 이체로 넣는 걸 권해요"
-            "unknown" -> if (item.amount == 0L) "금액을 찾지 못했어요. 수정 후 저장해주세요" else "입금인지 지출인지 확인해주세요"
+            "unknown" -> if (item.amount == 0L) "금액을 찾지 못했어요. 고쳐서 저장해주세요" else "입금인지 지출인지 확인해주세요"
             else -> if (!item.dateFromText) "알림에 날짜가 없어 받은 날로 넣어요" else ""
         }
         val entry = EntryEntity(

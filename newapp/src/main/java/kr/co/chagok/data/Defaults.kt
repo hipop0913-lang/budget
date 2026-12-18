@@ -14,9 +14,9 @@ object Defaults {
         Triple("건강", "🧘", listOf("운동", "약국", "다이어트", "병원", "영양제")),
         Triple("금융", "💵", listOf("저축", "이자/대출", "세금/과태료", "보험료")),
         Triple("육아", "👶", listOf("육아용품", "분유")),
-        Triple("기타", "📦", emptyList()),
+        Triple("기타", "", emptyList()),
     )
-    private val income = listOf("급여" to "💰", "부수입" to "💸")
+    private val income = listOf("급여" to "💰", "부수입" to "")
 
     fun categories(): List<CategoryEntity> {
         val out = mutableListOf<CategoryEntity>()

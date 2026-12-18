@@ -269,7 +269,7 @@ private fun InboxCard(item: InboxEntity, sg: kr.co.chagok.collect.Suggestion, ic
             }
         }
         if (sg.note.isNotEmpty()) Text("ⓘ " + sg.note, color = Color(0xFF8A5A00), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-        else if (sg.reason.isNotEmpty()) Text(sg.reason, color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        else if (sg.reason.isNotEmpty()) Text("✨ 추천 근거: " + sg.reason, color = c.mut, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when (item.kind) {
                 // 취소: 원거래를 찾아 연결한 뒤 반영
@@ -281,7 +281,7 @@ private fun InboxCard(item: InboxEntity, sg: kr.co.chagok.collect.Suggestion, ic
                     Btn("별도 입력", c.card2, c.ink, 1.2f, onSeparate)
                 } else {
                     if (sg.quick && sameAs == null) Btn("바로 저장", kc, Color.White, 1.4f, onQuick)
-                    Btn("수정 후 저장", if (sg.quick && sameAs == null) c.card2 else c.pri, if (sg.quick && sameAs == null) c.ink else c.onPri, 1.2f, onEdit)
+                    Btn("고쳐서 저장", if (sg.quick && sameAs == null) c.card2 else c.pri, if (sg.quick && sameAs == null) c.ink else c.onPri, 1.2f, onEdit)
                 }
             }
             Btn("제외", c.card2, c.sub, 0.7f, onIgnore)

@@ -64,11 +64,6 @@ class Settings(context: Context) {
         set(v) = prefs.edit().putString("imported_at", v).apply()
 
     /** 홈 지출 카드: 쓸 수 있는 돈 아래 남은 예산 · 지출 예정을 펼쳐 둘지 (기본 접음) */
-    /** 홈 '지난 달 결산' 카드를 닫은 달 (예: "2026-11"). 그 달 카드는 다시 안 띄움 */
-    var reviewClosed: String
-        get() = prefs.getString("review_closed", "") ?: ""
-        set(v) = prefs.edit().putString("review_closed", v).apply()
-
     var homeSpendOpen: Boolean
         get() = prefs.getBoolean("home_spend_open", false)
         set(v) = prefs.edit().putBoolean("home_spend_open", v).apply()

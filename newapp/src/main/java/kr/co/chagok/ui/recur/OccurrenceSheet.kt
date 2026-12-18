@@ -83,18 +83,8 @@ fun OccurrenceSheet(
                 vm.linkOccurrence(cand.item, s, date.toString()) { ok -> onLinked(if (ok) "알림과 연결했어요" else "이미 처리한 알림이에요") }
             }
         }
-        val past = remember(r.runs, d.entries, s, date) { pastAmounts(s, date, r.runs, d.entries) }
-        if (past.isNotEmpty()) {
-            Label("최근 ${past.size}회 금액")
-            past.forEach { (pd, v) ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                    Text("${pd.monthValue}월", color = c.sub, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Text(num(v) + "원", color = c.ink, fontSize = 14.sp)
-                }
-            }
-        }
         SheetButtons("이대로 입력", onConfirm = { vm.enterOccurrence(s, date.toString()) { onLinked("${num(s.amount)}원을 입력했어요") } },
-            onCancel = onEdit, cancel = "금액 수정")
+            onCancel = onEdit, cancel = "금액 고치기")
         if (run != null && run.entryId < 0) SheetTextButton("건너뛰기 취소") { vm.unskipRun(s, date.toString()) { onLinked("건너뛰기를 취소했어요") } }
         else {
             val skip = "이번 회차 건너뛰기"
@@ -154,14 +144,4 @@ private fun CandRow(item: InboxEntity, why: String, onLink: () -> Unit) {
             modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(12.dp)).background(c.pri).clickable(role = Role.Button, onClick = onLink)
                 .semantics { contentDescription = "이 알림과 연결" }.padding(horizontal = 16.dp, vertical = 10.dp))
     }
-}
-
-/** 이 일정의 지난 회차 금액 (date 이전, 최근 3회, 오래된 것부터). 입력 화면 · 회차 창에서 보여 줌 */
-fun pastAmounts(s: ScheduleEntity, date: LocalDate, runs: List<kr.co.chagok.data.ScheduleRunEntity>, entries: List<EntryEntity>): List<Pair<LocalDate, Long>> {
-    val byId = entries.associateBy { it.id }
-    val key = date.toString()
-    return runs.filter { it.scheduleId == s.id && it.entryId > 0 && it.date < key }
-        .sortedByDescending { it.date }
-        .mapNotNull { r -> byId[r.entryId]?.let { e -> runCatching { LocalDate.parse(r.date) }.getOrNull()?.let { it to e.amount } } }
-        .take(3).reversed()
 }

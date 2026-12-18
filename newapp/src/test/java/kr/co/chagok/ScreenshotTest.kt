@@ -807,6 +807,41 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun v030Dark() = v030Flow("dark")
     @Test fun v030Light() = v030Flow("light")
 
+    @Test fun incomeDays() = incomeDaysFlow("light")
+    @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun incomeDaysDark() = incomeDaysFlow("dark")
+
+    /** 0.50.5: 날짜 줄 합계 '지출 N · 수입 N' (수입만 있는 날 · 둘 다 있는 날) */
+    private fun incomeDaysFlow(prefix: String) {
+        seed()
+        val app = RuntimeEnvironment.getApplication() as ChagokApp
+        val today = java.time.LocalDate.now()
+        val first = java.time.YearMonth.from(today).atDay(1)
+        fun back(n: Long) = maxOf(first, today.minusDays(n)).toString()
+        runBlocking {
+            val w = app.db.openHelper.writableDatabase
+            listOf("entries", "budgets", "schedules", "schedule_runs", "installments", "installment_parts").forEach { w.execSQL("DELETE FROM $it") }
+            fun e(kind: Int, d: String, amt: Long, note: String, cat: String, time: String) =
+                kr.co.chagok.data.EntryEntity(kind = kind, amount = amt, category = cat, note = note, date = d, time = time, account = "생활비통장")
+            app.db.dao().insertEntries(listOf(
+                e(kr.co.chagok.data.Kind.EXPENSE, today.toString(), 9_800, "점심", "식비 › 외식", "12:10"),
+                e(kr.co.chagok.data.Kind.INCOME, today.toString(), 300_000, "용돈", "기타", "08:00"),
+                e(kr.co.chagok.data.Kind.INCOME, back(1), 3_200_000, "12월 급여", "급여", "10:29"),
+                e(kr.co.chagok.data.Kind.EXPENSE, back(2), 34_700, "순두부찌개", "식비 › 배달/식사", "19:02"),
+                e(kr.co.chagok.data.Kind.EXPENSE, back(2), 6_900, "카페", "식비 › 카페/간식", "15:20"),
+                e(kr.co.chagok.data.Kind.INCOME, back(2), 50_000, "환급", "기타", "09:00"),
+            ))
+        }
+        app.settings.startScreen = "home"
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        settle()
+        tabTo("달력")
+        rule.onAllNodesWithText("목록").onFirst().performClick()
+        settle()
+        shot("$prefix-income-days")
+        rule.onAllNodesWithText("지출 9,800 · 수입 300,000").onFirst().assertExists()
+    }
+
     @Test fun calendar() = calendarFlow("light")
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun calendarDark() = calendarFlow("dark")
 

@@ -86,7 +86,7 @@ fun SecureWindow(on: Boolean) {
  * 예전 버전에서 넣은 카드번호가 남아 있고 뒤 4자리가 비어 있으면, 본인 확인 후 뒤 4자리만 남기고 지우는 버튼을 보여 준다.
  */
 @Composable
-fun CardSecretPanel(a: AssetEntity, info: CardInfo, onLast4: (String) -> Unit = {}) {
+fun CardSecretPanel(a: AssetEntity, info: CardInfo, readOnly: Boolean = false, onLast4: (String) -> Unit = {}) {
     val sw = swatch(a.color)
     val ink = sw.ink
     val context = LocalContext.current
@@ -102,7 +102,8 @@ fun CardSecretPanel(a: AssetEntity, info: CardInfo, onLast4: (String) -> Unit = 
 
     Column(Modifier.fillMaxWidth()) {
         // 서명란 + CVC
-        if (a.id != 0L) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // 다른 구성원 카드(보기만): CVC · 예전 카드번호 칸은 없음 (0.50.6)
+        if (a.id != 0L && !readOnly) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFF3F1EA)))
             Row(Modifier.padding(start = 8.dp).height(30.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFF3F1EA))
                 .clickable(role = Role.Button) {
@@ -130,7 +131,7 @@ fun CardSecretPanel(a: AssetEntity, info: CardInfo, onLast4: (String) -> Unit = 
                 if (info.payAccount.isNotBlank()) Text(info.payAccount, color = ink.copy(alpha = 0.75f), fontSize = 11.sp, maxLines = 1)
             }
         }
-        if (legacy) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (legacy && !readOnly) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("예전 카드번호", color = ink, fontSize = 11.sp, modifier = Modifier.weight(1f))
             Chip("뒤 4자리만 남기기", ink) {
                 if (activity == null) return@Chip

@@ -108,9 +108,11 @@ fun AssetsScreen(vm: LedgerViewModel, bottom: PaddingValues, cardsView: Boolean,
                 }
             }
         } else if (cardsView) {
-            val cards = order(visible.filter { it.asset.kind == AssetKind.CARD })
+            // 다른 구성원이 등록한 카드도 내 카드 뒤에 같이 넘겨 봄 (0.50.6, 보기만)
+            val cards = order(visible.filter { it.asset.kind == AssetKind.CARD }) + order(theirs.filter { it.asset.kind == AssetKind.CARD })
             val others = order(visible.filter { it.asset.kind != AssetKind.CARD })
-            if (cards.isNotEmpty()) item { CardCarousel(cards, { kr.co.chagok.data.CardInfo.of(it, data.entries, data.assets) }, { a, l4 -> vm.saveAsset(a, a.copy(last4 = l4)) {} }) { detail = it } }
+            if (cards.isNotEmpty()) item { CardCarousel(cards, { kr.co.chagok.data.CardInfo.of(it, data.entries, data.assets) }, { own.ownerName(it) },
+                { a, l4 -> vm.saveAsset(a, a.copy(last4 = l4)) {} }) { detail = it } }
             if (others.isNotEmpty()) item {
                 Header("은행 · 현금", null)
                 ListCard(others) { detail = it }
@@ -125,7 +127,7 @@ fun AssetsScreen(vm: LedgerViewModel, bottom: PaddingValues, cardsView: Boolean,
                     }
                 }
         }
-        if (!editMode) theirs.groupBy { own.ownerName(it.asset) ?: "" }.forEach { (who, items) ->
+        if (!editMode) theirs.filter { !cardsView || it.asset.kind != AssetKind.CARD }.groupBy { own.ownerName(it.asset) ?: "" }.forEach { (who, items) ->
             item(key = "theirs-$who") {
                 Header("$who 것", "보기만")
                 ListCard(order(items)) { detail = it }
@@ -187,7 +189,8 @@ private fun ListCard(items: List<AssetBalance>, onOpen: (AssetEntity) -> Unit) {
 /** A-1 카드 넘기기: 누르면 뒤집혀서 뒷면(이번 달 사용 · 결제) */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CardCarousel(cards: List<AssetBalance>, info: (AssetEntity) -> kr.co.chagok.data.CardInfo, onLast4: (AssetEntity, String) -> Unit, onOpen: (AssetEntity) -> Unit) {
+private fun CardCarousel(cards: List<AssetBalance>, info: (AssetEntity) -> kr.co.chagok.data.CardInfo, ownerOf: (AssetEntity) -> String?,
+                         onLast4: (AssetEntity, String) -> Unit, onOpen: (AssetEntity) -> Unit) {
     val c = LocalAppColors.current
     val pager = rememberPagerState { cards.size }
     val flipped = remember { mutableStateMapOf<Long, Boolean>() }
@@ -196,7 +199,7 @@ private fun CardCarousel(cards: List<AssetBalance>, info: (AssetEntity) -> kr.co
     }
     HorizontalPager(pager, contentPadding = PaddingValues(start = 16.dp, end = 48.dp), pageSpacing = 12.dp) { i ->
         val a = cards[i].asset
-        FlipCard(a, flipped[a.id] == true, { flipped[a.id] = flipped[a.id] != true }, Modifier.fillMaxWidth().padding(vertical = 6.dp), onLongClick = { onOpen(a) }) { CardSecretPanel(a, info(a)) { l4 -> onLast4(a, l4) } }
+        FlipCard(a, flipped[a.id] == true, { flipped[a.id] = flipped[a.id] != true }, Modifier.fillMaxWidth().padding(vertical = 6.dp), onLongClick = { onOpen(a) }) { CardSecretPanel(a, info(a), readOnly = ownerOf(a) != null) { l4 -> onLast4(a, l4) } }
     }
     val cur = cards.getOrNull(pager.currentPage) ?: return
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
@@ -207,7 +210,8 @@ private fun CardCarousel(cards: List<AssetBalance>, info: (AssetEntity) -> kr.co
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).card(c).padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(cur.asset.display, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val info = listOfNotNull(cur.asset.payDay.takeIf { it > 0 }?.let { "${it}일 결제" }, cur.asset.payAccount.takeIf { it.isNotBlank() }?.let { "$it 출금" }).joinToString(" · ")
+            val info = listOfNotNull(ownerOf(cur.asset)?.let { "$it 카드" }, cur.asset.payDay.takeIf { it > 0 }?.let { "${it}일 결제" },
+                cur.asset.payAccount.takeIf { it.isNotBlank() }?.let { "$it 출금" }).joinToString(" · ")
             if (info.isNotEmpty()) Text(info, color = c.sub, fontSize = 12.sp, maxLines = 1)
         }
         Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(c.card2).clickable(role = Role.Button) { onOpen(cur.asset) }.padding(horizontal = 12.dp)

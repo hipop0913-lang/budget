@@ -71,7 +71,9 @@ export function AssetsScreen({ onEditAsset }: { onEditAsset: (a: Asset | null) =
   const visible = all.filter(a => !a.hidden)
   const hidden = all.filter(a => a.hidden)
   const byGroup = (l: Asset[]) => { const m = new Map<string, Asset[]>(); for (const a of sort(l)) { const x = m.get(a.groupName); if (x) x.push(a); else m.set(a.groupName, [a]) } return m }
-  const cards = sort(visible.filter(a => assetKind(a) === AssetKind.CARD))
+  // 다른 구성원이 등록한 카드도 내 카드 뒤에 같이 넘겨 봄 (0.56.6, 보기만)
+  const theirCards = sort(everything.filter(a => !own.mine(a) && !a.hidden && assetKind(a) === AssetKind.CARD))
+  const cards = [...sort(visible.filter(a => assetKind(a) === AssetKind.CARD)), ...theirCards]
   const others = sort(visible.filter(a => assetKind(a) !== AssetKind.CARD))
   const live = (a: Asset | null) => (a ? s.assets.find(x => x.id === a.id) ?? a : null)
 
@@ -107,12 +109,12 @@ export function AssetsScreen({ onEditAsset }: { onEditAsset: (a: Asset | null) =
         <button class="as-add" onClick={() => onEditAsset(null)}><Icon name="plus" size={18} />자산 추가</button>
       </> : <>
         {p.assetView === 'cards' ? <>
-          {cards.length > 0 && <Carousel cards={cards} onOpen={setDetail} />}
+          {cards.length > 0 && <Carousel cards={cards} ownerOf={a => own.ownerName(a)} onOpen={setDetail} />}
           {others.length > 0 && <><div class="gh">은행 · 현금</div><ListCard items={others} onOpen={setDetail} /></>}
         </> : [...byGroup(visible)].map(([g, items]) => (
           <div key={g}><div class="gh">{g}</div><ListCard items={items} onOpen={setDetail} /></div>
         ))}
-        {[...theirs].map(([who, items]) => (
+        {[...theirs].map(([who, all]) => [who, p.assetView === 'cards' ? all.filter(a => assetKind(a) !== AssetKind.CARD) : all] as const).filter(([, items]) => items.length > 0).map(([who, items]) => (
           <div key={'t-' + who}><div class="gh row"><span class="grow">{who} 것</span><span style={{ fontWeight: 500 }}>보기만</span></div><ListCard items={sort(items)} onOpen={setDetail} /></div>
         ))}
         {!visible.length && <div class="sub" style={{ fontSize: 14, padding: 20 }}>자산이 없어요</div>}
@@ -152,11 +154,12 @@ function ListCard({ items, onOpen }: { items: Asset[]; onOpen: (a: Asset) => voi
 }
 
 /** 카드 넘기기: 옆으로 밀어서 보고, 누르면 뒤집혀 이번 달 사용 · 결제 (카드번호 · CVC 는 저장하지 않음) */
-function Carousel({ cards, onOpen }: { cards: Asset[]; onOpen: (a: Asset) => void }) {
+function Carousel({ cards, ownerOf, onOpen }: { cards: Asset[]; ownerOf: (a: Asset) => string | null | undefined; onOpen: (a: Asset) => void }) {
   const [page, setPage] = useState(0)
   const [flipped, setFlipped] = useState<Record<string, boolean>>({})
   const cur = cards[Math.min(page, cards.length - 1)]
-  const info = [cur.payDay > 0 ? `${cur.payDay}일 결제` : '', cur.payAccount ? `${cur.payAccount} 출금` : ''].filter(Boolean).join(' · ')
+  const who = ownerOf(cur)
+  const info = [who ? `${who} 카드` : '', cur.payDay > 0 ? `${cur.payDay}일 결제` : '', cur.payAccount ? `${cur.payAccount} 출금` : ''].filter(Boolean).join(' · ')
   return <>
     <div class="row" style={{ padding: '16px 22px 8px' }}>
       <b class="grow" style={{ fontSize: 14, fontWeight: 800 }}>카드</b>

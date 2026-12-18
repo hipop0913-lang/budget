@@ -268,7 +268,7 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
           onClose={() => setPicker('')} onPick={c => { setCategory(c); setError(''); setPicker('') }} />
       )}
       {(picker === 'account' || picker === 'to') && (
-        <AssetPicker current={picker === 'to' ? toAccount : account} others={picker === 'to'} onClose={() => setPicker('')}
+        <AssetPicker current={picker === 'to' ? toAccount : account} others onClose={() => setPicker('')}
           onPick={n => { if (picker === 'to') setToAccount(n); else setAccount(n); setError(''); setPicker('') }} />
       )}
       {askMonths && <AmountSheet title="할부 개월" hint="2 ~ 60개월" initial={0} money={false} suffix="개월" maxDigits={2}
@@ -460,7 +460,8 @@ export function CategoryPicker({ list, kind, onClose, onPick, top, footer }: { l
   )
 }
 
-/** 자산 고르기. 가족 공통 · 내 것만, others 면(이체 입금 · 찾기) 다른 사람 것도 "엄마 것" 아래에 */
+/** 자산 고르기. 가족 공통 · 내 것을 위에, others 면 다른 구성원 것도 "엄마 것" 아래에 (고를 수 있음, 수정 · 삭제는 소유자만).
+ * 0.56.6: 입력 화면 · 정기 일정도 others (구성원이 등록한 카드로 쓴 내역도 적을 수 있게) */
 export function AssetPicker({ current, onClose, onPick, footer, all, others }: { current: string; onClose: () => void; onPick: (n: string) => void; footer?: ComponentChildren; all?: boolean; others?: boolean }) {
   const s = useStore()
   const own = useOwnership()

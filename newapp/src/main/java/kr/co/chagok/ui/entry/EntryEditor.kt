@@ -403,7 +403,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
         "account", "to" -> ModalBottomSheet(onDismissRequest = { picker = "" }, containerColor = c.card) {
             AssetPicker(data.assets.filter { !it.archived && !it.hidden }, data.groups.sortedBy { it.position }.map { it.name }, if (picker == "to") toAccount else account,
                 onAdd = { assetTarget = picker; knownAssets = data.assets.map { it.name }.toSet(); picker = ""; assetNew = true },
-                onEdit = { a -> assetTarget = picker; picker = ""; assetEdit = a }, others = picker == "to") {
+                onEdit = { a -> assetTarget = picker; picker = ""; assetEdit = a }, others = true) {
                 if (picker == "to") toAccount = it else account = it; picker = ""
             }
         }
@@ -724,7 +724,8 @@ private fun Chip(label: String, strong: Boolean, onClick: () -> Unit) {
 
 /**
  * 자산 고르기 (시안 P-1): 앞에 아이콘(카드는 카드 모양, 은행은 은행 이름, 현금은 "현금"). 잔액은 안 보여 줌.
- * 가족 가계부면 가족 공통 · 내 것만. others 면(이체 입금 · 찾기) 다른 사람 것도 "엄마 것" 아래에
+ * 가족 공통 · 내 것을 위에. others 면 다른 구성원 것도 "엄마 소유" 아래에 (고를 수 있음, 수정 · 삭제는 소유자만).
+ * 0.50.6: 입력 화면 · 정기 일정도 others (구성원이 등록한 카드로 쓴 내역도 적을 수 있게)
  */
 @Composable
 internal fun AssetPicker(

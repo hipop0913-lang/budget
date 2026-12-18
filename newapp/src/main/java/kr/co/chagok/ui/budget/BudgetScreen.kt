@@ -227,7 +227,7 @@ private fun WholeCard(month: YearMonth, whole: Long, spent: Long, fixedDone: Lon
             if (left > 0) Spacer(Modifier.weight(left / base))
         }
         FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Legend(c.pri, "정기지출 ${num(fixedPart)}")
+            Legend(c.pri, "정기지출 납부 ${num(fixedPart)}")
             Legend(soft, "그 외 ${num(other)}")
             if (left >= 0) Legend(c.card2, "남은 예산 ${num(left)}")
             else Text("${num(-left)}원 초과", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
@@ -256,6 +256,12 @@ private fun FixedCard(month: YearMonth, fixed: Fixed, iconOf: (String) -> String
             Text("정기지출", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             if (fixed.items.isNotEmpty()) Text("${month.monthValue}월 ${num(fixed.total)}원", color = c.sub, fontSize = 13.sp)
             Spacer(Modifier.width(2.dp)); Icon(Icons.Chevron, c.mut, 14.dp)
+        }
+        // 위 막대의 '정기지출 납부'와 이 칸의 이번 달 전체가 헷갈리지 않게 나눠 적음 (0.51.0)
+        if (fixed.items.isNotEmpty()) {
+            val rest = (fixed.total - fixed.done).coerceAtLeast(0)
+            Text(listOfNotNull("납부 ${num(fixed.done)}", rest.takeIf { it > 0 }?.let { "납부 예정 ${num(it)}" }).joinToString(" · "),
+                color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, bottom = 4.dp))
         }
         if (fixed.items.isEmpty()) {
             Text("정기지출이 없어요", color = c.sub, fontSize = 13.sp, lineHeight = 19.sp,

@@ -842,6 +842,74 @@ class ScreenshotTest {
         rule.onAllNodesWithText("지출 9,800 · 수입 300,000").onFirst().assertExists()
     }
 
+    @Test fun ideas() = ideasFlow("light")
+    @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun ideasDark() = ideasFlow("dark")
+
+    /** 0.51.0 ①~⑧: 분류 예산 경고 · 지난 달 결산 · 월별 이름 · 자산 미지정 내역 · 기본 그림 */
+    private fun ideasFlow(prefix: String) {
+        seed()
+        val app = RuntimeEnvironment.getApplication() as ChagokApp
+        val today = java.time.LocalDate.now()
+        val ym = java.time.YearMonth.from(today)
+        fun cur(n: Int) = ym.atDay(minOf(n, today.dayOfMonth)).toString()
+        fun prev(k: Long, n: Int) = ym.minusMonths(k).atDay(n).toString()
+        runBlocking {
+            val w = app.db.openHelper.writableDatabase
+            listOf("entries", "budgets", "schedules", "schedule_runs", "installments", "installment_parts").forEach { w.execSQL("DELETE FROM $it") }
+            fun ex(d: String, amt: Long, note: String, cat: String, acc: String = "생활비통장") =
+                kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = amt, category = cat, note = note, date = d, account = acc)
+            app.db.dao().insertEntries(listOf(
+                ex(cur(1), 224_000, "장보기", "식비 › 식료품"), ex(cur(1), 100_000, "가족 외식", "식비 › 외식"),
+                ex(cur(1), 172_000, "생활용품", "생활비 › 생활용품"), ex(cur(1), 12_000, "중고 책", "기타", "미지정"),
+                kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.INCOME, amount = 3_200_000, category = "급여", note = "급여", date = cur(1), account = "생활비통장"),
+                ex(prev(1, 3), 185_000, "장보기", "식비 › 식료품"), ex(prev(1, 9), 120_000, "외식", "식비 › 외식"), ex(prev(1, 12), 50_000, "영화", "문화/여가"),
+                ex(prev(2, 3), 228_000, "장보기", "식비 › 식료품"), ex(prev(2, 9), 115_000, "공연", "문화/여가"),
+                ex(prev(3, 3), 250_000, "장보기", "식비 › 식료품"),
+            ))
+            app.db.dao().saveBudgets(listOf(
+                kr.co.chagok.data.BudgetEntity(ym.toString(), "식비", 300_000), kr.co.chagok.data.BudgetEntity(ym.toString(), "생활비", 200_000),
+                kr.co.chagok.data.BudgetEntity(ym.minusMonths(1).toString(), "", 600_000),
+            ))
+        }
+        app.settings.startScreen = "home"
+        app.settings.reviewClosed = ""
+        // 화면이 쓰는 설정 (앞 시험에서 닫은 기록이 남지 않게)
+        val vmSettings = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java].settings
+        vmSettings.reviewClosed = ""
+        kr.co.chagok.ui.home.forceReview = true
+        try {
+            rule.activityRule.scenario.recreate()
+            rule.waitForIdle()
+            settle()
+            tabTo("홈")
+            shot("$prefix-ideas-home")
+            rule.onAllNodesWithText("24,000 초과").onFirst().assertExists()
+            rule.onAllNodesWithText("86%").onFirst().assertExists()
+            rule.onAllNodesWithText("${ym.minusMonths(1).monthValue}월 결산").onFirst().assertExists()
+            rule.onAllNodesWithText("잔액 245,000원").onFirst().assertExists()
+            rule.onAllNodesWithText("식비 +77,000원").onFirst().assertExists()
+            rule.onAllNodesWithText("문화/여가 −65,000원").onFirst().assertExists()
+            rule.onAllNodesWithContentDescription("${ym.minusMonths(1).monthValue}월 결산 닫기").onFirst().performClick()
+            settle()
+            org.junit.Assert.assertEquals(ym.minusMonths(1).toString(), vmSettings.reviewClosed)
+            org.junit.Assert.assertTrue(rule.onAllNodesWithText("${ym.minusMonths(1).monthValue}월 결산").fetchSemanticsNodes().isEmpty())
+
+            tabTo("달력")
+            rule.onAllNodesWithText("월별").onLast().performClick()
+            settle()
+            shot("$prefix-ideas-year")
+            rule.onAllNodesWithText("수입 3,200,000 · 잔액 2,692,000").onFirst().assertExists()
+
+            tabTo("자산")
+            shot("$prefix-ideas-assets")
+            org.junit.Assert.assertTrue(rule.onAllNodesWithText("미지정").fetchSemanticsNodes().isEmpty())
+            rule.onAllNodesWithText("자산 미지정 내역").onFirst().performScrollTo().performClick()
+            settle()
+            shotOverlay("$prefix-ideas-unassigned")
+            rule.onAllNodesWithText("중고 책").onFirst().assertExists()
+        } finally { kr.co.chagok.ui.home.forceReview = false }
+    }
+
     @Test fun calendar() = calendarFlow("light")
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun calendarDark() = calendarFlow("dark")
 

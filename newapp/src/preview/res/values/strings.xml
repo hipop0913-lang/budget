@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">moa. 미리보기</string>
+    <string name="widget_summary_label">moa. 미리보기 이번 달</string>
+    <string name="widget_quick_label">moa. 미리보기 바로 입력</string>
+</resources>

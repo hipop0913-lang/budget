@@ -110,7 +110,7 @@ fun AssetDetailSheet(vm: LedgerViewModel, asset: AssetEntity, onEdit: (AssetEnti
                 }
             }
             UsageRow(if (a.hidden) "숨긴 자산" else "내역", count) { history = true }
-            if (owner != null) Text("${owner} 것이라 ${owner}만 고치거나 지울 수 있어요", color = c.sub, fontSize = 13.sp,
+            if (owner != null) Text("${owner} 소유라 ${owner}만 수정 · 삭제할 수 있어요", color = c.sub, fontSize = 13.sp,
                 modifier = Modifier.fillMaxWidth().padding(top = 14.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             else Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionButton("수정", Icons.Pen, c.pri, c.onPri, Modifier.weight(1f)) { onDismiss(); onEdit(a) }
@@ -201,7 +201,7 @@ fun AssetDeleteFlow(vm: LedgerViewModel, a: AssetEntity, onCancel: () -> Unit, o
 /** 이 자산을 쓴 내역 목록 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AssetHistorySheet(vm: LedgerViewModel, a: AssetEntity, onDismiss: () -> Unit) {
+fun AssetHistorySheet(vm: LedgerViewModel, a: AssetEntity, onEntry: ((EntryEntity) -> Unit)? = null, onDismiss: () -> Unit) {
     val c = LocalAppColors.current
     val data by vm.data.collectAsStateWithLifecycle()
     val list = vm.entriesOf(data, a.name)
@@ -210,14 +210,14 @@ fun AssetHistorySheet(vm: LedgerViewModel, a: AssetEntity, onDismiss: () -> Unit
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
             Text("${a.display} 내역 ${num(list.size.toLong())}건", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
             LazyColumn(Modifier.heightIn(max = 520.dp)) {
-                items(list, key = { it.id }) { e -> HistoryRow(e, a.name, names) }
+                items(list, key = { it.id }) { e -> HistoryRow(e, a.name, names, onEntry) }
             }
         }
     }
 }
 
 @Composable
-private fun HistoryRow(e: EntryEntity, me: String, names: Map<String, String>) {
+private fun HistoryRow(e: EntryEntity, me: String, names: Map<String, String>, onClick: ((EntryEntity) -> Unit)? = null) {
     val c = LocalAppColors.current
     val d = LocalDate.parse(e.date)
     val title = e.note.ifBlank { e.counterparty.ifBlank { if (e.kind == Kind.TRANSFER) "이체" else e.category.ifBlank { "미분류" } } }
@@ -231,7 +231,7 @@ private fun HistoryRow(e: EntryEntity, me: String, names: Map<String, String>) {
         Kind.EXPENSE -> -e.amount
         else -> if (e.account == me) -(e.amount + e.fee) else e.amount
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick(e) } else Modifier).padding(horizontal = 4.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("${d.monthValue}.${d.dayOfMonth}", color = c.sub, fontSize = 13.sp, modifier = Modifier.width(50.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

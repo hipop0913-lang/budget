@@ -235,15 +235,27 @@ fun tone(c: AppColors, root: String, kind: Int): Pair<Color, Color> = when {
     }
 }
 
+/** 그림을 안 고른 분류에 넣는 기본 그림. 이름에 든 낱말로 고르고, 없으면 📦(지출) · 💸(수입). 분류를 아직 안 골랐으면 ❔ */
+internal fun fallbackIcon(root: String, income: Boolean): String {
+    if (root.isBlank() || root == "미분류") return "❔"
+    val words = listOf(
+        "기타" to "📦", "용돈" to "💌", "보험" to "🛡️", "반려" to "🐶", "카페" to "☕", "커피" to "☕", "술" to "🍺",
+        "병원" to "🏥", "의료" to "🏥", "쇼핑" to "🛍️", "통신" to "📱", "저축" to "🏦", "투자" to "📈", "이자" to "🏦",
+        "세금" to "🧾", "경조" to "🎁", "선물" to "🎁", "여행" to "✈️", "차량" to "🚗", "자동차" to "🚗", "교통" to "🚌",
+        "주거" to "🏠", "월세" to "🏠", "식" to "🍚", "급여" to "💰", "상여" to "💰", "환급" to "↩️", "판매" to "🏷️",
+        "교육" to "📙", "육아" to "👶", "건강" to "🧘", "미용" to "💇", "의류" to "👕", "구독" to "📺", "게임" to "🎮",
+    )
+    return words.firstOrNull { root.contains(it.first) }?.second ?: if (income) "💸" else "📦"
+}
+
 @Composable
 fun CategoryBadge(root: String, icon: String, kind: Int, size: Dp = 40.dp) {
     val c = LocalAppColors.current
     val (bg, fg) = tone(c, root, kind)
     val label = when {
-        kind == 2 -> "↔"
+        kind == 2 -> "🔁"
         icon.isNotEmpty() -> icon
-        root.isNotEmpty() -> root.substring(0, root.offsetByCodePoints(0, 1))
-        else -> "?" // 분류를 아직 안 고름 (0.49.10, 점 하나는 깨진 그림처럼 보였음)
+        else -> fallbackIcon(root, kind == 1) // 그림 없는 분류도 글자 대신 그림 (0.51.0)
     }
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.35f)).background(bg), contentAlignment = Alignment.Center) {
         Text(label, color = fg, fontSize = (size.value * 0.38f).sp, fontWeight = FontWeight.ExtraBold)

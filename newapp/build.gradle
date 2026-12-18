@@ -9,6 +9,8 @@ plugins {
 // 없으면 가족 가계부 없이 지금처럼 기기 안에서만 동작한다.
 if (file('google-services.json').exists()) {
     apply plugin: 'com.google.gms.google-services'
+    // 미리보기는 Firebase 에 등록되지 않은 패키지라 설정 파일 처리를 건너뛴다.
+    tasks.configureEach { t -> if (t.name == 'processPreviewGoogleServices') t.enabled = false }
 }
 
 // 서명 키 정보는 저장소 밖(keystore.properties, .gitignore)에 둔다.
@@ -49,6 +51,14 @@ android {
             if (keystoreFile.exists()) {
                 signingConfig signingConfigs.release
             }
+        }
+        // 비교용 미리보기: 지금 앱 옆에 따로 설치된다 (다른 패키지 이름 · 앱 이름 'moa. 미리보기').
+        // Google 로그인은 원래 패키지에만 등록돼 있어 가족 동기화는 꺼진다. 데이터는 백업 가져오기로.
+        preview {
+            initWith release
+            applicationIdSuffix '.preview'
+            versionNameSuffix '-preview'
+            matchingFallbacks = ['release']
         }
     }
 

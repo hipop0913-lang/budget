@@ -223,7 +223,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     }
     confirmRun?.let { (s, d) ->
         // 확인하고 입력: 일정으로 채운 입력 화면, 저장하면 그날 기록에 연결
-        EntryEditor(vm, null, d, draft = kr.co.chagok.data.Recur.entryOf(s, d), onSaved = { id -> vm.markRun(s.id, d.toString(), id) }) { confirmRun = null }
+        EntryEditor(vm, null, d, draft = kr.co.chagok.data.Recur.entryOf(s, d), history = kr.co.chagok.ui.recur.pastAmounts(s, d, vm.recur.value.runs, vm.data.value.entries), onSaved = { id -> vm.markRun(s.id, d.toString(), id) }) { confirmRun = null }
         return
     }
     if (scheduleNew || scheduleEdit != null) { kr.co.chagok.ui.recur.ScheduleEditor(vm, scheduleEdit) { scheduleNew = false; scheduleEdit = null }; return }
@@ -306,7 +306,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
                         onAllEntries = { vm.setTab(0); scope.launch { pager.animateScrollToPage(1) } }) { editing = it }
                     1 -> HomeScreen(vm, bottom, onInbox = { inboxOpen = true }, onSearch = { vm.search.value = kr.co.chagok.ui.search.SearchQuery(); searchOpen = true }, onBudget = { budgetOpen = true }) { editing = it }
                     2 -> StatsScreen(vm, bottom, onRecur = { recurOpen = true }) { editing = it }
-                    else -> AssetsScreen(vm, bottom, assetView == "cards") { a -> if (a == null) assetCreating = true else assetEditing = a }
+                    else -> AssetsScreen(vm, bottom, assetView == "cards", onEntry = { editing = it }) { a -> if (a == null) assetCreating = true else assetEditing = a }
                 }
             }
         }

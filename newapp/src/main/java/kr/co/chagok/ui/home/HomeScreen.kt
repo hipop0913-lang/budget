@@ -231,7 +231,7 @@ private fun SummaryHero(sum: Summary, label: String, budgetLabel: String, budget
     val pct = if (budget > 0) (used * 100 / budget).toInt() else 0
     val left = budget - used
     val gap = sum.balance
-    val gapText = when { gap < 0 && sum.income > 0 -> "수입보다 ${num(-gap)}원 더 씀"; gap > 0 -> "${num(gap)}원 남음"; else -> "" }
+    val gapText = when { gap < 0 && sum.income > 0 -> "수입 대비 ${num(-gap)}원 초과"; gap > 0 -> "잔액 ${num(gap)}원"; else -> "" }
     val perDay = if (budget > 0 && left > 0 && daysLeft > 0) "일 ${shortWon(left / daysLeft)}원 · ${daysLeft}일 남음" else ""
     val aheadText = when {
         budget > 0 && upcoming + planned > 0 -> "지출 예정 ${num(upcoming + planned)}원 제외"
@@ -485,10 +485,11 @@ private fun YearList(vm: LedgerViewModel, year: Int, all: List<EntryEntity>) {
                     val st = vm.periods.start(ym); val en = vm.periods.end(ym)
                     Text("${st.monthValue}.${st.dayOfMonth}~${en.monthValue}.${en.dayOfMonth}", color = c.mut, fontSize = 11.sp)
                 }
-                Text(num(s.income), Modifier.weight(1f), textAlign = TextAlign.End, color = c.inc, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                // 지출은 크게, 수입 · 잔액은 이름 붙여 작은 회색 (날짜 줄 합계와 같은 방식)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text(num(s.expense), color = c.pri, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text(num(kotlin.math.abs(s.balance)), color = netColor(c, s.balance, c.mut), fontSize = 11.sp)
+                    Text(num(s.expense), color = if (s.expense > 0) c.pri else c.mut, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    if (s.income > 0) Text("수입 ${num(s.income)} · 잔액 ${if (s.balance < 0) "−" else ""}${num(kotlin.math.abs(s.balance))}",
+                        color = c.sub, fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
             }
         }

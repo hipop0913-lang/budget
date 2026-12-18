@@ -93,7 +93,8 @@ private enum class Field { NONE, AMOUNT, FEE }
 /** 내역 입력 · 수정 (시안 E-1 폼 카드) */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalDate, draft: EntryEntity? = null, onSaved: (Long) -> Unit = {}, onClose: () -> Unit) {
+fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalDate, draft: EntryEntity? = null, history: List<Pair<LocalDate, Long>> = emptyList(),
+                onSaved: (Long) -> Unit = {}, onClose: () -> Unit) {
     // draft: 알림 등에서 미리 채운 새 내역 (저장하면 onSaved 로 새 번호)
     val seed = original ?: draft
     val c = LocalAppColors.current
@@ -201,6 +202,8 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                     MoneyText(amount, active == Field.AMOUNT, accent, 20.sp)
                 }
                 Divider(if (active == Field.AMOUNT) accent else null)
+                // 정기지출 회차 입력: 최근 금액 (관리비처럼 금액이 바뀌는 항목, 0.51.0)
+                if (history.isNotEmpty()) PastAmounts(history, Calc.eval(amount) ?: 0)
                 if (showPoints) {
                     val paid = Calc.eval(amount) ?: 0
                     val used = Calc.eval(fee) ?: 0
@@ -740,7 +743,7 @@ internal fun AssetPicker(
         val on = a.name == current
         Row(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c.priSoft else Color.Transparent)
             .clickable { if (editing && onEdit != null) { if (editable) onEdit(a) } else onPick(a.name) }.padding(horizontal = 12.dp)
-            .semantics { contentDescription = a.display + (own.ownerName(a)?.let { ", ${it} 것" } ?: "") + if (on) ", 선택됨" else "" }, verticalAlignment = Alignment.CenterVertically) {
+            .semantics { contentDescription = a.display + (own.ownerName(a)?.let { ", ${it} 소유" } ?: "") + if (on) ", 선택됨" else "" }, verticalAlignment = Alignment.CenterVertically) {
             if (a.kind == kr.co.chagok.data.AssetKind.CARD) kr.co.chagok.ui.assets.MiniCard(a) else kr.co.chagok.ui.assets.BankPill(a)
             Text(a.name, color = if (on) c.priInk else c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
@@ -760,7 +763,7 @@ internal fun AssetPicker(
             items.sortedBy { it.position }.forEach { a -> Item(a, own.mine(a)) }
         }
         theirs.groupBy { own.ownerName(it) ?: "" }.forEach { (who, items) ->
-            Text("$who 것", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp))
+            Text("$who 소유", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp))
             items.sortedBy { it.position }.forEach { a -> Item(a, false) }
         }
     }
@@ -785,5 +788,25 @@ private fun AuthorChips(own: kr.co.chagok.data.Ownership, value: String, onPick:
                 }
             }
         }
+    }
+}
+
+/** 최근 회차 금액 (오래된 것부터) + 평균 대비 */
+@Composable
+private fun PastAmounts(history: List<Pair<LocalDate, Long>>, now: Long) {
+    val c = LocalAppColors.current
+    val avg = history.sumOf { it.second } / history.size
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp)) {
+        Text("최근 ${history.size}회 금액", color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        history.forEach { (d, v) ->
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Text("${d.monthValue}월", color = c.sub, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(num(v) + "원", color = c.ink, fontSize = 13.sp)
+            }
+        }
+        val diff = now - avg
+        if (now > 0 && diff != 0L) Text("평균 대비 ${if (diff > 0) "+" else "−"}${num(kotlin.math.abs(diff))}원",
+            color = if (diff > 0) kr.co.chagok.ui.home.warnColor(c) else c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).background(c.card2).padding(horizontal = 8.dp, vertical = 4.dp))
     }
 }

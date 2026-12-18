@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'preact/hooks'
 import { MonthHeader, monthLabel, useIcons } from './home'
 import { CompareRow, byMember, compare, pctLabel, rowIsNew, rowPct } from './insights'
-import { Entry, Kind, Stats, YM, addMonths, expenseAmount, inRange, leafOf, numFmt, periodEnd, periodOf, periodStart, pointsOf, rootOf, todaySeoul, ymKey } from './model'
+import { Entry, Kind, Stats, YM, addMonths, expenseAmount, inRange, leafOf, numFmt, periodEnd, periodOf, periodStart, pointsOf, rootOf, rowNote, rowTitle, todaySeoul, ymKey } from './model'
 import { recurOf } from './budget'
 import { Badge, Icon, Sheet, Tag, authorsOf, useStore } from './parts'
 import { setPrefs, usePrefs } from './prefs'
@@ -183,10 +183,10 @@ function MemberSheet({ uid, now, onClose, onEdit }: { uid: string; now: Entry[];
         <button key={e.id} class="mrow" style={{ padding: '10px 2px' }} onClick={() => onEdit(e)}>
           <span class="sub" style={{ width: 48, fontSize: 13, flex: 'none' }}>{+e.date.slice(5, 7)}.{+e.date.slice(8)}</span>
           <div class="grow" style={{ textAlign: 'left' }}>
-            <div class="ell" style={{ fontSize: 15, fontWeight: 600 }}>{e.note || e.counterparty || leafOf(e.category) || (e.kind === Kind.TRANSFER ? '이체 수수료' : rootOf(e.category) || '내역')}</div>
+            <div class="ell" style={{ fontSize: 15, fontWeight: 600 }}>{rowTitle(e, leafOf(e.category) || (e.kind === Kind.TRANSFER ? '이체 수수료' : rootOf(e.category) || '내역'))}</div>
             {e.category && <div class="sub" style={{ fontSize: 12 }}>{e.category}</div>}
           </div>
-          <b class="exp" style={{ fontSize: 15, fontWeight: 800 }}>-{numFmt(expenseAmount(e))}</b>
+          <span class="aw">{rowNote(e) && <span class="anote ell">{rowNote(e)}</span>}<b class="exp" style={{ fontSize: 15, fontWeight: 800 }}>-{numFmt(expenseAmount(e))}</b></span>
         </button>
       ))}
     </Sheet>
@@ -224,10 +224,10 @@ function CategorySheet({ root, icon, now, before, onClose, onEdit }: { root: str
         <button key={e.id} class="mrow" style={{ padding: '10px 2px' }} onClick={() => onEdit(e)}>
           <span class="sub" style={{ width: 48, fontSize: 13, flex: 'none' }}>{+e.date.slice(5, 7)}.{+e.date.slice(8)}</span>
           <div class="grow" style={{ textAlign: 'left' }}>
-            <div class="ell" style={{ fontSize: 15, fontWeight: 600 }}>{e.note || e.counterparty || leafOf(e.category) || (e.kind === Kind.TRANSFER ? '이체 수수료' : root)}</div>
+            <div class="ell" style={{ fontSize: 15, fontWeight: 600 }}>{rowTitle(e, leafOf(e.category) || (e.kind === Kind.TRANSFER ? '이체 수수료' : root))}</div>
             {leafOf(e.category) && <div class="sub" style={{ fontSize: 12 }}>{leafOf(e.category)}</div>}
           </div>
-          <b class="exp" style={{ fontSize: 15, fontWeight: 800 }}>-{numFmt(expenseAmount(e))}</b>
+          <span class="aw">{rowNote(e) && <span class="anote ell">{rowNote(e)}</span>}<b class="exp" style={{ fontSize: 15, fontWeight: 800 }}>-{numFmt(expenseAmount(e))}</b></span>
         </button>
       ))}
     </Sheet>

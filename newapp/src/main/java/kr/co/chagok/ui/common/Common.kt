@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -247,6 +248,24 @@ fun CategoryBadge(root: String, icon: String, kind: Int, size: Dp = 40.dp) {
     }
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.35f)).background(bg), contentAlignment = Alignment.Center) {
         Text(label, color = fg, fontSize = (size.value * 0.38f).sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+/** 내역 줄 제목 (0.50.7): 지출처가 있으면 지출처, 없으면 내용, 둘 다 없으면 fallback */
+fun rowTitle(e: kr.co.chagok.data.EntryEntity, fallback: String): String = e.counterparty.ifBlank { e.note.ifBlank { fallback } }
+
+/** 금액 위에 작게 보일 내용: 지출처가 제목일 때만 (같은 말이면 안 보임) */
+fun rowNote(e: kr.co.chagok.data.EntryEntity): String =
+    if (e.counterparty.isNotBlank() && e.note.isNotBlank() && e.note.trim() != e.counterparty.trim()) e.note.trim() else ""
+
+/** 금액 + 그 위에 작은 회색 내용 */
+@Composable
+fun AmountWithNote(note: String, amount: String, color: Color, modifier: Modifier = Modifier) {
+    val c = LocalAppColors.current
+    Column(modifier, horizontalAlignment = Alignment.End) {
+        if (note.isNotEmpty()) Text(note, color = c.sub, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 130.dp))
+        Text(amount, color = color, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
     }
 }
 

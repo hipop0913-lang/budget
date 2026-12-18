@@ -5,7 +5,7 @@ import { recurOf } from './budget'
 import { useAssetNames, useIcons } from './home'
 import { InboxBanner } from './inbox'
 import { BudgetInfo, Compare, budgetInfo, compare, pctLabel } from './insights'
-import { Entry, Kind, YM, addDays, daysBetween, expenseAmount, inRange, numFmt, periodEnd, periodOf, periodStart, rootOf, todaySeoul, ymKey } from './model'
+import { Entry, Kind, YM, addDays, daysBetween, expenseAmount, inRange, numFmt, periodEnd, periodOf, periodStart, rootOf, rowNote, rowTitle, todaySeoul, ymKey } from './model'
 import { Badge, Icon, IconName, Sheet, useOwnership, useStore } from './parts'
 import { PlanCalc, PlanItem, PlanStatus, upcomingRows } from './recur'
 import { setPrefs, usePrefs } from './prefs'
@@ -194,7 +194,8 @@ function Section({ title, icon, onMore, badge = '', total = '', children }: { ti
 
 function LaterRow({ e, today, onClick }: { e: Entry; today: string; onClick: () => void }) {
   const d = daysBetween(today, e.date)
-  const title = e.note || e.counterparty || e.category || '내역'
+  const title = rowTitle(e, e.category || '내역')
+  const note = rowNote(e)
   return (
     <button class="drow" onClick={onClick}>
       <span class="ib"><Icon name="rows" size={20} color="var(--sub)" /></span>
@@ -202,7 +203,7 @@ function LaterRow({ e, today, onClick }: { e: Entry; today: string; onClick: () 
         <span class="t"><span class="ell">{title}</span><span class="chip-g">미리 입력</span></span>
         <span class="m">{+e.date.slice(5, 7)}월 {+e.date.slice(8)}일 (D-{d})</span>
       </span>
-      <b class="a">{numFmt(expenseAmount(e))}원</b>
+      <span class="aw">{note && <span class="anote ell">{note}</span>}<b class="a">{numFmt(expenseAmount(e))}원</b></span>
     </button>
   )
 }
@@ -230,7 +231,8 @@ function RecentRow({ e, icon, onClick }: { e: Entry; icon: string; onClick: () =
   const names = useAssetNames()
   const color = e.kind === Kind.INCOME ? 'var(--inc)' : e.kind === Kind.TRANSFER ? 'var(--transfer)' : 'var(--ink)'
   const sign = e.kind === Kind.INCOME ? '+' : e.kind === Kind.EXPENSE ? '-' : ''
-  const title = e.note || e.counterparty || e.category || (e.kind === Kind.TRANSFER ? '이체' : '내역')
+  const title = rowTitle(e, e.category || (e.kind === Kind.TRANSFER ? '이체' : '내역'))
+  const note = rowNote(e)
   const pay = e.kind === Kind.TRANSFER ? `${names(e.account)} → ${names(e.toAccount)}` : names(e.account)
   return (
     <button class="drow" onClick={onClick}>
@@ -239,7 +241,7 @@ function RecentRow({ e, icon, onClick }: { e: Entry; icon: string; onClick: () =
         <span class="t"><span class="ell">{title}</span></span>
         <span class="m ell">{[e.category || (e.kind === Kind.TRANSFER ? '이체' : '미분류'), pay, `${+e.date.slice(5, 7)}/${+e.date.slice(8)}`].join(' · ')}</span>
       </span>
-      <b class="a" style={{ color }}>{sign}{numFmt(e.amount)}원</b>
+      <span class="aw">{note && <span class="anote ell">{note}</span>}<b class="a" style={{ color }}>{sign}{numFmt(e.amount)}원</b></span>
     </button>
   )
 }

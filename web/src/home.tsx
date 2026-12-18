@@ -6,7 +6,7 @@ import { PlanCalc } from './recur'
 import { useMemo, useState } from 'preact/hooks'
 import {
   Entry, HighDays, Kind, Stats, WEEKDAYS, YM, addDays, addMonths, daysBetween, expenseAmount, inRange, incomeAmount, leafOf, numFmt,
-  periodEnd, periodOf, periodStart, pointsOf, rootOf, shortWon, summary, todaySeoul, toneIndex, weekStartOf, weekday, ymKey,
+  periodEnd, periodOf, periodStart, pointsOf, rootOf, rowNote, rowTitle, shortWon, summary, todaySeoul, toneIndex, weekStartOf, weekday, ymKey,
 } from './model'
 import { Author, Badge, Icon, Sheet, amountClass, authorsOf, useStore } from './parts'
 import { setPrefs, usePrefs } from './prefs'
@@ -163,20 +163,21 @@ export function EntryRow({ e, icon, author, onEdit, selectable, showTime }: { e:
   const lp = useLongPress(() => { if (selectable) toggleSelect(e.id) })
   const selecting = selectable && sel.size > 0
   const on = selecting && sel.has(e.id)
-  const title = e.note || e.counterparty || (e.kind === Kind.TRANSFER ? '이체' : leafOf(e.category) || rootOf(e.category))
+  const title = rowTitle(e, e.kind === Kind.TRANSFER ? '이체' : leafOf(e.category) || rootOf(e.category))
+  const note = rowNote(e)
   const meta = e.kind === Kind.TRANSFER ? `${names(e.account)} → ${names(e.toAccount)}` + (e.fee > 0 ? ` · 수수료 ${numFmt(e.fee)}` : '')
     : (e.category || '미분류') + (pointsOf(e) > 0 ? ` · 포인트 ${numFmt(pointsOf(e))}` : '')
   return (
     <button class={`erow ${on ? 'sel' : ''}`} {...(selectable ? lp.handlers : {})}
       onClick={() => { if (lp.fired.current) { lp.fired.current = false; return } if (selecting) toggleSelect(e.id); else onEdit(e) }}
-      aria-pressed={selecting ? on : undefined} aria-label={`${title} ${numFmt(e.amount)}원, ${selecting ? (on ? '선택됨' : '선택') : '수정'}`}>
+      aria-pressed={selecting ? on : undefined} aria-label={`${title}${note ? `, ${note}` : ''} ${numFmt(e.amount)}원, ${selecting ? (on ? '선택됨' : '선택') : '수정'}`}>
       {selecting && <span class="ck" aria-hidden="true">{on ? '✓' : ''}</span>}
       <Badge category={e.category} icon={icon} kind={e.kind} size={32} author={author} />
       <div class="grow">
         <div class="t ell">{title}</div>
         <div class="m ell">{showTime && e.time && `${e.time.slice(0, 5)} · `}{meta}{e.memo && ` · ${e.memo}`}</div>
       </div>
-      <div class={`a ${amountClass(e)}`}>{numFmt(e.amount)}</div>
+      <div class="aw">{note && <div class="anote ell">{note}</div>}<div class={`a ${amountClass(e)}`}>{numFmt(e.amount)}</div></div>
     </button>
   )
 }

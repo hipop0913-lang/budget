@@ -91,6 +91,11 @@ export const leafOf = (c: string) => (c.includes(SEP) ? c.slice(c.indexOf(SEP) +
 export const expenseAmount = (e: Entry) => (e.kind === Kind.TRANSFER ? e.fee : e.kind === Kind.INCOME ? 0 : e.amount)
 export const incomeAmount = (e: Entry) => (e.kind === Kind.INCOME ? e.amount : 0)
 
+/** 내역 줄 제목 (0.56.7): 지출처 → 내용 → fallback. 안드로이드 rowTitle 과 같음 */
+export const rowTitle = (e: Entry, fallback: string) => e.counterparty || e.note || fallback
+/** 금액 위에 작게 보일 내용: 지출처가 제목일 때만 (같은 말이면 안 보임) */
+export const rowNote = (e: Entry) => (e.counterparty.trim() && e.note.trim() && e.note.trim() !== e.counterparty.trim() ? e.note.trim() : '')
+
 /** 목록 한 줄 제목 (안드로이드 HomeScreen 과 같은 순서) */
 export function titleOf(e: Entry): string {
   return e.note || e.counterparty || (e.kind === Kind.TRANSFER ? '이체' : leafOf(e.category) || rootOf(e.category))

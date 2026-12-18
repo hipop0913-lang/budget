@@ -456,11 +456,11 @@ private fun MemberSheet(uid: String, now: List<EntryEntity>, onDismiss: () -> Un
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onEdit(e) }.padding(vertical = 10.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${d.monthValue}.${d.dayOfMonth}", color = c.sub, fontSize = 13.sp, modifier = Modifier.width(48.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(e.note.ifBlank { e.counterparty.ifBlank { e.subCategory.ifBlank { if (e.kind == Kind.TRANSFER) "이체 수수료" else e.category.ifBlank { "내역" } } } },
+                        Text(kr.co.chagok.ui.common.rowTitle(e, e.subCategory.ifBlank { if (e.kind == Kind.TRANSFER) "이체 수수료" else e.category.ifBlank { "내역" } }),
                             color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (e.category.isNotBlank()) Text(e.category, color = c.sub, fontSize = 12.sp)
                     }
-                    Text("-" + num(e.expenseAmount), color = c.pri, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                    kr.co.chagok.ui.common.AmountWithNote(kr.co.chagok.ui.common.rowNote(e), "-" + num(e.expenseAmount), c.pri, Modifier.padding(start = 8.dp))
                 }
             }
         }
@@ -505,10 +505,10 @@ private fun CategorySheet(root: String, icon: String, now: List<EntryEntity>, be
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onEdit(e) }.padding(vertical = 10.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${d.monthValue}.${d.dayOfMonth}", color = c.sub, fontSize = 13.sp, modifier = Modifier.width(48.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(e.note.ifBlank { e.counterparty.ifBlank { e.subCategory.ifBlank { if (e.kind == Kind.TRANSFER) "이체 수수료" else root } } }, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(kr.co.chagok.ui.common.rowTitle(e, e.subCategory.ifBlank { if (e.kind == Kind.TRANSFER) "이체 수수료" else root }), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (e.subCategory.isNotBlank()) Text(e.subCategory, color = c.sub, fontSize = 12.sp)
                     }
-                    Text("-" + num(e.expenseAmount), color = c.pri, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                    kr.co.chagok.ui.common.AmountWithNote(kr.co.chagok.ui.common.rowNote(e), "-" + num(e.expenseAmount), c.pri, Modifier.padding(start = 8.dp))
                 }
             }
         }

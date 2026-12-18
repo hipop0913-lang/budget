@@ -59,6 +59,9 @@ import kr.co.chagok.ui.common.Icons
 import kr.co.chagok.ui.common.assetLabel
 import kr.co.chagok.ui.common.card
 import kr.co.chagok.ui.common.num
+import kr.co.chagok.ui.common.rowTitle
+import kr.co.chagok.ui.common.rowNote
+import kr.co.chagok.ui.common.AmountWithNote
 import kr.co.chagok.ui.recur.PlanCalc
 import kr.co.chagok.ui.recur.PlanItem
 import kr.co.chagok.ui.recur.PlanStatus
@@ -338,7 +341,7 @@ private fun LaterRow(e: EntryEntity, today: LocalDate, onClick: () -> Unit) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.card2), contentAlignment = Alignment.Center) { Icon(Icons.Rows, c.sub, 20.dp) }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(e.note.ifBlank { e.counterparty.ifBlank { e.category.ifBlank { "내역" } } }, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                Text(rowTitle(e, e.category.ifBlank { "내역" }), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(5.dp)).background(c.card2).padding(horizontal = 5.dp, vertical = 2.dp)) {
                     Text("미리 입력", color = c.sub, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
@@ -348,7 +351,7 @@ private fun LaterRow(e: EntryEntity, today: LocalDate, onClick: () -> Unit) {
             }
             Text("${date.monthValue}월 ${date.dayOfMonth}일 (D-$d)", color = c.sub, fontSize = 13.sp, maxLines = 1)
         }
-        Text(num(e.expenseAmount) + "원", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+        AmountWithNote(rowNote(e), num(e.expenseAmount) + "원", c.ink, Modifier.padding(start = 8.dp))
     }
 }
 
@@ -389,13 +392,13 @@ private fun RecentRow(e: EntryEntity, icon: String, onClick: () -> Unit) {
         .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         CategoryBadge(e.rootCategory, icon, e.kind, 40.dp)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(e.note.ifBlank { e.counterparty.ifBlank { e.category.ifBlank { if (e.kind == Kind.TRANSFER) "이체" else "내역" } } }, color = c.ink, fontSize = 15.sp,
+            Text(rowTitle(e, e.category.ifBlank { if (e.kind == Kind.TRANSFER) "이체" else "내역" }), color = c.ink, fontSize = 15.sp,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val pay = if (e.kind == Kind.TRANSFER) "${assetLabel(e.account)} → ${assetLabel(e.toAccount)}" else assetLabel(e.account)
             Text(listOf(e.category.ifBlank { if (e.kind == Kind.TRANSFER) "이체" else "미분류" }, pay, "${e.date.substring(5, 7).toInt()}/${e.date.substring(8).toInt()}").joinToString(" · "),
                 color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(sign + num(e.amount) + "원", color = color, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+        AmountWithNote(rowNote(e), sign + num(e.amount) + "원", color, Modifier.padding(start = 8.dp))
     }
 }
 

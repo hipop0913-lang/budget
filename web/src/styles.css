@@ -849,3 +849,6 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .srch-filters { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .srch-filters::-webkit-scrollbar { display: none; }
 .srch-filters > * { flex: none; }
+/* 0.56.7 지출처가 제목일 때 내용은 금액 위에 작게 */
+.aw { flex: none; display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 140px; text-align: right; }
+.aw .anote { display: block; max-width: 130px; font-size: 12px; line-height: 15px; font-weight: 500; color: var(--sub); }

@@ -79,6 +79,9 @@ import kr.co.chagok.ui.common.Segmented
 import kr.co.chagok.ui.common.assetLabel
 import kr.co.chagok.ui.common.card
 import kr.co.chagok.ui.common.num
+import kr.co.chagok.ui.common.rowTitle
+import kr.co.chagok.ui.common.rowNote
+import kr.co.chagok.ui.common.AmountWithNote
 import kr.co.chagok.ui.common.signed
 import kr.co.chagok.ui.entry.AssetPicker
 import kr.co.chagok.ui.entry.CategoryPicker
@@ -232,11 +235,13 @@ private fun HitRow(h: SearchHit, tokens: List<String>, icons: Map<String, String
     val c = LocalAppColors.current
     val e = h.entry
     val d = LocalDate.parse(e.date)
-    val title = e.note.ifBlank { e.counterparty.ifBlank { e.category.substringAfterLast(" › ") } }
+    val title = rowTitle(e, e.category.substringAfterLast(" › "))
+    val note = rowNote(e)
     val sub = buildList {
         add(e.category.substringAfterLast(" › "))
         when (h.field) {
-            "", "내용", "분류", "금액" -> {}
+            "", "분류", "금액" -> {}
+            "내용" -> if (note.isEmpty() && h.value != title) add("내용 ${h.value.take(18)}")
             "자산" -> add(assetLabel(e.account))
             "메모", "비고" -> add("${h.field} \"${h.value.take(18)}\"")
             else -> if (h.value != title) add("${h.field} ${h.value.take(18)}") else add(h.field)
@@ -251,7 +256,7 @@ private fun HitRow(h: SearchHit, tokens: List<String>, icons: Map<String, String
             Text(highlight(title, tokens, c), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, color = c.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
-        Text(sign + num(e.amount), color = amountColor, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
+        AmountWithNote(note, sign + num(e.amount), amountColor, Modifier.padding(start = 8.dp))
     }
 }
 

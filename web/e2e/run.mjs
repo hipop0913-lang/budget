@@ -163,7 +163,7 @@ try {
     const hero = (await page.locator('.hero').first().textContent())
     check(/잔액|초과/.test(hero) && hero.includes('지출'), `${scheme}: 위 요약은 남은 예산을 크게`)
     const dh = page.locator('.card.days:not(.soon) .dhead.lg').first()
-    check(/^\d{1,2}\.\d{1,2}\.\s?[일월화수목금토]\s?· \d+건.*합계[−+][\d,]+$/.test((await dh.textContent()).replace(/\u00a0/g, ' ')), `${scheme}: 날짜 머리 '12.7. 월 · N건' + 회색 '합계 −N'`)
+    check(/^\d{1,2}\.\d{1,2}\.\s?[일월화수목금토]\s?· \d+건.*(지출|수입) [\d,]+$/.test((await dh.textContent()).replace(/\u00a0/g, ' ')), `${scheme}: 날짜 머리 '12.7. 월 · N건' + 작은 회색 '지출 N · 수입 N'`)
     check(/\d{1,2}\.\d{1,2}\./.test(await tcard.locator('.thead').textContent()), `${scheme}: 오늘 카드도 '12.14.' 표기`)
     if (+today.slice(8, 10) <= 25) {
       check(await page.locator('.soon-wrap').getByText('유산균(2/2)').count() === 1 && (await page.locator('.soon-wrap .dday').textContent()) === 'D-5', `${scheme}: 다가올 내역은 오늘 아래 따로, D-5`)

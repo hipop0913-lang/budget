@@ -206,13 +206,12 @@ function DayHead({ date, total, high, ids, count, dday }: { date: string; total?
   )
 }
 
-/** 날짜 줄 합계: 내역 금액(빨강 · 파랑)과 헷갈리지 않게 '합계' + 회색 (0.56.4) */
+/** 날짜 줄 합계: 내역 금액(코랄 · 파랑 굵게)과 헷갈리지 않게 '지출 N · 수입 N' 작은 회색 글씨 (0.56.5) */
 function DayTotal({ total: [exp, inc] }: { total: [number, number] }) {
+  const parts = [exp > 0 ? `지출 ${numFmt(exp)}` : '', inc > 0 ? `수입 ${numFmt(inc)}` : ''].filter(Boolean)
   return <>
     <span class="grow" />
-    {(exp > 0 || inc > 0) && <span class="tl">합계</span>}
-    {exp > 0 && <span class="tv">−{numFmt(exp)}</span>}
-    {inc > 0 && <span class="tv">+{numFmt(inc)}</span>}
+    {parts.length > 0 && <span class="tv">{parts.join(' · ')}</span>}
   </>
 }
 

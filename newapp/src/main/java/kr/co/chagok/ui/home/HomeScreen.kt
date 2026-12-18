@@ -370,14 +370,14 @@ internal fun AheadCard(today: LocalDate, groups: List<kr.co.chagok.ui.DayGroup>,
     }
 }
 
-/** 날짜 줄 합계: 내역 금액(코랄 · 파랑)과 헷갈리지 않게 '합계' + 회색 (0.50.4) */
+/** 날짜 줄 합계: 내역 금액(코랄 · 파랑 굵게)과 헷갈리지 않게 '지출 N · 수입 N' 작은 회색 글씨 (0.50.5) */
 @Composable
 private fun RowScope.DayTotal(exp: Long, inc: Long, size: androidx.compose.ui.unit.TextUnit) {
     val c = LocalAppColors.current
     Spacer(Modifier.weight(1f))
-    if (exp > 0 || inc > 0) Text("합계", color = c.sub, fontSize = size)
-    if (exp > 0) Text("−" + num(exp), color = c.sub, fontSize = size, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 5.dp))
-    if (inc > 0) Text("+" + num(inc), color = c.sub, fontSize = size, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 5.dp))
+    val parts = listOfNotNull(if (exp > 0) "지출 ${num(exp)}" else null, if (inc > 0) "수입 ${num(inc)}" else null)
+    if (parts.isNotEmpty()) Text(parts.joinToString(" · "), color = c.sub, fontSize = if (size.value >= 13f) 12.sp else 11.sp, fontWeight = FontWeight.Medium,
+        maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
 }
 
 /** 날짜 줄과 내역 사이 얇은 선 */

@@ -104,7 +104,7 @@ svg { display: block; flex: none; }
 .days { margin: 10px 16px 0; padding: 0 0 6px; }
 .dhead { display: flex; align-items: center; padding: 11px 16px 9px; margin-bottom: 4px; font-size: 12px; font-weight: 700;
   background: linear-gradient(var(--line), var(--line)) center bottom / calc(100% - 32px) 1px no-repeat; }
-.dhead .tl { color: var(--sub); font-weight: 400; margin-right: 2px; } .dhead .tv { color: var(--sub); font-weight: 800; margin-left: 4px; white-space: nowrap; }
+.dhead .tv { color: var(--sub); font-size: 12px; font-weight: 500; margin-left: 8px; white-space: nowrap; }
 .dhead .wd { font-weight: 400; color: var(--sub); }
 .dhead .sun { color: var(--sunday); } .dhead .sat { color: var(--saturday); }
 .dhead .tdy { color: var(--pri-ink); }
@@ -125,7 +125,7 @@ svg { display: block; flex: none; }
 .card.today + .days { margin-top: 10px; }
 .today .thead { display: flex; align-items: center; width: 100%; text-align: left; padding: 11px 16px 9px; margin-bottom: 4px; gap: 6px; font-size: 13px;
   background: linear-gradient(var(--line), var(--line)) center bottom / calc(100% - 32px) 1px no-repeat; }
-.today .thead .tl { color: var(--sub); font-weight: 400; margin-right: -4px; } .today .thead .tv { color: var(--sub); font-weight: 800; white-space: nowrap; }
+.today .thead .tv { color: var(--sub); font-size: 12px; font-weight: 500; white-space: nowrap; }
 .today .thead b { font-size: 13px; font-weight: 800; color: var(--pri-ink); }
 .today .thead .d { font-size: 13px; font-weight: 700; }
 .today .thead .d .wd { font-weight: 400; color: var(--sub); } .today .thead .d .sun { color: var(--sunday); font-weight: 400; } .today .thead .d .sat { color: var(--saturday); font-weight: 400; }

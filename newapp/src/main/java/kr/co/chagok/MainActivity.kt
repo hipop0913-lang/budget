@@ -322,7 +322,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
                     vm.reassignSelected(uid, name) { n -> if (n == 0) android.widget.Toast.makeText(context, "모두 이미 $name 내역이에요", android.widget.Toast.LENGTH_SHORT).show() }
                 })
         } else {
-            FloatingNav(pager.currentPage, { scope.launch { pager.animateScrollToPage(it) } }, { creating = true }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            FloatingNav(pager.currentPage, { scope.launch { pager.animateScrollToPage(it) } }, { creating = true }, Modifier.align(Alignment.BottomCenter))
         }
         androidx.compose.animation.AnimatedVisibility(lastDeleted.isNotEmpty(), Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp),
             enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),

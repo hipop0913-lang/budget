@@ -43,7 +43,7 @@ svg { display: block; flex: none; }
 
 .app { max-width: 560px; margin: 0 auto; min-height: 100dvh; padding-top: env(safe-area-inset-top); }
 /* 아래 탭 높이: 아이폰은 홈 막대 영역 안쪽으로 조금 내림 (0.54.5) */
-:root { --navlift: max(12px, calc(env(safe-area-inset-bottom) - 12px)); }
+:root { --navlift: env(safe-area-inset-bottom, 0px); }
 .page { padding-bottom: calc(var(--navlift) + 96px); }
 .card { background: var(--card); border-radius: 18px; } /* 카드 모서리 · 안쪽 여백 16 은 앱과 같게 (0.54.6) */
 .row { display: flex; align-items: center; }
@@ -59,11 +59,12 @@ svg { display: block; flex: none; }
 .icon-btn:active { background: var(--card2); }
 .icon-btn.bg { width: 40px; height: 40px; background: var(--card); }
 
-/* 떠 있는 하단 탭 (FloatingNav) */
-.nav { position: fixed; left: 0; right: 0; bottom: var(--navlift); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+/* 하단 탭 (FloatingNav). 0.57.2: 화면 아래에 붙임 (흰 바탕 + 위 얇은 선), 아이폰 홈 막대 자리까지 바탕색 */
+.nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center; pointer-events: none; }
 .nav > div { pointer-events: auto; width: 100%; max-width: 528px; height: 64px; border-radius: 32px; background: var(--nav-bg); box-shadow: var(--nav-shadow);
   display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
-.nav > div { height: 68px; border-radius: 28px; padding: 0 4px; }
+.nav > div { height: calc(64px + var(--navlift)); max-width: none; border-radius: 0; box-shadow: none; border-top: 1px solid var(--line);
+  padding: 0 max(4px, calc((100% - 528px) / 2)) var(--navlift); }
 .nav .it, .nav .add { flex: 1; height: 100%; min-width: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--nav-inactive); border-radius: 20px; }
 .nav .it .pl { width: 52px; height: 34px; border-radius: 17px; display: grid; place-items: center; }
 .nav .it.on .pl { background: var(--nav-active-bg); }

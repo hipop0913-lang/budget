@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -330,7 +332,7 @@ private fun Modifier.popLayer(p: () -> Float): Modifier = graphicsLayer {
     scaleX = 1f + 0.08f * v; scaleY = 1f + 0.08f * v
 }
 
-/** 떠 있는 하단 탭 (M-1) */
+/** 하단 탭 (M-1, 0.51.2부터 화면 아래에 붙음) */
 @Composable
 fun FloatingNav(active: Int, onSelect: (Int) -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalAppColors.current
@@ -340,10 +342,11 @@ fun FloatingNav(active: Int, onSelect: (Int) -> Unit, onAdd: () -> Unit, modifie
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val pops = androidx.compose.runtime.remember { List(5) { androidx.compose.animation.core.Animatable(0f) } }
     val cut = c.navActiveBg.compositeOver(c.navBg)
+    // 0.51.2: 화면 아래에 붙임 (바탕 + 위 얇은 선). 시스템 내비게이션 자리까지 같은 바탕
+    Column(modifier.fillMaxWidth().background(c.navBg)) {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
     Row(
-        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-            .shadow(if (c.dark) 16.dp else 10.dp, RoundedCornerShape(28.dp))
-            .clip(RoundedCornerShape(28.dp)).background(c.navBg).height(68.dp).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEachIndexed { slot, (icon, label) ->
@@ -380,6 +383,8 @@ fun FloatingNav(active: Int, onSelect: (Int) -> Unit, onAdd: () -> Unit, modifie
                     modifier = Modifier.padding(top = 2.dp))
             }
         }
+    }
+    Spacer(Modifier.fillMaxWidth().navigationBarsPadding())
     }
 }
 

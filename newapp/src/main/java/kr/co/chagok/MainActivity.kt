@@ -49,6 +49,7 @@ import kr.co.chagok.ui.assets.AssetsScreen
 import kr.co.chagok.ui.more.CategoryManager
 import kr.co.chagok.ui.common.EmptyNote
 import kr.co.chagok.ui.common.FloatingNav
+import kr.co.chagok.ui.common.AddFab
 import kr.co.chagok.ui.common.LocalAssetNames
 import kr.co.chagok.ui.entry.EntryEditor
 import kr.co.chagok.ui.home.HomeScreen
@@ -322,7 +323,9 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
                     vm.reassignSelected(uid, name) { n -> if (n == 0) android.widget.Toast.makeText(context, "모두 이미 $name 내역이에요", android.widget.Toast.LENGTH_SHORT).show() }
                 })
         } else {
-            FloatingNav(pager.currentPage, { scope.launch { pager.animateScrollToPage(it) } }, { creating = true }, Modifier.align(Alignment.BottomCenter))
+            // 기록은 달력 탭 오른쪽 아래 + 버튼 (0.52.0)
+            if (pager.currentPage == 1) AddFab({ creating = true }, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 77.dp))
+            FloatingNav(pager.currentPage, { scope.launch { pager.animateScrollToPage(it) } }, Modifier.align(Alignment.BottomCenter))
         }
         androidx.compose.animation.AnimatedVisibility(lastDeleted.isNotEmpty(), Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp),
             enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),

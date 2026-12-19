@@ -332,60 +332,50 @@ private fun Modifier.popLayer(p: () -> Float): Modifier = graphicsLayer {
     scaleX = 1f + 0.08f * v; scaleY = 1f + 0.08f * v
 }
 
-/** 하단 탭 (M-1, 0.51.2부터 화면 아래에 붙음) */
+/** 하단 탭 (M-1). 0.51.2 화면 아래에 붙음, 0.52.0 홈 · 달력 · 통계 · 자산 4칸 (기록은 달력 탭 + 버튼), 고른 탭 배경 없음 · 아이콘과 이름 사이 2 */
 @Composable
-fun FloatingNav(active: Int, onSelect: (Int) -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier) {
+fun FloatingNav(active: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = LocalAppColors.current
-    // 0.30.0 하단 메뉴 (명세 3.1): 홈 · 달력 · 기록(+) · 통계 · 자산. 아이콘 + 글자, 한 칸 최소 48dp
-    val items = listOf(Icons.Home to "홈", Icons.Calendar to "달력", null to "기록", Icons.Chart to "통계", Icons.Wallet to "자산")
+    val items = listOf("홈", "달력", "통계", "자산")
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val pops = androidx.compose.runtime.remember { List(5) { androidx.compose.animation.core.Animatable(0f) } }
-    val cut = c.navActiveBg.compositeOver(c.navBg)
-    // 0.51.2: 화면 아래에 붙임 (바탕 + 위 얇은 선). 시스템 내비게이션 자리까지 같은 바탕
+    val pops = androidx.compose.runtime.remember { List(4) { androidx.compose.animation.core.Animatable(0f) } }
     Column(modifier.fillMaxWidth().background(c.navBg)) {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-    Row(
-        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items.forEachIndexed { slot, (icon, label) ->
-            if (icon == null) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+        Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            items.forEachIndexed { page, label ->
+                val on = page == active
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button) {
+                    Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) {
                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                        scope.launch { pops[slot].pop() }; onAdd()
-                    }.semantics(mergeDescendants = true) { contentDescription = "내역 추가" },
+                        scope.launch { pops[page].pop() }; onSelect(page)
+                    }.semantics(mergeDescendants = true) { contentDescription = if (on) "$label, 선택됨" else label },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Box(Modifier.popLayer { pops[slot].value }.size(34.dp).clip(CircleShape).background(c.pri), contentAlignment = Alignment.Center) { Icon(Icons.Plus, c.onPri, 20.dp) }
-                    Text(label, color = c.navInactive, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
-                }
-                return@forEachIndexed
-            }
-            val page = if (slot < 2) slot else slot - 1
-            val on = page == active
-            Column(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).clickable(role = Role.Tab) {
-                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                    scope.launch { pops[slot].pop() }; onSelect(page)
-                }
-                    .semantics(mergeDescendants = true) { contentDescription = if (on) "$label, 선택됨" else label },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-            ) {
-                Box(Modifier.popLayer { pops[slot].value }.size(width = 52.dp, height = 34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) c.navActiveBg else Color.Transparent),
-                    contentAlignment = Alignment.Center) {
                     val ink = if (on) c.navActiveInk else c.navInactive
-                    val v = androidx.compose.runtime.remember(page, on, ink, cut) { tabIcon(page, on, ink, cut) }
-                    androidx.compose.foundation.Image(v, contentDescription = null, modifier = Modifier.size(22.dp))
+                    val v = androidx.compose.runtime.remember(page, on, ink, c.navBg) { tabIcon(page, on, ink, c.navBg) }
+                    androidx.compose.foundation.Image(v, contentDescription = null, modifier = Modifier.popLayer { pops[page].value }.size(22.dp))
+                    Text(label, color = ink, fontSize = 11.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Bold, lineHeight = 13.sp,
+                        modifier = Modifier.padding(top = 2.dp))
                 }
-                Text(label, color = if (on) c.navActiveInk else c.navInactive, fontSize = 11.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Bold,
-                    modifier = Modifier.padding(top = 2.dp))
             }
         }
+        Spacer(Modifier.fillMaxWidth().navigationBarsPadding())
     }
-    Spacer(Modifier.fillMaxWidth().navigationBarsPadding())
-    }
+}
+
+/** 달력 탭 오른쪽 아래 + 버튼 (0.52.0 시안 ①): 코랄 원 56, 누르면 살짝 떴다가 제자리 */
+@Composable
+fun AddFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = LocalAppColors.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val pop = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    Box(modifier.popLayer { pop.value }.size(56.dp).shadow(8.dp, CircleShape, ambientColor = c.pri, spotColor = c.pri).clip(CircleShape).background(c.pri)
+        .clickable(role = Role.Button) {
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            scope.launch { pop.pop() }; onClick()
+        }.semantics { contentDescription = "내역 추가" }, contentAlignment = Alignment.Center) { Icon(Icons.Plus, c.onPri, 26.dp) }
 }
 
 @Composable

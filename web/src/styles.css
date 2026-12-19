@@ -8,7 +8,7 @@
   --bg: #F6F6F9; --card: #FFFFFF; --card2: #F1F2F6; --ink: #222428; --sub: #666C76; --mut: #9AA0AA; --line: #ECEDF1;
   --pri: #F25B50; --on-pri: #fff; --pri-soft: #FFECEA; --pri-ink: #D94136; --exp-ink: #C2382D;
   --inc: #4C8DF6; --inc-soft: #E8F0FE; --inc-ink: #2F6FD6; --transfer: #7A808A;
-  --nav-bg: #FFFFFF; --nav-inactive: #9AA0AA; --nav-active-bg: #FFECEA; --nav-cut: #FFECEA; --nav-active-ink: #D94136;
+  --nav-bg: #FFFFFF; --nav-inactive: #9AA0AA; --nav-active-bg: #FFECEA; --nav-cut: #FFFFFF; --nav-active-ink: #D94136;
   --sunday: #F25B50; --saturday: #4C8DF6; --track: #ECEDF1; --track-on: #FFFFFF; --nav-shadow: 0 6px 22px rgba(20,22,30,.12);
   --warn-bg: #FFF6DD; --warn-ink: #7A5600; --purple: #7A5AF0; --save: #16805B; --warn: #D9822B; --compare: #B9BDC6;
   --t0b: #FFEBD6; --t0f: #9A4A0C; --t1b: #FFF3CC; --t1f: #7A5600; --t2b: #E3ECFF; --t2f: #2541A3;
@@ -21,7 +21,7 @@
   --bg: #141416; --card: #202024; --card2: #2B2B30; --ink: #F4F4F5; --sub: #B3B3B8; --mut: #8A8A90; --line: #303036;
   --pri: #FF6B5F; --on-pri: #fff; --pri-soft: rgba(255,107,95,.16); --pri-ink: #FFB3AC; --exp-ink: #FFB3AC;
   --inc: #7EA8EC; --inc-soft: rgba(126,168,236,.18); --inc-ink: #A3C2F2; --transfer: #B3B3B8;
-  --nav-bg: #202024; --nav-inactive: #B3B3B8; --nav-active-bg: rgba(255,107,95,.16); --nav-cut: #442C2D; --nav-active-ink: #FF6B5F;
+  --nav-bg: #202024; --nav-inactive: #B3B3B8; --nav-active-bg: rgba(255,107,95,.16); --nav-cut: #202024; --nav-active-ink: #FF6B5F;
   --sunday: #FF6B5F; --saturday: #7EA8EC; --track: #202024; --track-on: #34343A; --nav-shadow: 0 8px 26px rgba(0,0,0,.45);
   --warn-bg: #3A3320; --warn-ink: #FFDB85; --purple: #9B7BFF; --save: #65BA9A; --warn: #F0A46A; --compare: #88898F;
   --t0b: #4A3325; --t0f: #FFC79A; --t1b: #463C22; --t1f: #FFDB85; --t2b: #2C3A57; --t2f: #C8D8FF;
@@ -63,15 +63,13 @@ svg { display: block; flex: none; }
 .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center; pointer-events: none; }
 .nav > div { pointer-events: auto; width: 100%; max-width: 528px; height: 64px; border-radius: 32px; background: var(--nav-bg); box-shadow: var(--nav-shadow);
   display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
-.nav > div { height: calc(64px + var(--navlift)); max-width: none; border-radius: 0; box-shadow: none; border-top: 1px solid var(--line);
+.nav > div { height: calc(60px + var(--navlift)); max-width: none; border-radius: 0; box-shadow: none; border-top: 1px solid var(--line);
   padding: 0 max(4px, calc((100% - 528px) / 2)) var(--navlift); }
 .nav .it, .nav .add { flex: 1; height: 100%; min-width: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--nav-inactive); border-radius: 20px; }
-.nav .it .pl { width: 52px; height: 34px; border-radius: 17px; display: grid; place-items: center; }
-.nav .it.on .pl { background: var(--nav-active-bg); }
+.nav .it .pl { width: 22px; height: 22px; display: grid; place-items: center; } /* 0.58.0 고른 탭 배경 없음 */
 .nav .it.on { color: var(--nav-active-ink); }
 .nav .lb { font-size: 11px; font-weight: 700; line-height: 1.2; }
 .nav .it.on .lb { font-weight: 800; }
-.nav .add .pl { width: 34px; height: 34px; border-radius: 50%; background: var(--pri); color: var(--on-pri); display: grid; place-items: center; }
 
 /* 머리 (달 이동) */
 .hdr { display: flex; align-items: center; padding: 10px 12px 0 8px; min-height: 50px; }
@@ -868,3 +866,6 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .spend .sp-foot { display: flex; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--sub); }
 .spend .sp-stat.mid { padding-top: 14px; }
 .spend .sp-stat.mid b { color: var(--ink); }
+/* 0.58.0 달력 탭 오른쪽 아래 + 버튼 (코랄 원 56) */
+.fab { position: fixed; right: max(18px, calc((100% - 528px) / 2 + 18px)); bottom: calc(var(--navlift) + 77px); z-index: 6; width: 56px; height: 56px; border-radius: 50%;
+  background: var(--pri); color: var(--on-pri); display: grid; place-items: center; box-shadow: 0 6px 16px color-mix(in srgb, var(--pri) 40%, transparent); }

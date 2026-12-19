@@ -142,6 +142,7 @@ class ScreenshotTest {
         shot("$prefix-calendar")
         rule.runOnIdle { vm.setTab(3) }
         shot("$prefix-settlement")
+        tabTo("달력") // 0.52.0: 기록은 달력 탭 + 버튼
         rule.onNodeWithContentDescription("내역 추가").performClick()
         shot("$prefix-editor")
         // 계산기
@@ -259,6 +260,7 @@ class ScreenshotTest {
         shot("$prefix-asset-add-bank")
         rule.onNodeWithContentDescription("닫기").performClick()
         // 입력 화면 자산 고르기 (아이콘, 잔액 없음)
+        tabTo("달력") // 0.52.0: 기록은 달력 탭 + 버튼
         rule.onNodeWithContentDescription("내역 추가").performClick()
         settle()
         rule.onNodeWithContentDescription("자산").performClick()
@@ -779,6 +781,7 @@ class ScreenshotTest {
         rule.activity.onBackPressedDispatcher.let { d -> rule.runOnUiThread { d.onBackPressed() } }
         settle()
         // 입력
+        tabTo("달력") // 0.52.0: 기록은 달력 탭 + 버튼
         rule.onNodeWithContentDescription("내역 추가").performClick()
         settle()
         rule.onNodeWithText("저장하기").assertExists()

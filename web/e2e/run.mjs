@@ -118,7 +118,7 @@ try {
     // 0.46.0 홈 (안드로이드 Dashboard 와 같은 구성): 하단 탭 홈 · 달력 · 기록 · 통계 · 자산, 더보기는 톱니
     await page.getByRole('heading', { name: '최근 내역' }).waitFor()
     await page.waitForTimeout(400)
-    check((await page.locator('nav.nav').textContent()).replace(/\s/g, '') === '홈달력기록통계자산', `${scheme}: 하단 탭 글자 '홈 · 달력 · 기록 · 통계 · 자산'`)
+    check((await page.locator('nav.nav').textContent()).replace(/\s/g, '') === '홈달력통계자산' && await page.locator('.fab').count() === 0, `${scheme}: 하단 탭 '홈 · 달력 · 통계 · 자산', 홈엔 + 버튼 없음`)
     // 0.57.0 시안 ②: 남은 예산 크게 + 오른쪽 하루 권장, 아래 지출 · 예산 · 남은 날 · 지출 예정 (펼치기 없음)
     check(/^(남은 예산|예산 초과)$/.test(await page.locator('.spend .sp-head .lbl').textContent()), `${scheme}: 홈 카드 제목은 남은 예산`)
     check(await page.locator('.spend .cmp.day .l').textContent() === '하루 권장', `${scheme}: 오른쪽 칸 '하루 권장'`)
@@ -146,6 +146,7 @@ try {
     await page.getByLabel('뒤로').click()
 
     await nav('달력')
+    check(await page.locator('.fab[aria-label="내역 추가"]').count() === 1, `${scheme}: 달력 탭 오른쪽 아래 + 버튼`)
     await page.getByText('저녁 모임').first().waitFor()
     await page.waitForTimeout(400)
     await shot('4-list')

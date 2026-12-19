@@ -126,19 +126,21 @@ function pop(el: Element | null) {
   ], { duration: 450 })
 }
 
-/** 떠 있는 하단 탭 (홈 · 달력 · 기록(+) · 통계 · 자산). 안드로이드 FloatingNav 와 같이 아이콘 + 글자 늘 보임 */
+/** 하단 탭 (홈 · 달력 · 통계 · 자산). 0.58.0: 기록은 달력 탭 오른쪽 아래 + 버튼 (시안 ①), 고른 탭 배경 없음 · 아이콘과 이름 사이 2. 안드로이드 FloatingNav · AddFab 과 같음 */
 export const TABS: [IconName, string][] = [['home', '홈'], ['calendar', '달력'], ['chart', '통계'], ['wallet', '자산']]
 export function Nav({ active, onSelect, onAdd }: { active: number; onSelect: (i: number) => void; onAdd: () => void }) {
   return (
-    <nav class="nav"><div>
-      {TABS.map(([icon, label], i) => [
-        i === 2 && <button key="add" class="add" aria-label="내역 추가" onClick={e => { pop(e.currentTarget.querySelector('.pl')); onAdd() }}><span class="pl"><Icon name="plus" size={20} /></span><span class="lb">기록</span></button>,
-        <button key={label} class={`it ${i === active ? 'on' : ''}`} role="tab" aria-selected={i === active} aria-label={i === active ? `${label}, 선택됨` : label}
-          onClick={e => { pop(e.currentTarget.querySelector('.pl')); onSelect(i) }}>
-          <span class="pl"><TabIcon name={icon} on={i === active} /></span><span class="lb">{label}</span>
-        </button>,
-      ])}
-    </div></nav>
+    <>
+      {active === 1 && <button class="fab" aria-label="내역 추가" onClick={e => { pop(e.currentTarget); onAdd() }}><Icon name="plus" size={26} /></button>}
+      <nav class="nav"><div>
+        {TABS.map(([icon, label], i) => (
+          <button key={label} class={`it ${i === active ? 'on' : ''}`} role="tab" aria-selected={i === active} aria-label={i === active ? `${label}, 선택됨` : label}
+            onClick={e => { pop(e.currentTarget.querySelector('.pl')); onSelect(i) }}>
+            <span class="pl"><TabIcon name={icon} on={i === active} /></span><span class="lb">{label}</span>
+          </button>
+        ))}
+      </div></nav>
+    </>
   )
 }
 

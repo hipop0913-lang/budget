@@ -93,15 +93,49 @@ export function Icon({ name, size = 22, color = 'currentColor' }: { name: IconNa
   )
 }
 
+/** 하단 탭 아이콘 (0.57.0 시안 ②): 안 고르면 회색 선, 고르면 코랄로 채움 (안쪽 선은 바탕색으로 비움). 안드로이드 TabIcons 와 같은 모양 */
+const TAB_ICON: Record<string, { o: string; d: string }> = {
+  home: { o: 'M3.5 10.6L12 3.6l8.5 7V19a1.6 1.6 0 0 1-1.6 1.6H5.1A1.6 1.6 0 0 1 3.5 19Z', d: 'M9.5 20.6v-5.2h5v5.2' },
+  calendar: { o: 'M6.5 5H17.5A3 3 0 0 1 20.5 8V17.6A3 3 0 0 1 17.5 20.6H6.5A3 3 0 0 1 3.5 17.6V8A3 3 0 0 1 6.5 5Z',
+    d: 'M3.5 10h17M8 3v4M16 3v4M8.5 14.3h.01M12 14.3h.01M15.5 14.3h.01M8.5 17.4h.01M12 17.4h.01' },
+  chart: { o: 'M11 4.2a8.2 8.2 0 1 0 8.8 8.8H11ZM14 2.8a7.4 7.4 0 0 1 7.2 7.2H14Z', d: '' },
+  wallet: { o: 'M6 6H18A3 3 0 0 1 21 9V17.5A3 3 0 0 1 18 20.5H6A3 3 0 0 1 3 17.5V9A3 3 0 0 1 6 6Z', d: 'M21 10.5h-4.3a2.3 2.3 0 0 0 0 4.6H21M6 6l9.5-3 1 3' },
+}
+function TabIcon({ name, on }: { name: string; on: boolean }) {
+  const p = TAB_ICON[name]
+  return on ? (
+    <svg width="22" height="22" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d={p.o} fill="currentColor" stroke="currentColor" stroke-width="1.6" />
+      {p.d && <path d={p.d} fill="none" stroke="var(--nav-cut)" stroke-width="1.7" />}
+    </svg>
+  ) : (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d={p.o + p.d} />
+    </svg>
+  )
+}
+
+/** 누르면 살짝 떴다가 제자리 (0.57.0): 0.45초, 4px 위 · 1.08배. 움직임 줄이기 설정이면 안 함 */
+function pop(el: Element | null) {
+  if (!el || typeof (el as HTMLElement).animate !== 'function') return
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  ;(el as HTMLElement).animate([
+    { transform: 'none', easing: 'cubic-bezier(.2,.7,.3,1)' },
+    { transform: 'translateY(-4px) scale(1.08)', offset: 0.44, easing: 'ease-in-out' },
+    { transform: 'none' },
+  ], { duration: 450 })
+}
+
 /** 떠 있는 하단 탭 (홈 · 달력 · 기록(+) · 통계 · 자산). 안드로이드 FloatingNav 와 같이 아이콘 + 글자 늘 보임 */
 export const TABS: [IconName, string][] = [['home', '홈'], ['calendar', '달력'], ['chart', '통계'], ['wallet', '자산']]
 export function Nav({ active, onSelect, onAdd }: { active: number; onSelect: (i: number) => void; onAdd: () => void }) {
   return (
     <nav class="nav"><div>
       {TABS.map(([icon, label], i) => [
-        i === 2 && <button key="add" class="add" aria-label="내역 추가" onClick={onAdd}><span class="pl"><Icon name="plus" size={20} /></span><span class="lb">기록</span></button>,
-        <button key={label} class={`it ${i === active ? 'on' : ''}`} role="tab" aria-selected={i === active} aria-label={i === active ? `${label}, 선택됨` : label} onClick={() => onSelect(i)}>
-          <span class="pl"><Icon name={icon} size={21} /></span><span class="lb">{label}</span>
+        i === 2 && <button key="add" class="add" aria-label="내역 추가" onClick={e => { pop(e.currentTarget.querySelector('.pl')); onAdd() }}><span class="pl"><Icon name="plus" size={20} /></span><span class="lb">기록</span></button>,
+        <button key={label} class={`it ${i === active ? 'on' : ''}`} role="tab" aria-selected={i === active} aria-label={i === active ? `${label}, 선택됨` : label}
+          onClick={e => { pop(e.currentTarget.querySelector('.pl')); onSelect(i) }}>
+          <span class="pl"><TabIcon name={icon} on={i === active} /></span><span class="lb">{label}</span>
         </button>,
       ])}
     </div></nav>

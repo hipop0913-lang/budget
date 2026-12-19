@@ -110,8 +110,8 @@ fun CalendarPane(
         if (!selecting) Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("지출 ", color = c.sub, fontSize = 13.sp)
             Text(num(expense), color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-            // 앞날짜로 미리 적은 건 쓴 돈에서 빼고 '예정'으로 (홈 · 목록과 같은 숫자, 0.50.0)
-            Text(if (ahead > 0) "  예정 ${num(ahead)}" else "", color = c.mut, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+            // 지출 예정은 홈에서만 (0.51.0)
+            Spacer(Modifier.weight(1f))
             if (!weekMode && high.isNotEmpty()) {
                 Row(Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(if (onlyHigh) c.pri else c.priSoft)
                     .clickable(role = Role.Switch) { onlyHigh = !onlyHigh }.padding(horizontal = 10.dp)

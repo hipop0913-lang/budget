@@ -8,7 +8,7 @@
   --bg: #F6F6F9; --card: #FFFFFF; --card2: #F1F2F6; --ink: #222428; --sub: #666C76; --mut: #9AA0AA; --line: #ECEDF1;
   --pri: #F25B50; --on-pri: #fff; --pri-soft: #FFECEA; --pri-ink: #D94136; --exp-ink: #C2382D;
   --inc: #4C8DF6; --inc-soft: #E8F0FE; --inc-ink: #2F6FD6; --transfer: #7A808A;
-  --nav-bg: #FFFFFF; --nav-inactive: #9AA0AA; --nav-active-bg: #FFECEA; --nav-active-ink: #D94136;
+  --nav-bg: #FFFFFF; --nav-inactive: #9AA0AA; --nav-active-bg: #FFECEA; --nav-cut: #FFECEA; --nav-active-ink: #D94136;
   --sunday: #F25B50; --saturday: #4C8DF6; --track: #ECEDF1; --track-on: #FFFFFF; --nav-shadow: 0 6px 22px rgba(20,22,30,.12);
   --warn-bg: #FFF6DD; --warn-ink: #7A5600; --purple: #7A5AF0; --save: #16805B; --warn: #D9822B; --compare: #B9BDC6;
   --t0b: #FFEBD6; --t0f: #9A4A0C; --t1b: #FFF3CC; --t1f: #7A5600; --t2b: #E3ECFF; --t2f: #2541A3;
@@ -21,7 +21,7 @@
   --bg: #141416; --card: #202024; --card2: #2B2B30; --ink: #F4F4F5; --sub: #B3B3B8; --mut: #8A8A90; --line: #303036;
   --pri: #FF6B5F; --on-pri: #fff; --pri-soft: rgba(255,107,95,.16); --pri-ink: #FFB3AC; --exp-ink: #FFB3AC;
   --inc: #7EA8EC; --inc-soft: rgba(126,168,236,.18); --inc-ink: #A3C2F2; --transfer: #B3B3B8;
-  --nav-bg: #202024; --nav-inactive: #B3B3B8; --nav-active-bg: rgba(255,107,95,.16); --nav-active-ink: #FF6B5F;
+  --nav-bg: #202024; --nav-inactive: #B3B3B8; --nav-active-bg: rgba(255,107,95,.16); --nav-cut: #442C2D; --nav-active-ink: #FF6B5F;
   --sunday: #FF6B5F; --saturday: #7EA8EC; --track: #202024; --track-on: #34343A; --nav-shadow: 0 8px 26px rgba(0,0,0,.45);
   --warn-bg: #3A3320; --warn-ink: #FFDB85; --purple: #9B7BFF; --save: #65BA9A; --warn: #F0A46A; --compare: #88898F;
   --t0b: #4A3325; --t0f: #FFC79A; --t1b: #463C22; --t1f: #FFDB85; --t2b: #2C3A57; --t2f: #C8D8FF;
@@ -852,3 +852,18 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 /* 0.56.7 지출처가 제목일 때 내용은 금액 위에 작게 */
 .aw { flex: none; display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 140px; text-align: right; }
 .aw .anote { display: block; max-width: 130px; font-size: 12px; line-height: 15px; font-weight: 500; color: var(--sub); }
+/* 0.57.0 목록 위 요약: 지출 · 수입 · 합계 세 칸 */
+.hero3 { display: flex; align-items: center; margin: 12px 16px 0; padding: 14px 0; border-radius: 18px; background: var(--card); }
+.hero3 > div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 4px; }
+.hero3 > div + div { border-left: 1px solid var(--line); }
+.hero3 span { font-size: 13px; color: var(--sub); }
+.hero3 b { font-size: 19px; font-weight: 900; color: var(--ink); white-space: nowrap; }
+.hero3 b.exp { color: var(--pri); } .hero3 b.inc { color: var(--inc); }
+/* 0.57.0 홈 지출 카드: 남은 예산 기준 + 하루 권장 */
+.spend .sp-amt.ink { color: var(--ink); }
+.spend .cmp.day { min-width: 112px; padding: 8px 12px; }
+.spend .cmp.day .l { font-size: 12px; }
+.spend .cmp.day .v { font-size: 19px; white-space: nowrap; }
+.spend .sp-foot { display: flex; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--sub); }
+.spend .sp-stat.mid { padding-top: 14px; }
+.spend .sp-stat.mid b { color: var(--ink); }

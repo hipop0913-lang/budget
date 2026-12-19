@@ -1,8 +1,5 @@
 // 가계부 탭 (안드로이드 ui/home/HomeScreen · CalendarPane · WeekView · MonthNotes)
-import { recurOf } from './budget'
-import { waitingExpenses } from './dash'
 import { InboxBanner } from './inbox'
-import { PlanCalc } from './recur'
 import { useMemo, useState } from 'preact/hooks'
 import {
   Entry, HighDays, Kind, Stats, WEEKDAYS, YM, addDays, addMonths, daysBetween, expenseAmount, inRange, incomeAmount, leafOf, numFmt,
@@ -61,7 +58,6 @@ export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e
   const sum = summary(list)
   const budget = yearly ? 0 : s.budgets.find(b => b.month === ymKey(month) && b.category === '')?.amount ?? 0
   const current = !yearly && ymKey(periodOf(today, ms)) === ymKey(month)
-  const daysLeft = current ? daysBetween(today, to) + 1 : 0
   const iconOf = useIcons()
   // 가족 가계부: 내가 쓴 줄엔 동그라미 없이, 다른 사람이 쓴 줄에만 (0.45.0 시안 4-①)
   const me = s.user?.uid ?? ''
@@ -69,9 +65,6 @@ export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e
   // 이번 달이면 위 요약은 오늘까지, 오늘 뒤 날짜(할부·예약)는 '다가올 내역'으로 따로 (0.45.0 시안 2-②)
   const upcoming = current ? list.filter(e => e.date > today) : []
   const heroSum = upcoming.length ? summary(list.filter(e => e.date <= today)) : sum
-  // 홈 '쓸 수 있는 돈'과 같은 숫자가 되게 아직 내역이 안 된 정기 · 할부 지출도 미리 뺌 (0.46.0)
-  const r = useMemo(() => recurOf(s), [s.schedules, s.runs, s.installments, s.parts])
-  const planned = useMemo(() => (yearly ? 0 : waitingExpenses(PlanCalc.plan(r, from, to, today).items, from, to, current).reduce((a, i) => a + i.amount, 0)), [r, from, to, today, current, yearly])
   const label = yearly ? `${month.y}년` : monthLabel(month, today)
   const header = <MonthHeader label={label} unit={yearly ? '해' : '달'} showToday={ymKey(month) !== ymKey(periodOf(today, ms))} onSearch={onSearch} />
   const tabs = <TabPills items={['목록', '달력', '월별', '결산']} selected={v.tab} onSelect={setTab} />
@@ -99,9 +92,7 @@ export function HomeScreen({ onEdit, onSearch, onBudget, onInbox }: { onEdit: (e
         </>
       ) : (
         <>
-          <SummaryHero expense={heroSum.expense} income={heroSum.income} label={yearly ? `${month.y}년 지출` : current ? '이번 달 지출' : `${month.m}월 지출`}
-            budgetLabel={current ? '이번 달 사용 가능 금액' : `${month.m}월 예산`} budget={budget} daysLeft={daysLeft}
-            upcoming={upcoming.reduce((a, e) => a + expenseAmount(e), 0)} planned={planned} onBudget={onBudget} />
+          <SummaryHero expense={heroSum.expense} income={heroSum.income} label={yearly ? `${month.y}년 지출` : current ? '이번 달 지출' : `${month.m}월 지출`} />
           <InboxBanner onOpen={onInbox} />
           {pending}
           {!s.loaded ? <div class="empty card"><div class="t">가계부를 받는 중…</div></div>
@@ -122,36 +113,14 @@ function TabPills({ items, selected, onSelect }: { items: string[]; selected: nu
   )
 }
 
-/**
- * 요약. 예산이 있으면 남은 돈을 크게 (0.45.0 시안 1-③): "11만원 남았어요", 막대, 쓴 돈 · 하루에 쓸 수 있는 돈.
- * 남은 돈 = 홈 '쓸 수 있는 돈': 예산 − 오늘까지 쓴 돈 − 다가올 내역(오늘 뒤 날짜) − 아직 내역이 안 된 정기 · 할부 (0.46.0). 예산이 없으면 지출을 크게, 수입과 차이는 문장으로.
- */
-function SummaryHero({ expense, income, label, budgetLabel, budget, daysLeft, upcoming, planned, onBudget }: {
-  expense: number; income: number; label: string; budgetLabel: string; budget: number; daysLeft: number; upcoming: number; planned: number; onBudget: () => void
-}) {
-  const used = expense + upcoming + planned
-  const pct = budget > 0 ? Math.trunc((used * 100) / budget) : 0
-  const left = budget - used
+/** 목록 · 월별 · 결산 위 요약 (0.57.0 시안 ②): 지출 기준. 지출 · 수입 · 합계 세 칸. 예산 · 지출 예정은 홈에서 */
+function SummaryHero({ expense, income, label }: { expense: number; income: number; label: string }) {
   const gap = income - expense
-  const gapText = gap < 0 && income > 0 ? `수입보다 ${numFmt(-gap)}원 더 씀` : gap > 0 ? `${numFmt(gap)}원 남음` : ''
-  const perDay = budget > 0 && left > 0 && daysLeft > 0 ? `일 ${shortWon(Math.trunc(left / daysLeft))}원 · ${daysLeft}일 남음` : ''
-  const ahead = budget > 0 ? (upcoming + planned > 0 ? `지출 예정 ${numFmt(upcoming + planned)}원 제외` : '') : upcoming > 0 ? `예정 내역 ${numFmt(upcoming)}원 별도` : ''
-  const amount = numFmt(expense)
-  if (budget > 0) return (
-    <button class="hero" onClick={onBudget}>
-      <div class="lbl">{budgetLabel}</div>
-      <div class={`big left ${left < 0 ? 'over' : ''}`}><span class="u">{left < 0 ? '초과' : '잔액'}</span><span class="n">{shortWon(Math.abs(left))}원</span></div>
-      <div class="meter"><div style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></div>
-      <div class="foot"><span class="grow">지출 <b class="exp">{amount}원</b></span><span>{perDay}</span></div>
-      {ahead && <div class="soon">{ahead}</div>}
-    </button>
-  )
   return (
-    <div class="hero">
-      <div class="lbl">{label}</div>
-      <div class="big"><span class={`n ${amount.length > 11 ? 's' : ''}`}>{amount}</span><span class="u">원</span></div>
-      <div class="hline">수입 <b class="inc">{numFmt(income)}원</b>{gapText && <> · <b style={{ color: 'var(--ink)' }}>{gapText}</b></>}</div>
-      {ahead && <div class="soon">{ahead}</div>}
+    <div class="hero3" role="group" aria-label={`${label} ${numFmt(expense)}원, 수입 ${numFmt(income)}원, 합계 ${gap > 0 ? '+' : ''}${numFmt(gap)}원`}>
+      <div><span>지출</span><b class="exp">{numFmt(expense)}</b></div>
+      <div><span>수입</span><b class="inc">{numFmt(income)}</b></div>
+      <div><span>합계</span><b>{gap > 0 ? '+' : gap < 0 ? '-' : ''}{numFmt(Math.abs(gap))}</b></div>
     </div>
   )
 }
@@ -299,7 +268,7 @@ function CalendarPane({ month, selected, periodEntries, budget, expense, ahead, 
       <div class="calbar">
         <span class="sub">지출&nbsp;</span>
         <b class="exp" style={{ fontWeight: 800 }}>{numFmt(expense)}</b>
-        <span class="grow calahead">{ahead > 0 && `예정 ${numFmt(ahead)}`}</span>
+        <span class="grow" />
         {!weekMode && high.size > 0 && (
           <button class={`hichip ${high0 ? 'on' : ''}`} role="switch" aria-checked={high0} aria-label={`지출 많은 날 ${high.size}일만 보기`}
             onClick={() => setOnlyHigh(high0 ? '' : ymKey(month))}><i />지출 많은 날 {high.size}</button>

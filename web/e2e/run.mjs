@@ -119,29 +119,27 @@ try {
     await page.getByRole('heading', { name: '최근 내역' }).waitFor()
     await page.waitForTimeout(400)
     check((await page.locator('nav.nav').textContent()).replace(/\s/g, '') === '홈달력기록통계자산', `${scheme}: 하단 탭 글자 '홈 · 달력 · 기록 · 통계 · 자산'`)
-    const use = page.locator('.sp-use')
-    check(await use.getAttribute('aria-expanded') === 'false' && await page.locator('.sp-more').count() === 0, `${scheme}: 쓸 수 있는 돈 아래는 처음엔 접힘`)
-    const dayCol = await page.locator('.sp-day b').evaluate(el => getComputedStyle(el).color)
-    check(dayCol === (scheme === 'light' ? 'rgb(22, 128, 91)' : 'rgb(101, 186, 154)'), `${scheme}: 하루에 쓸 수 있는 돈은 녹색 (${dayCol})`)
-    check(/^일 [\d,]+원 · \d+일 남음$/.test(await page.locator('.sp-day').textContent()), `${scheme}: '일 N원 · N일 남음'`)
+    // 0.57.0 시안 ②: 남은 예산 크게 + 오른쪽 하루 권장, 아래 지출 · 예산 · 남은 날 · 지출 예정 (펼치기 없음)
+    check(/^(남은 예산|예산 초과)$/.test(await page.locator('.spend .sp-head .lbl').textContent()), `${scheme}: 홈 카드 제목은 남은 예산`)
+    check(await page.locator('.spend .cmp.day .l').textContent() === '하루 권장', `${scheme}: 오른쪽 칸 '하루 권장'`)
+    const perDay = +(await page.locator('.spend .cmp.day .v').textContent()).replace(/[^\d]/g, '')
+    const dayCol = await page.locator('.spend .cmp.day .v').evaluate(el => getComputedStyle(el).color)
+    check(perDay === 0 || dayCol === (scheme === 'light' ? 'rgb(22, 128, 91)' : 'rgb(101, 186, 154)'), `${scheme}: 하루 권장은 녹색 (${dayCol})`)
+    const foot = await page.locator('.spend .sp-foot').textContent()
+    check(/^지출 [\d,]+원 · 예산 [\d,]+원\d+일 남음$/.test(foot), `${scheme}: '지출 N원 · 예산 N원' + 'N일 남음' (${foot})`)
+    check(await page.locator('.sp-use').count() === 0 && !(await page.locator('.spend').textContent()).includes('사용 가능'), `${scheme}: '사용 가능 금액' 줄 없음`)
     if (d0 >= 3) {
       check(await page.locator('.dsec .badge-w').textContent() === '미확인 1' && await page.locator('.drow', { hasText: '정수기 구독료' }).locator('.chip-w').count() === 1,
         `${scheme}: 지출 예정에 '미확인 1' · 줄에 미확인 표시`)
       check((await page.locator('.drow', { hasText: '정수기 구독료' }).first().textContent()).includes('2일 지남'), `${scheme}: 미확인 줄은 'N일 지남'`)
     }
     if (scheme === 'light') await shot('4h-home')
-    await use.click()
-    await page.locator('.sp-more').waitFor()
-    check((await page.locator('.sp-more').textContent()).includes('남은 예산') && (await page.locator('.sp-more').textContent()).includes('지출 예정'), `${scheme}: 누르면 남은 예산 · 지출 예정 펼침`)
-    check(await page.evaluate(() => JSON.parse(localStorage.getItem('chagok.prefs') || '{}').homeSpendOpen === true), `${scheme}: 펼침 상태를 기억`)
     // 0.56.0: 지출 예정 목록 제목 옆 '이번 달 N원' = 위 카드 '지출 예정' (미리 적은 내역도 목록에)
-    const cardAhead = ((await page.locator('.sp-more').textContent()).match(/지출 예정-?(약 )?([\d,]+)원/) ?? [])[2]
+    const cardAhead = ((await page.locator('.spend .sp-stat.mid').textContent()).match(/지출 예정(약 )?([\d,]+)원/) ?? [])[2]
     const secAhead = ((await page.locator('.dsec .dtotal').textContent().catch(() => '')).match(/이번 달 (약 )?([\d,]+)원/) ?? [])[2]
     check(!!cardAhead && cardAhead === secAhead, `${scheme}: 지출 예정 목록 합계 = 카드 지출 예정 (${cardAhead} / ${secAhead})`)
     if (+today.slice(8, 10) <= 25) check(await page.locator('.dsec .drow', { hasText: '유산균(2/2)' }).locator('.chip-g').count() === 1, `${scheme}: 미리 적은 유산균도 지출 예정에 '미리 적음'`)
-    await shot('4i-home-open')
-    await use.click()
-    const usable = +(await use.locator('strong').textContent()).replace(/[^\d-]/g, '')
+    const homeSpent = (foot.match(/^지출 ([\d,]+)원/) ?? [])[1]
     await page.getByRole('button', { name: /^더보기/ }).click()
     await page.getByText('정기·할부').waitFor()
     await shot('8-more')
@@ -151,9 +149,10 @@ try {
     await page.getByText('저녁 모임').first().waitFor()
     await page.waitForTimeout(400)
     await shot('4-list')
-    const hero0 = await page.locator('.hero').first().textContent()
-    const sw = v => v >= 10000 ? `${Math.round(v / 1000) / 10}만` : v.toLocaleString('ko-KR')
-    check(hero0.includes(`${usable < 0 ? '초과' : '잔액'}${sw(Math.abs(usable))}원`), `${scheme}: 달력 탭 요약 = 홈 쓸 수 있는 돈 (${sw(usable)})`)
+    // 0.57.0 시안 ②: 목록 위 요약은 지출 · 수입 · 합계 세 칸, 지출은 홈과 같은 숫자
+    const hero3 = await page.locator('.hero3').textContent()
+    check(/^지출[\d,]+수입[\d,]+합계[+-]?[\d,]+$/.test(hero3) && !hero3.includes('예정'), `${scheme}: 목록 위 지출 · 수입 · 합계 (${hero3})`)
+    check(!!homeSpent && (await page.locator('.hero3 b.exp').textContent()) === homeSpent, `${scheme}: 목록 지출 = 홈 지출 (${homeSpent})`)
     check(await page.locator('.adot').count() >= 5, `${scheme}: 쓴 사람 동그라미 (2명이 되면 보임)`)
     const tcard = page.locator('section.today')
     // 0.56.7: 지출처가 제목, 내용은 금액 위에 작게
@@ -164,27 +163,23 @@ try {
     check(await page.locator('.card.days .dhead .tdy').count() === 0, `${scheme}: 오늘은 아래 목록에 또 안 나옴`)
     check(await page.getByText('+ 오늘 내역 적기').count() === 0, `${scheme}: 오늘 카드엔 적기 버튼 없음`)
     // 0.45.0: 위 요약은 남은 예산 · 날짜 '12.7. 월 · N건' + 그날 합계 · 다가올 내역 따로 · 내가 쓴 줄엔 동그라미 없음
-    const hero = (await page.locator('.hero').first().textContent())
-    check(/잔액|초과/.test(hero) && hero.includes('지출'), `${scheme}: 위 요약은 남은 예산을 크게`)
     const dh = page.locator('.card.days:not(.soon) .dhead.lg').first()
     check(/^\d{1,2}\.\d{1,2}\.\s?[일월화수목금토]\s?· \d+건.*(지출|수입) [\d,]+$/.test((await dh.textContent()).replace(/\u00a0/g, ' ')), `${scheme}: 날짜 머리 '12.7. 월 · N건' + 작은 회색 '지출 N · 수입 N'`)
     check(/\d{1,2}\.\d{1,2}\./.test(await tcard.locator('.thead').textContent()), `${scheme}: 오늘 카드도 '12.14.' 표기`)
     if (+today.slice(8, 10) <= 25) {
       check(await page.locator('.soon-wrap').getByText('유산균(2/2)').count() === 1 && (await page.locator('.soon-wrap .dday').textContent()) === 'D-5', `${scheme}: 다가올 내역은 오늘 아래 따로, D-5`)
-      const ahead = +(hero.match(/지출 예정 ([\d,]+)원 제외/)?.[1] ?? '0').replace(/,/g, '')
-      check(ahead >= 7000 + (d0 >= 3 ? 48900 : 0), `${scheme}: 남은 돈은 다가올 내역 · 확인 안 한 정기지출까지 빼고 (${ahead})`)
       check(await page.locator('.card.days:not(.soon)').getByText('유산균(2/2)').count() === 0, `${scheme}: 지난 내역엔 안 섞임`)
       await page.locator('.soon-wrap').scrollIntoViewIfNeeded(); await shot('4a-soon'); await page.evaluate(() => window.scrollTo(0, 0))
     }
 
 
     // 가계부 탭: 달력 · 월별 · 결산
-    const listSpent = (hero.match(/지출 ?([\d,]+)원/) ?? [])[1]
+    const listSpent = await page.locator('.hero3 b.exp').textContent()
     await page.locator('.tabs').getByRole('tab', { name: '달력' }).click()
     await page.locator('.cal').waitFor()
     // 0.56.0: 달력 보기 '쓴 돈' = 목록 '쓴 돈' (미리 적은 건 '예정'으로 따로)
     check(!!listSpent && (await page.locator('.calbar .exp').textContent()) === listSpent, `${scheme}: 달력 보기 지출 = 목록 쓴 돈 (${listSpent})`)
-    if (+today.slice(8, 10) <= 25) check((await page.locator('.calbar .calahead').textContent()).includes('예정 7,000'), `${scheme}: 달력 보기에 '예정 7,000'`)
+    if (+today.slice(8, 10) <= 25) check(!(await page.locator('.calbar').textContent()).includes('예정'), `${scheme}: 달력 보기엔 지출 예정 없음`)
     await shot('4b-calendar')
     await page.getByRole('button', { name: '주간 보기' }).click()
     await page.locator('.weekc').waitFor()

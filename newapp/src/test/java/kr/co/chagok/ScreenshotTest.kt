@@ -494,7 +494,8 @@ class ScreenshotTest {
         val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
         rule.runOnIdle { vm.openMonth(java.time.YearMonth.of(2026, 11)) }
         settle()
-        rule.onNodeWithContentDescription("예산", substring = true).performClick() // 요약 카드의 예산 줄
+        tabTo("홈")
+        rule.onNodeWithContentDescription("눌러서 예산 보기", substring = true).performClick() // 홈 지출 카드 (0.51.0)
         settle()
         shot("$prefix-budget")
         // 금액 창 (0.22.0): 아래에서 올라오는 창 + 앱 숫자판
@@ -505,6 +506,7 @@ class ScreenshotTest {
         settle()
         rule.onNodeWithContentDescription("뒤로").performClick()
         settle()
+        tabTo("달력")
         rule.onAllNodesWithContentDescription("내역 찾기").onLast().performClick() // 홈 · 달력 둘 다 있음 → 달력 쪽
         settle()
         shot("$prefix-search-start")
@@ -761,13 +763,8 @@ class ScreenshotTest {
         org.junit.Assert.assertTrue(rule.onAllNodesWithText("1,284,500원", substring = true).fetchSemanticsNodes().isNotEmpty()) // 달력 탭에도 같은 합계
         if (java.time.LocalDate.now() == java.time.LocalDate.of(2026, 12, 8)) {
             // 명세 3.2 예시 숫자
-            // 0.44.0: 쓸 수 있는 돈만 보이고 남은 예산 · 지출 예정은 눌러야 펼침
-            listOf("51.4%", "932,000원", "일 38,833원 · 24일 남음").forEach { rule.onNodeWithText(it, substring = true).assertExists() }
-            rule.onNodeWithContentDescription("사용 가능 금액", substring = true).performClick()
-            settle()
-            listOf("1,215,500원", "-283,500원").forEach { rule.onNodeWithText(it, substring = true).assertExists() }
-            rule.onNodeWithContentDescription("사용 가능 금액", substring = true).performClick()
-            settle()
+            // 0.51.0 시안 ②: 남은 예산 크게 + 하루 권장 (= (남은 예산 − 지출 예정) ÷ 남은 날)
+            rule.onNodeWithContentDescription("남은 예산 1,215,500원, 하루 권장 38,833원, 24일 남음", substring = true).assertExists()
         }
         rule.onAllNodesWithText("확인할 거래 알림").onFirst().assertExists()
         rule.onAllNodesWithText("인터넷 요금").onFirst().assertExists()
@@ -898,7 +895,7 @@ class ScreenshotTest {
         tabTo("달력") // 다시 만든 화면은 처음 열린 탭(홈)을 기억함
         rule.onAllNodesWithText("월별").onLast().performClick()
         rule.waitForIdle()
-        org.junit.Assert.assertTrue(rule.onAllNodesWithText("년 지출", substring = true).fetchSemanticsNodes().isNotEmpty())
+        org.junit.Assert.assertTrue(rule.onAllNodesWithContentDescription("년 지출", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
 
     /** 가족 가계부: 내역 아이콘 모서리에 쓴 사람 (시안 ①) · 수정 화면의 '적음 · 고침' 줄 */

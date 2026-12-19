@@ -22,6 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -292,12 +295,51 @@ fun Segmented(items: List<String>, selected: Int, onSelect: (Int) -> Unit, modif
     }
 }
 
+/** 하단 탭 아이콘 (0.51.0 시안 ②): 안 고르면 회색 선, 고르면 코랄로 채움 (안쪽 선은 바탕색으로 비움). 웹 TabIcon 과 같은 모양 */
+private val TAB_ICON = listOf(
+    "M3.5 10.6L12 3.6l8.5 7V19a1.6 1.6 0 0 1-1.6 1.6H5.1A1.6 1.6 0 0 1 3.5 19Z" to "M9.5 20.6v-5.2h5v5.2",
+    "M6.5 5H17.5A3 3 0 0 1 20.5 8V17.6A3 3 0 0 1 17.5 20.6H6.5A3 3 0 0 1 3.5 17.6V8A3 3 0 0 1 6.5 5Z" to
+        "M3.5 10h17M8 3v4M16 3v4M8.5 14.3h.01M12 14.3h.01M15.5 14.3h.01M8.5 17.4h.01M12 17.4h.01",
+    "M11 4.2a8.2 8.2 0 1 0 8.8 8.8H11ZM14 2.8a7.4 7.4 0 0 1 7.2 7.2H14Z" to "",
+    "M6 6H18A3 3 0 0 1 21 9V17.5A3 3 0 0 1 18 20.5H6A3 3 0 0 1 3 17.5V9A3 3 0 0 1 6 6Z" to "M21 10.5h-4.3a2.3 2.3 0 0 0 0 4.6H21M6 6l9.5-3 1 3",
+)
+
+internal fun tabIcon(page: Int, on: Boolean, ink: Color, cut: Color): ImageVector {
+    val (o, d) = TAB_ICON[page]
+    val b = ImageVector.Builder("tab$page$on", 24.dp, 24.dp, 24f, 24f)
+    if (on) {
+        b.addPath(androidx.compose.ui.graphics.vector.addPathNodes(o), fill = SolidColor(ink), stroke = SolidColor(ink), strokeLineWidth = 1.6f,
+            strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        if (d.isNotEmpty()) b.addPath(androidx.compose.ui.graphics.vector.addPathNodes(d), fill = null, stroke = SolidColor(cut), strokeLineWidth = 1.7f,
+            strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+    } else b.addPath(androidx.compose.ui.graphics.vector.addPathNodes(o + d), fill = null, stroke = SolidColor(ink), strokeLineWidth = 1.8f,
+        strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+    return b.build()
+}
+
+/** 누르면 살짝 떴다가 제자리 (0.51.0): 0.45초, 4dp 위 · 1.08배 */
+private suspend fun androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>.pop() {
+    snapTo(0f)
+    animateTo(1f, androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    animateTo(0f, androidx.compose.animation.core.tween(250, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+}
+
+private fun Modifier.popLayer(p: () -> Float): Modifier = graphicsLayer {
+    val v = p()
+    translationY = -4.dp.toPx() * v
+    scaleX = 1f + 0.08f * v; scaleY = 1f + 0.08f * v
+}
+
 /** 떠 있는 하단 탭 (M-1) */
 @Composable
 fun FloatingNav(active: Int, onSelect: (Int) -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalAppColors.current
     // 0.30.0 하단 메뉴 (명세 3.1): 홈 · 달력 · 기록(+) · 통계 · 자산. 아이콘 + 글자, 한 칸 최소 48dp
     val items = listOf(Icons.Home to "홈", Icons.Calendar to "달력", null to "기록", Icons.Chart to "통계", Icons.Wallet to "자산")
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val pops = androidx.compose.runtime.remember { List(5) { androidx.compose.animation.core.Animatable(0f) } }
+    val cut = c.navActiveBg.compositeOver(c.navBg)
     Row(
         modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
             .shadow(if (c.dark) 16.dp else 10.dp, RoundedCornerShape(28.dp))
@@ -307,10 +349,13 @@ fun FloatingNav(active: Int, onSelect: (Int) -> Unit, onAdd: () -> Unit, modifie
         items.forEachIndexed { slot, (icon, label) ->
             if (icon == null) {
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = onAdd).semantics(mergeDescendants = true) { contentDescription = "내역 추가" },
+                    Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button) {
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                        scope.launch { pops[slot].pop() }; onAdd()
+                    }.semantics(mergeDescendants = true) { contentDescription = "내역 추가" },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Box(Modifier.size(34.dp).clip(CircleShape).background(c.pri), contentAlignment = Alignment.Center) { Icon(Icons.Plus, c.onPri, 20.dp) }
+                    Box(Modifier.popLayer { pops[slot].value }.size(34.dp).clip(CircleShape).background(c.pri), contentAlignment = Alignment.Center) { Icon(Icons.Plus, c.onPri, 20.dp) }
                     Text(label, color = c.navInactive, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
                 }
                 return@forEachIndexed
@@ -318,12 +363,19 @@ fun FloatingNav(active: Int, onSelect: (Int) -> Unit, onAdd: () -> Unit, modifie
             val page = if (slot < 2) slot else slot - 1
             val on = page == active
             Column(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).clickable(role = Role.Tab) { onSelect(page) }
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).clickable(role = Role.Tab) {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    scope.launch { pops[slot].pop() }; onSelect(page)
+                }
                     .semantics(mergeDescendants = true) { contentDescription = if (on) "$label, 선택됨" else label },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
-                Box(Modifier.size(width = 52.dp, height = 34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) c.navActiveBg else Color.Transparent),
-                    contentAlignment = Alignment.Center) { Icon(icon, if (on) c.navActiveInk else c.navInactive, 21.dp) }
+                Box(Modifier.popLayer { pops[slot].value }.size(width = 52.dp, height = 34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) c.navActiveBg else Color.Transparent),
+                    contentAlignment = Alignment.Center) {
+                    val ink = if (on) c.navActiveInk else c.navInactive
+                    val v = androidx.compose.runtime.remember(page, on, ink, cut) { tabIcon(page, on, ink, cut) }
+                    androidx.compose.foundation.Image(v, contentDescription = null, modifier = Modifier.size(22.dp))
+                }
                 Text(label, color = if (on) c.navActiveInk else c.navInactive, fontSize = 11.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Bold,
                     modifier = Modifier.padding(top = 2.dp))
             }

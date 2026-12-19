@@ -8,7 +8,6 @@ import { BudgetInfo, Compare, budgetInfo, compare, pctLabel } from './insights'
 import { Entry, Kind, YM, addDays, daysBetween, expenseAmount, inRange, numFmt, periodEnd, periodOf, periodStart, rootOf, rowNote, rowTitle, todaySeoul, ymKey } from './model'
 import { Badge, Icon, IconName, Sheet, useOwnership, useStore } from './parts'
 import { PlanCalc, PlanItem, PlanStatus, upcomingRows } from './recur'
-import { setPrefs, usePrefs } from './prefs'
 import { moveMonth, showMonth, useView } from './view'
 
 /** 아직 내역이 안 된 일정 (예정 지출로 셈). 입력됨 · 건너뜀은 빠짐 */
@@ -37,7 +36,6 @@ export function Dashboard({ onSearch, onInbox, onMore, onBudget, onRecur, onOccu
 }) {
   const s = useStore()
   const v = useView()
-  const p = usePrefs()
   const today = todaySeoul()
   const ms = s.monthStart
   const month = v.month
@@ -90,8 +88,7 @@ export function Dashboard({ onSearch, onInbox, onMore, onBudget, onRecur, onOccu
         </button>
         <button class="round" aria-label="다음 달" onClick={() => moveMonth(1)}><Icon name="right" size={20} /></button>
       </div>
-      <SpendCard b={b} cmp={cmp} current={current} future={future} month={month} onBudget={onBudget} open={p.homeSpendOpen}
-        onToggle={() => setPrefs({ homeSpendOpen: !p.homeSpendOpen })} />
+      <SpendCard b={b} cmp={cmp} current={current} future={future} month={month} onBudget={onBudget} />
       <InboxBanner onOpen={onInbox} />
       <Section title="지출 예정" icon="calendar" onMore={onRecur} badge={unconfirmed > 0 ? `미확인 ${unconfirmed}` : ''}
         total={soonSum > 0 ? `이번 달 ${soonApprox ? '약 ' : ''}${numFmt(soonSum)}원` : ''}>
@@ -111,66 +108,60 @@ export function Dashboard({ onSearch, onInbox, onMore, onBudget, onRecur, onOccu
 }
 
 /**
- * 지출 요약 카드 (0.46.0 시안 ①): 큰 지출 · 이전 6개월 평균 대비(늘면 파랑, 줄면 코랄) · 예산 막대
- * → 쓸 수 있는 돈 (남은 예산 − 지출 예정). 누르면 남은 예산 · 지출 예정이 펼쳐짐 (기본 접음, 기기에 기억)
- * → 하루에 쓸 수 있는 돈 (녹색 금액).
+ * 지출 요약 카드 (0.57.0 시안 ②): 남은 예산이 기준. 왼쪽 남은 예산(넘으면 예산 초과), 오른쪽 하루 권장
+ * (= (남은 예산 − 지출 예정) ÷ 남은 날, 이번 달만). 지난 · 다음 달은 오른쪽에 이전 6개월 평균 대비.
+ * 아래 예산 막대 · 지출 / 예산 · 남은 날 · 지출 예정. 예산이 없으면 지출을 크게. 안드로이드 Dashboard.SpendCard 와 같음
  */
-function SpendCard({ b, cmp, current, future, month, onBudget, open, onToggle }: {
-  b: BudgetInfo; cmp: Compare; current: boolean; future: boolean; month: YM; onBudget: () => void; open: boolean; onToggle: () => void
+function SpendCard({ b, cmp, current, future, month, onBudget }: {
+  b: BudgetInfo; cmp: Compare; current: boolean; future: boolean; month: YM; onBudget: () => void
 }) {
   const diff = cmp.now - cmp.avg
   const pct = cmp.avg > 0 ? (diff * 100) / cmp.avg : null
-  const head = (
-    <div class="sp-head">
-      <div class="grow">
-        <div class="lbl">{current ? '이번 달 지출' : `${month.m}월 지출`}</div>
-        <div class={`sp-amt ${numFmt(b.spent).length > 9 ? "sm" : ""}`}>{numFmt(b.spent)}원</div>
+  const cmpBox = cmp.months > 0 && !future && (
+    <div class="cmp">
+      <div class="l">이전 {cmp.months}개월 평균 대비</div>
+      <div class="v" style={{ color: diff > 0 ? 'var(--inc)' : diff < 0 ? 'var(--pri)' : 'var(--sub)' }}>
+        {pctLabel(pct, cmp.now > 0 && cmp.avg === 0)}{diff > 0 ? ' ↑' : diff < 0 ? ' ↓' : ''}
       </div>
-      {cmp.months > 0 && !future && (
-        <div class="cmp">
-          <div class="l">이전 {cmp.months}개월 평균 대비</div>
-          <div class="v" style={{ color: diff > 0 ? 'var(--inc)' : diff < 0 ? 'var(--pri)' : 'var(--sub)' }}>
-            {pctLabel(pct, cmp.now > 0 && cmp.avg === 0)}{diff > 0 ? ' ↑' : diff < 0 ? ' ↓' : ''}
-          </div>
-        </div>
-      )}
     </div>
   )
   if (b.budget === null) return (
     <div class="card spend" role="button" tabIndex={0} onClick={onBudget}>
-      {head}
+      <div class="sp-head">
+        <div class="grow">
+          <div class="lbl">{current ? '이번 달 지출' : `${month.m}월 지출`}</div>
+          <div class={`sp-amt ${numFmt(b.spent).length > 9 ? 'sm' : ''}`}>{numFmt(b.spent)}원</div>
+        </div>
+        {cmpBox}
+      </div>
       <div class="sp-none"><span class="grow sub">예산 없음</span><b>예산 정하기</b></div>
     </div>
   )
   const used = b.usedPct ?? 0
   const left = b.left ?? 0
-  const usable = b.usable ?? 0
-  const signed = (n: number) => (n < 0 ? '-' : '') + numFmt(Math.abs(n)) + '원'
+  const per = b.perDay ?? 0
   return (
     <div class="card spend" role="button" tabIndex={0} onClick={onBudget}>
-      {head}
-      <div class="sp-sub">{b.fromCategories ? '분류 예산 합계 ' : '월 예산 '}{numFmt(b.budget)}원</div>
-      <div class="sp-bar">
-        <div class="track"><div style={{ width: used > 0 ? `${Math.min(100, Math.max(2, used))}%` : '0' }} /></div>
-        <b style={{ color: used > 100 ? 'var(--pri)' : 'var(--ink)' }}>{used.toFixed(1)}%</b>
-      </div>
-      <div class="sp-line" />
-      {!(current || future) ? (
-        <div class="sp-stat big"><span>{left >= 0 ? '남은 예산' : '예산 초과'}</span><b style={{ color: left >= 0 ? 'var(--ink)' : 'var(--pri)' }}>{signed(left)}</b></div>
-      ) : <>
-        <button class="sp-use" aria-expanded={open} aria-label={`사용 가능 금액 ${numFmt(usable)}원, 남은 예산 · 지출 예정 ${open ? '접기' : '펼치기'}`}
-          onClick={e => { e.stopPropagation(); onToggle() }}>
-          <b>사용 가능 금액</b><span class="chev">{open ? ' ▴' : ' ▾'}</span><span class="grow" />
-          <strong style={{ color: usable < 0 ? 'var(--pri)' : 'var(--ink)' }}>{signed(usable)}</strong>
-        </button>
-        {open && (
-          <div class="sp-more">
-            <div class="sp-stat"><span>{left >= 0 ? '남은 예산' : '예산 초과'}</span><b style={{ color: left >= 0 ? 'var(--ink)' : 'var(--pri)' }}>{signed(left)}</b></div>
-            <div class="sp-stat"><span>지출 예정</span><b class="sub">{b.upcoming > 0 ? '-' : ''}{b.upcomingApprox ? '약 ' : ''}{numFmt(b.upcoming)}원</b></div>
+      <div class="sp-head">
+        <div class="grow">
+          <div class="lbl">{left >= 0 ? '남은 예산' : '예산 초과'}</div>
+          <div class={`sp-amt ${left >= 0 ? 'ink' : ''} ${numFmt(Math.abs(left)).length > 9 ? 'sm' : ''}`}>{numFmt(Math.abs(left))}원</div>
+        </div>
+        {current ? (
+          <div class="cmp day">
+            <div class="l">하루 권장</div>
+            <div class="v" style={{ color: per > 0 ? 'var(--save)' : 'var(--sub)' }}>{numFmt(per)}원</div>
           </div>
-        )}
-        {b.perDay !== null && b.daysLeft !== null ? <div class="sp-day">일 <b>{numFmt(b.perDay)}원</b> · {b.daysLeft}일 남음</div>
-          : usable < 0 ? <div class="sp-day over">지출 예정까지 더하면 예산을 넘어요</div> : null}
+        ) : cmpBox}
+      </div>
+      <div class="sp-bar"><div class="track"><div style={{ width: used > 0 ? `${Math.min(100, Math.max(2, used))}%` : '0' }} /></div></div>
+      <div class="sp-foot">
+        <span class="grow ell">지출 {numFmt(b.spent)}원 · {b.fromCategories ? '분류 예산 합계' : '예산'} {numFmt(b.budget)}원</span>
+        {current && b.daysLeft !== null && <span>{b.daysLeft}일 남음</span>}
+      </div>
+      {(current || future) && <>
+        <div class="sp-line" />
+        <div class="sp-stat mid"><span>지출 예정</span><b>{b.upcomingApprox ? '약 ' : ''}{numFmt(b.upcoming)}원</b></div>
       </>}
     </div>
   )

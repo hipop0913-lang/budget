@@ -116,11 +116,14 @@ function TabPills({ items, selected, onSelect }: { items: string[]; selected: nu
 /** 목록 · 월별 · 결산 위 요약 (0.57.0 시안 ②): 지출 기준. 지출 · 수입 · 합계 세 칸. 예산 · 지출 예정은 홈에서 */
 function SummaryHero({ expense, income, label }: { expense: number; income: number; label: string }) {
   const gap = income - expense
+  const vals = [numFmt(expense), numFmt(income), (gap > 0 ? '+' : gap < 0 ? '-' : '') + numFmt(Math.abs(gap))]
+  // 세 칸 글자 크기는 늘 같게: 가장 긴 숫자에 맞춤 (안드로이드 heroSize 와 같음)
+  const len = Math.max(...vals.map(v => v.length))
   return (
-    <div class="hero3" role="group" aria-label={`${label} ${numFmt(expense)}원, 수입 ${numFmt(income)}원, 합계 ${gap > 0 ? '+' : ''}${numFmt(gap)}원`}>
-      <div><span>지출</span><b class="exp">{numFmt(expense)}</b></div>
-      <div><span>수입</span><b class="inc">{numFmt(income)}</b></div>
-      <div><span>합계</span><b>{gap > 0 ? '+' : gap < 0 ? '-' : ''}{numFmt(Math.abs(gap))}</b></div>
+    <div class="hero3" role="group" style={{ '--hs': `${len <= 9 ? 19 : len <= 11 ? 17 : 15}px` }} aria-label={`${label} ${numFmt(expense)}원, 수입 ${numFmt(income)}원, 합계 ${gap > 0 ? '+' : ''}${numFmt(gap)}원`}>
+      <div><span>지출</span><b class="exp">{vals[0]}</b></div>
+      <div><span>수입</span><b class="inc">{vals[1]}</b></div>
+      <div><span>합계</span><b>{vals[2]}</b></div>
     </div>
   )
 }

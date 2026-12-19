@@ -857,7 +857,7 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .hero3 > div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 4px; }
 .hero3 > div + div { border-left: 1px solid var(--line); }
 .hero3 span { font-size: 13px; color: var(--sub); }
-.hero3 b { font-size: 19px; font-weight: 900; color: var(--ink); white-space: nowrap; }
+.hero3 b { font-size: var(--hs, 19px); font-weight: 900; color: var(--ink); white-space: nowrap; }
 .hero3 b.exp { color: var(--pri); } .hero3 b.inc { color: var(--inc); }
 /* 0.57.0 홈 지출 카드: 남은 예산 기준 + 하루 권장 */
 .spend .sp-amt.ink { color: var(--ink); }

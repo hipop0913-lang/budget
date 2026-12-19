@@ -27,4 +27,11 @@ class RowTitleTest {
     }
 
     @Test fun fallback() = assertEquals("식비", rowTitle(e("", ""), "식비"))
+
+    /** 0.51.1 달력 탭 위 세 칸: 가장 긴 숫자에 맞춰 같은 크기 */
+    @Test fun heroSameSize() {
+        assertEquals(kr.co.chagok.ui.home.heroSize(10), kr.co.chagok.ui.home.heroSize(11))
+        assertEquals(19f, kr.co.chagok.ui.home.heroSize("1,479,286".length).value)
+        assertEquals(17f, kr.co.chagok.ui.home.heroSize("+1,151,904".length).value)
+    }
 }

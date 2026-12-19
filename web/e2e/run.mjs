@@ -152,6 +152,8 @@ try {
     // 0.57.0 시안 ②: 목록 위 요약은 지출 · 수입 · 합계 세 칸, 지출은 홈과 같은 숫자
     const hero3 = await page.locator('.hero3').textContent()
     check(/^지출[\d,]+수입[\d,]+합계[+-]?[\d,]+$/.test(hero3) && !hero3.includes('예정'), `${scheme}: 목록 위 지출 · 수입 · 합계 (${hero3})`)
+    const hsz = await page.locator('.hero3 b').evaluateAll(els => els.map(el => getComputedStyle(el).fontSize))
+    check(hsz.length === 3 && new Set(hsz).size === 1, `${scheme}: 지출 · 수입 · 합계 글자 크기 같음 (${hsz})`)
     check(!!homeSpent && (await page.locator('.hero3 b.exp').textContent()) === homeSpent, `${scheme}: 목록 지출 = 홈 지출 (${homeSpent})`)
     check(await page.locator('.adot').count() >= 5, `${scheme}: 쓴 사람 동그라미 (2명이 되면 보임)`)
     const tcard = page.locator('section.today')

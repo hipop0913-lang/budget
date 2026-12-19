@@ -231,20 +231,26 @@ private fun SummaryHero(sum: Summary, label: String) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).clip(RoundedCornerShape(18.dp)).background(c.card)
         .semantics(mergeDescendants = true) { contentDescription = "$label ${won(sum.expense)}, 수입 ${won(sum.income)}, 합계 ${if (gap > 0) "+" else ""}${won(gap)}" }
         .padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        HeroCell("지출", num(sum.expense), c.pri)
+        val vals = listOf(num(sum.expense), num(sum.income), (if (gap > 0) "+" else if (gap < 0) "-" else "") + num(kotlin.math.abs(gap)))
+        // 세 칸 글자 크기는 늘 같게: 가장 긴 숫자에 맞춤 (0.51.1)
+        val size = heroSize(vals.maxOf { it.length })
+        HeroCell("지출", vals[0], c.pri, size)
         Box(Modifier.width(1.dp).height(36.dp).background(c.line))
-        HeroCell("수입", num(sum.income), c.inc)
+        HeroCell("수입", vals[1], c.inc, size)
         Box(Modifier.width(1.dp).height(36.dp).background(c.line))
-        HeroCell("합계", (if (gap > 0) "+" else if (gap < 0) "-" else "") + num(kotlin.math.abs(gap)), c.ink)
+        HeroCell("합계", vals[2], c.ink, size)
     }
 }
 
+/** 세 칸 숫자 크기: 9자 이하 19 · 11자 이하 17 · 그 위 15 */
+internal fun heroSize(len: Int) = if (len <= 9) 19.sp else if (len <= 11) 17.sp else 15.sp
+
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.HeroCell(label: String, value: String, color: androidx.compose.ui.graphics.Color) {
+private fun androidx.compose.foundation.layout.RowScope.HeroCell(label: String, value: String, color: androidx.compose.ui.graphics.Color, size: androidx.compose.ui.unit.TextUnit) {
     val c = LocalAppColors.current
     Column(Modifier.weight(1f).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, color = c.sub, fontSize = 13.sp)
-        Text(value, color = color, fontSize = if (value.length <= 9) 19.sp else 16.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+        Text(value, color = color, fontSize = size, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
             modifier = Modifier.padding(top = 2.dp))
     }
 }

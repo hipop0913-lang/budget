@@ -173,6 +173,8 @@ fun AmountSheet(
     money: Boolean = true, suffix: String = "원", maxDigits: Int = 12,
     extraLabel: String? = null, onExtra: (() -> Unit)? = null,
     check: (Long) -> String? = { if (it <= 0) "금액을 넣어 주세요" else null },
+    /** 금액 아래 덧붙이는 칸 (지금 입력한 값을 받음) */
+    below: (@Composable (Long?) -> Unit)? = null,
 ) {
     val c = LocalAppColors.current
     var expr by remember { mutableStateOf(if (initial > 0) initial.toString() else "") }
@@ -203,6 +205,7 @@ fun AmountSheet(
                 Text(extraLabel, color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
+        below?.invoke(value)
         Spacer(Modifier.height(14.dp))
         NumberPad(c.pri, ops = money, doneLabel = "저장", onClose = null, onKey = { k ->
             error = ""

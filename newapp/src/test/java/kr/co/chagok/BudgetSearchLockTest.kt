@@ -33,6 +33,19 @@ class BudgetSearchLockTest {
         assertEquals(0, BudgetCalc.perDay(-5, 10))
     }
 
+    @Test fun pastMonthsAverage() {
+        val p = Periods(monthStart = 1)
+        val all = listOf(e("식비", 400_000, "2026-11-10"), e("식비 › 점심식대", 33_000, "2026-11-11"), e("교통", 9_000, "2026-10-02"),
+            e("식비", 300_000, "2026-09-05"), e("식비", 99_000, "2026-08-05").copy(id = 77), e("식비", 50_000, "2026-12-03"))
+        val monthOf = { m: YearMonth -> all.filter { it.date >= p.start(m).toString() && it.date <= p.end(m).toString() } }
+        // 12월 기준: 11월 433,000 · 10월 0(교통만) · 9월 300,000 · 8월은 정기지출이 만든 내역이라 0 · 7~6월은 내역이 없어 빠짐
+        val h = BudgetCalc.history(monthOf, setOf(77L), "식비", YearMonth.of(2026, 12))
+        assertEquals(listOf(YearMonth.of(2026, 11) to 433_000L, YearMonth.of(2026, 10) to 0L, YearMonth.of(2026, 9) to 300_000L, YearMonth.of(2026, 8) to 0L), h)
+        assertEquals(183_000, BudgetCalc.average(h)) // 733,000 ÷ 4 = 183,250 → 천 원 단위
+        assertEquals(8_500, BudgetCalc.average(listOf(YearMonth.of(2026, 1) to 8_450L)))
+        assertEquals(0, BudgetCalc.average(emptyList()))
+    }
+
     @Test fun unbudgetedRoots() {
         val list = listOf(e("식비 › 점심식대", 9_500, "2026-11-03"), e("쇼핑", 52_000, "2026-11-04"), e("쇼핑 › 옷", 1_000, "2026-11-05"),
             e("문화/여가", 27_000, "2026-11-04"), e("급여", 100, "2026-11-01", kind = Kind.INCOME), e("", 5_000, "2026-11-02"))

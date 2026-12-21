@@ -874,3 +874,27 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .spend .sp-bar .track { display: flex; }
 .spend .sp-bar .track > div { border-radius: 0; flex: none; }
 .spend .sp-bar .track > div.ahead { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--pri) 55%, transparent) 0 3px, color-mix(in srgb, var(--pri) 28%, transparent) 3px 6px); }
+
+/* 분류 예산 창: 지난 6개월 (0.59.0 시안 ②) */
+.pm { margin-top: 14px; }
+.pm-head { width: 100%; display: flex; align-items: center; gap: 6px; background: var(--card2); border-radius: 14px; padding: 12px 14px; font-size: 14px; color: var(--mut); }
+.pm.open .pm-head { border-radius: 14px 14px 0 0; }
+.pm-head span { flex: 1; text-align: left; color: var(--sub); }
+.pm-head b { color: var(--ink); font-weight: 800; }
+.pm-head em { font-style: normal; font-size: 12.5px; font-weight: 600; }
+.pm-head svg { transform: rotate(90deg); }
+.pm.open .pm-head svg { transform: rotate(-90deg); }
+.pm-list { background: var(--card2); border-radius: 0 0 14px 14px; padding: 4px 14px 10px; border-top: 1px solid var(--line); max-height: 250px; overflow-y: auto; }
+.pm-row { display: flex; align-items: center; padding: 5px 0; font-size: 13.5px; }
+.pm-m { width: 40px; color: var(--sub); flex: none; }
+.pm-row.now .pm-m { color: var(--pri-ink); font-weight: 700; }
+.pm-tr { flex: 1; position: relative; height: 18px; display: flex; align-items: center; }
+.pm-bg { width: 100%; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.pm-bg i { display: block; height: 100%; border-radius: 5px; background: color-mix(in srgb, var(--pri) 50%, transparent); }
+.pm-row.now .pm-bg i { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--pri) 55%, transparent) 0 3px, color-mix(in srgb, var(--pri) 28%, transparent) 3px 6px); }
+.pm-goal { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--save); margin-left: -1px; }
+.pm-v { width: 80px; flex: none; text-align: right; font-weight: 800; color: var(--ink); }
+.pm-ln { height: 1px; background: var(--line); margin: 3px 0; }
+.pm-foot { display: flex; align-items: center; margin-top: 6px; font-size: 12px; color: var(--save); font-weight: 700; white-space: pre; }
+.pm-foot i { width: 0; height: 12px; border-left: 2px dashed var(--save); margin-right: 5px; }
+.pm-foot span { color: var(--mut); font-weight: 400; }

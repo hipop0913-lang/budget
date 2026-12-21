@@ -118,6 +118,19 @@ describe('PlanCalc', () => {
   })
 })
 
+describe('BudgetCalc 지난 달 (0.59.0, 안드로이드 pastMonthsAverage 와 같은 값)', () => {
+  it('내역 없는 달은 빼고, 정기지출이 만든 내역은 빼고, 천 원 · 백 원 단위 평균', () => {
+    const all = [ent('a', Kind.EXPENSE, 400_000, '식비', '2026-11-10'), ent('b', Kind.EXPENSE, 33_000, '식비 › 점심식대', '2026-11-11'), ent('c', Kind.EXPENSE, 9_000, '교통', '2026-10-02'),
+      ent('d', Kind.EXPENSE, 300_000, '식비', '2026-09-05'), ent('77', Kind.EXPENSE, 99_000, '식비', '2026-08-05'), ent('e', Kind.EXPENSE, 50_000, '식비', '2026-12-03')]
+    const key = (m: { y: number; m: number }) => `${m.y}-${String(m.m).padStart(2, '0')}`
+    const h = BudgetCalc.history(m => all.filter(e => e.date.startsWith(key(m))), new Set(['77']), '식비', { y: 2026, m: 12 })
+    expect(h).toEqual([[{ y: 2026, m: 11 }, 433_000], [{ y: 2026, m: 10 }, 0], [{ y: 2026, m: 9 }, 300_000], [{ y: 2026, m: 8 }, 0]])
+    expect(BudgetCalc.average(h)).toBe(183_000)
+    expect(BudgetCalc.average([[{ y: 2026, m: 1 }, 8_450]])).toBe(8_500)
+    expect(BudgetCalc.average([])).toBe(0)
+  })
+})
+
 describe('BudgetCalc', () => {
   const e = (category: string, amount: number, date: string, kind: number = Kind.EXPENSE) => ent('', kind, amount, category, date)
   it('하위 분류 포함, 이름만 비슷한 분류는 빠짐', () => {

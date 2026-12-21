@@ -357,9 +357,11 @@ export function AddPill({ label = '추가', aria, onClick }: { label?: string; a
  * 금액 · 개월 입력 창 (안드로이드 AmountSheet): 큰 숫자 + 앱 숫자판, 숫자판의 큰 버튼이 저장.
  * money 면 + − × ÷ 계산, 아니면 숫자만 (maxDigits 자리)
  */
-export function AmountSheet({ title, hint, initial, onSave, onClose, money = true, suffix = '원', maxDigits = 12, extra, check }: {
+export function AmountSheet({ title, hint, initial, onSave, onClose, money = true, suffix = '원', maxDigits = 12, extra, check, below }: {
   title: string; hint?: string; initial: number; onSave: (v: number) => void; onClose: () => void; money?: boolean; suffix?: string; maxDigits?: number
   extra?: { label: string; onClick: () => void }; check?: (v: number) => string | null
+  /** 금액 아래 덧붙이는 칸 (지금 입력한 값을 받음) */
+  below?: (v: number | null) => ComponentChildren
 }) {
   const [expr, setExpr] = useState(initial > 0 ? String(initial) : '')
   const [error, setError] = useState('')
@@ -380,6 +382,7 @@ export function AmountSheet({ title, hint, initial, onSave, onClose, money = tru
         {error ? <div class="err">{error}</div> : hint && <div class="hint">{hint}</div>}
         {extra && <button class="xbtn" onClick={extra.onClick}>{extra.label}</button>}
       </div>
+      {below?.(value)}
       <NumberPad accent="var(--pri)" ops={money} doneLabel="저장" onKey={k => {
         setError('')
         setExpr(cur => money ? press(cur, k) : k === 'C' ? '' : k === '⌫' ? cur.slice(0, -1) : (cur + k).replace(/^0+/, '').slice(0, maxDigits))

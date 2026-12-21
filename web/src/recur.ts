@@ -277,6 +277,21 @@ export const BudgetCalc = {
     for (const e of entries) if (e.kind === Kind.EXPENSE && e.category.trim()) { const r = rootOf(e.category); m.set(r, (m.get(r) ?? 0) + e.amount) }
     return [...m].filter(([k, v]) => !budgeted.has(k) && v > 0).sort((a, b) => b[1] - a[1])
   },
+  /** 분류 예산 정할 때 보는 지난 달들 (최근 달부터, 0.59.0). 내역이 하나도 없는 달은 뺌. fixedIds 는 정기지출이 만든 내역 */
+  history(monthOf: (m: YM) => Entry[], fixedIds: Set<string>, category: string, month: YM, n = 6): [YM, number][] {
+    const out: [YM, number][] = []
+    for (let k = 1; k <= n; k++) {
+      const m = addMonths(month, -k), list = monthOf(m)
+      if (list.length) out.push([m, BudgetCalc.spent(list.filter(e => !fixedIds.has(e.id)), category)])
+    }
+    return out
+  },
+  /** 평균: 10만 원 아래는 백 원, 그 위는 천 원 단위 반올림 */
+  average(rows: [YM, number][]): number {
+    if (!rows.length) return 0
+    const a = Math.floor(rows.reduce((t, r) => t + r[1], 0) / rows.length)
+    return a < 100_000 ? Math.floor((a + 50) / 100) * 100 : Math.floor((a + 500) / 1000) * 1000
+  },
 }
 
 /** 할부 이름: 내용 → 지출처 → 하위 분류 → 큰 분류 → '할부' (안드로이드 createInstallment) */

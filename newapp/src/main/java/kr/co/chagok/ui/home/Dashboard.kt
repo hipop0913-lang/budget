@@ -279,7 +279,7 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
 }
 
 /** 지출 예정 빗금 칸 */
-private fun Modifier.hatch(color: androidx.compose.ui.graphics.Color): Modifier = drawBehind {
+internal fun Modifier.hatch(color: androidx.compose.ui.graphics.Color): Modifier = drawBehind {
     drawRect(color.copy(alpha = 0.28f))
     val step = 4.dp.toPx()
     var x = -size.height

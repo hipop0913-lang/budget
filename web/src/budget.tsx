@@ -148,15 +148,51 @@ export function BudgetPage({ onBack, onRecur }: { onBack: () => void; onRecur: (
       {picking && <CategoryPicker list={s.categories.filter(c => !c.income && !c.archived)} kind={Kind.EXPENSE} onClose={() => setPicking(false)} onPick={c => { setPicking(false); setEditing(c) }} />}
       {editing !== null && (() => {
         const cur = budgets.find(b => b.category === editing)?.amount ?? 0
+        // 분류 예산은 지난 6개월 평균 한 줄 + 펼치면 달마다 가로 막대 (0.59.0 시안 ②)
+        const past = editing === '' ? [] : BudgetCalc.history(m => inRange(s.entries, periodStart(m, ms), periodEnd(m, ms)), fixedIds, editing, ym)
+        const now: [YM, number] | null = editing !== '' && from <= today ? [ym, BudgetCalc.spent(loose, editing)] : null
+        const todayDay = from <= today && today <= to ? Number(today.slice(8, 10)) : 0
         return (
           <AmountSheet title={editing === '' ? `${ym.m}월 전체 예산` : `${ym.m}월 ${editing} 예산`}
             hint={`${ym.m}월 지출 ${numFmt(editing === '' ? spentAll : BudgetCalc.spent(loose, editing))}원`} initial={cur}
             onSave={v => { saveBudget(month, editing, v); setEditing(null) }} onClose={() => setEditing(null)}
-            extra={cur > 0 ? { label: '예산 없애기', onClick: () => { deleteBudget(month, editing); setEditing(null) } } : undefined} />
+            extra={cur > 0 ? { label: '예산 없애기', onClick: () => { deleteBudget(month, editing); setEditing(null) } } : undefined}
+            below={past.length ? v => <PastMonths past={past} now={now} todayDay={todayDay} value={v} /> : undefined} />
         )
       })()}
       {askCopy && <ConfirmSheet title="지난달 예산으로 바꿀까요?" text={`${ym.m}월에 정한 예산은 ${prev.m}월 예산과 같게 바뀌어요.`} confirm="바꾸기"
         onConfirm={() => { copyBudgets(ymKey(prev), month); setAskCopy(false) }} onClose={() => setAskCopy(false)} />}
+    </div>
+  )
+}
+
+/** 지난 달 지출: 평소엔 "지난 N개월 평균" 한 줄, 누르면 달마다 가로 막대. 맨 위는 고르는 달(평균 제외). 초록 점선 = 지금 입력한 예산 (안드로이드 PastMonths) */
+function PastMonths({ past, now, todayDay, value }: { past: [YM, number][]; now: [YM, number] | null; todayDay: number; value: number | null }) {
+  const [open, setOpen] = useState(false)
+  const avg = BudgetCalc.average(past)
+  const goal = Math.max(value ?? 0, 0)
+  const max = Math.max(1, goal, now?.[1] ?? 0, ...past.map(r => r[1]))
+  const pct = (v: number) => `${Math.min(100, (v / max) * 100).toFixed(1)}%`
+  const bar = ([m, v]: [YM, number], cur: boolean) => (
+    <div class={`pm-row ${cur ? 'now' : ''}`} aria-label={`${m.m}월 ${numFmt(v)}원${cur ? ', 이번 달' : ''}`}>
+      <span class="pm-m">{m.m}월</span>
+      <div class="pm-tr"><div class="pm-bg"><i style={{ width: pct(v) }} /></div>{goal > 0 && <b class="pm-goal" style={{ left: pct(goal) }} />}</div>
+      <span class="pm-v">{numFmt(v)}</span>
+    </div>
+  )
+  const foot = now ? (todayDay > 0 ? `${now[0].m}월은 ${todayDay}일까지` : `${now[0].m}월은 평균 제외`) : ''
+  return (
+    <div class={`pm ${open ? 'open' : ''}`}>
+      <button class="pm-head" aria-label={`지난 ${past.length}개월 평균 ${numFmt(avg)}원, ${open ? '접기' : '펼치기'}`} onClick={() => setOpen(o => !o)}>
+        <span>지난 {past.length}개월 평균</span><b>{numFmt(avg)}원</b><em>{open ? '접기' : '펼치기'}</em><Icon name="right" size={12} />
+      </button>
+      {open && (
+        <div class="pm-list">
+          {now && <>{bar(now, todayDay > 0)}<div class="pm-ln" /></>}
+          {past.map(r => bar(r, false))}
+          {(goal > 0 || foot) && <div class="pm-foot">{goal > 0 && <><i />입력한 예산</>}{goal > 0 && foot ? ' · ' : ''}{foot && <span>{foot}</span>}</div>}
+        </div>
+      )}
     </div>
   )
 }

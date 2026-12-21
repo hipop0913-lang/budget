@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
@@ -66,7 +70,9 @@ import kr.co.chagok.data.EntryEntity
 import kr.co.chagok.data.Kind
 import kr.co.chagok.data.Periods
 import kr.co.chagok.ui.LedgerViewModel
+import kr.co.chagok.ui.common.AmountSheet
 import kr.co.chagok.ui.common.CategoryBadge
+import kr.co.chagok.ui.home.hatch
 import kr.co.chagok.ui.common.Icon
 import kr.co.chagok.ui.common.IconButton
 import kr.co.chagok.ui.common.Icons
@@ -93,6 +99,23 @@ object BudgetCalc {
             .map { (root, list) -> root to list.sumOf { it.amount } }
             .filter { it.second > 0 }
             .sortedByDescending { it.second }
+
+    /**
+     * 분류 예산 정할 때 보는 지난 달들 (최근 달부터, 0.53.0). 장부에 내역이 하나도 없는 달은 뺌 (쓰기 전 달이 평균을 끌어내리지 않게).
+     * monthOf 는 그 달 내역 전체, fixedIds 는 정기지출이 만든 내역 (분류별 예산과 같은 기준으로 뺌)
+     */
+    fun history(monthOf: (YearMonth) -> List<EntryEntity>, fixedIds: Set<Long>, category: String, month: YearMonth, n: Int = 6): List<Pair<YearMonth, Long>> =
+        (1..n).map { month.minusMonths(it.toLong()) }.mapNotNull { m ->
+            val list = monthOf(m)
+            if (list.isEmpty()) null else m to spent(list.filter { it.id !in fixedIds }, category)
+        }
+
+    /** 평균: 10만 원 아래는 백 원, 그 위는 천 원 단위 반올림 */
+    fun average(rows: List<Pair<YearMonth, Long>>): Long {
+        if (rows.isEmpty()) return 0
+        val a = rows.sumOf { it.second } / rows.size
+        return if (a < 100_000) (a + 50) / 100 * 100 else (a + 500) / 1000 * 1000
+    }
 
     /** 남은 날 (오늘 포함). 지난 달이면 0, 앞으로의 달이면 한 달 전체 */
     fun daysLeft(p: Periods, month: YearMonth, today: LocalDate = LocalDate.now()): Long {
@@ -182,13 +205,20 @@ fun BudgetScreen(vm: LedgerViewModel, onRecur: () -> Unit = {}, onBack: () -> Un
     }
     editing?.let { cat ->
         val current = budgets.firstOrNull { it.category == cat }?.amount ?: 0
-        AmountDialog(
+        // 분류 예산은 지난 6개월 평균 한 줄 + 펼치면 달마다 가로 막대 (0.53.0 시안 ②)
+        val past = remember(cat, data.entries, ym, vm.periods, fixedIds) {
+            if (cat.isEmpty()) emptyList() else BudgetCalc.history({ vm.inPeriod(data.entries, it) }, fixedIds, cat, ym)
+        }
+        val started = vm.periods.start(ym).toString() <= todayKey
+        val now = if (cat.isNotEmpty() && started) ym to BudgetCalc.spent(loose, cat) else null
+        val todayDay = if (started && todayKey <= vm.periods.end(ym).toString()) LocalDate.now().dayOfMonth else 0
+        AmountSheet(
             title = if (cat.isEmpty()) "${ym.monthValue}월 전체 예산" else "${ym.monthValue}월 $cat 예산",
             hint = if (cat.isEmpty()) "${ym.monthValue}월 지출 ${num(spentAll)}원" else "${ym.monthValue}월 지출 ${num(BudgetCalc.spent(loose, cat))}원",
             initial = current,
-            onSave = { vm.saveBudget(ym, cat, it); editing = null },
-            onDelete = if (current > 0) ({ vm.deleteBudget(ym, cat); editing = null }) else null,
-            onDismiss = { editing = null },
+            onSave = { vm.saveBudget(ym, cat, it); editing = null }, onDismiss = { editing = null },
+            extraLabel = if (current > 0) "예산 없애기" else null, onExtra = if (current > 0) ({ vm.deleteBudget(ym, cat); editing = null }) else null,
+            below = if (past.isEmpty()) null else ({ value -> PastMonths(past, now, todayDay, value) }),
         )
     }
     if (askCopy) kr.co.chagok.ui.common.ConfirmSheet("지난달 예산으로 바꿀까요?", "${ym.monthValue}월에 정한 예산은 ${prev.monthValue}월 예산과 같게 바뀌어요.", "바꾸기",
@@ -346,4 +376,88 @@ private fun Bar(value: Long, total: Long, modifier: Modifier, height: androidx.c
 @Composable
 fun AmountDialog(title: String, hint: String, initial: Long, onSave: (Long) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit) {
     kr.co.chagok.ui.common.AmountSheet(title, hint, initial, onSave, onDismiss, extraLabel = if (onDelete != null) "예산 없애기" else null, onExtra = onDelete)
+}
+
+/**
+ * 지난 달 지출: 평소엔 "지난 N개월 평균" 한 줄, 누르면 달마다 가로 막대 (0.53.0 시안 ②).
+ * 맨 위는 고르는 달(평균 제외, 진행 중이면 "이번 달"). 초록 점선은 지금 입력한 예산
+ */
+@Composable
+private fun PastMonths(past: List<Pair<YearMonth, Long>>, now: Pair<YearMonth, Long>?, todayDay: Int, value: Long?) {
+    val c = LocalAppColors.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    val avg = BudgetCalc.average(past)
+    val goal = (value ?: 0).coerceAtLeast(0)
+    val max = maxOf(past.maxOf { it.second }, now?.second ?: 0, goal).coerceAtLeast(1).toFloat()
+    val shape = if (open) RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp) else RoundedCornerShape(14.dp)
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Row(Modifier.fillMaxWidth().clip(shape).background(c.card2).clickable(role = Role.Button) { open = !open }
+            .semantics(mergeDescendants = true) { contentDescription = "지난 ${past.size}개월 평균 ${num(avg)}원, " + if (open) "접기" else "펼치기" }
+            .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("지난 ${past.size}개월 평균", color = c.sub, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text("${num(avg)}원", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Text(if (open) "접기" else "펼치기", color = c.mut, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+            Box(Modifier.rotate(if (open) -90f else 90f)) { Icon(Icons.Right, c.mut, 12.dp) }
+        }
+        if (!open) return@Column
+        // 작은 화면에서도 숫자판이 밀려나지 않게 펼친 칸은 높이를 묶고 넘치면 스크롤
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)).background(c.card2)
+            .heightIn(max = 250.dp).verticalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 10.dp)) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+            Spacer(Modifier.height(4.dp))
+            if (now != null) {
+                MonthBar(now.first, now.second, max, goal, todayDay > 0)
+                Box(Modifier.fillMaxWidth().padding(vertical = 3.dp).height(1.dp).background(c.line))
+            }
+            past.forEach { (m, v) -> MonthBar(m, v, max, goal, false) }
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (goal > 0) {
+                    DashLine(c.save, Modifier.width(2.dp).height(12.dp))
+                    Text("입력한 예산", color = c.save, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 5.dp))
+                }
+                val foot = buildList {
+                    if (now != null) add(if (todayDay > 0) "${now.first.monthValue}월은 ${todayDay}일까지" else "${now.first.monthValue}월은 평균 제외")
+                }.joinToString(" · ")
+                if (foot.isNotEmpty()) Text((if (goal > 0) " · " else "") + foot, color = c.mut, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthBar(m: YearMonth, v: Long, max: Float, goal: Long, now: Boolean) {
+    val c = LocalAppColors.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {
+        contentDescription = "${m.monthValue}월 ${num(v)}원" + if (now) ", 이번 달" else ""
+    }, verticalAlignment = Alignment.CenterVertically) {
+        Text("${m.monthValue}월", color = if (now) c.priInk else c.sub, fontSize = 13.5.sp, fontWeight = if (now) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.width(40.dp))
+        Box(Modifier.weight(1f).height(18.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(c.line)) {
+                val f = (v / max).coerceIn(0f, 1f)
+                if (f > 0f) Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(RoundedCornerShape(5.dp))
+                    .then(if (now) Modifier.hatch(c.pri) else Modifier.background(c.pri.copy(alpha = 0.5f))))
+            }
+            if (goal > 0) Row(Modifier.fillMaxWidth()) {
+                val g = (goal / max).coerceIn(0f, 1f)
+                if (g > 0f) Spacer(Modifier.weight(g))
+                DashLine(c.save, Modifier.width(2.dp).fillMaxHeight())
+                if (g < 1f) Spacer(Modifier.weight(1f - g))
+            }
+        }
+        Text(num(v), color = c.ink, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+            modifier = Modifier.width(80.dp).padding(start = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+    }
+}
+
+/** 세로 점선 */
+@Composable
+private fun DashLine(color: Color, modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val dash = 3.dp.toPx(); var y = 0f
+        while (y < size.height) {
+            drawLine(color, androidx.compose.ui.geometry.Offset(size.width / 2, y), androidx.compose.ui.geometry.Offset(size.width / 2, minOf(y + dash, size.height)), strokeWidth = size.width)
+            y += dash * 2
+        }
+    }
 }

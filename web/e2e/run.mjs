@@ -57,6 +57,10 @@ await env.withSecurityRulesDisabled(async ctx => {
     anchor: d0 - 2, nextDate: day(d0 - 2), mode: 'confirm', enabled: true, deleted: false, toAccount: '', note: '', counterparty: '', fee: 0, startDate: day(d0 - 2), position: 0 })
   if (d0 >= 3) await put(`households/${HID}/schedule_runs/s0_${day(d0 - 2)}`, { schedule: 's0', date: day(d0 - 2), state: 'pending', entry: '' })
   await put(`households/${HID}/budgets/${ym}_`, { month: ym, category: '', amount: 2000000 })
+  // 분류 예산 창의 지난 달 (0.59.0): 지난달 · 지지난달 식비
+  const pm = k => { const [y, m] = ym.split('-').map(Number); const t = y * 12 + m - 1 - k; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}` }
+  await e('p1', 1, 0, 412000, '식비', '장보기', '체크카드', 'A', { date: `${pm(1)}-15` })
+  await e('p2', 1, 0, 455000, '식비', '장보기', '체크카드', 'A', { date: `${pm(2)}-15` })
   await put(`households/${HID}/config/ledger`, { monthStart: 1, weekStart: 0 })
   await setDoc(doc(db, 'invites/ABCD2345'), { hid: HID, createdBy: 'A', expiresAt: Timestamp.fromMillis(now + 86400e3), householdName: '우리집', inviterName: '엄마', memberCount: 1 })
 })
@@ -487,7 +491,15 @@ try {
     if (scheme === 'light') {
       await more('예산')
       await page.getByRole('button', { name: '식비 예산 정하기' }).click()
+      // 0.59.0 시안 ②: 지난 달 평균 한 줄 → 펼치면 이번 달 + 지난 달 막대, 입력하면 초록 점선
+      const pmHead = page.locator('.pm-head')
+      check(await pmHead.getAttribute('aria-label') === '지난 2개월 평균 434,000원, 펼치기', `light: 분류 예산 창 지난 달 평균 (${await pmHead.getAttribute('aria-label')})`)
+      await pmHead.click()
+      check(await page.locator('.pm-row').count() === 3 && await page.locator('.pm-row.now').count() === 1, 'light: 펼치면 이번 달 1줄 + 지난 달 2줄')
+      check(await page.locator('.pm-goal').count() === 0, 'light: 입력 전엔 점선 없음')
       await key(['3', '0', '0', '00', '0'])
+      check(await page.locator('.pm-goal').count() === 3, 'light: 입력하면 줄마다 예산 점선')
+      await shot('b-budget-past')
       await page.getByRole('button', { name: '저장', exact: true }).click()
       await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, `households/${HID}/budgets/${ym}_${hex('식비')}`))).get('amount') === 300000), 'light: 분류 예산 → budgets/{달}_{16진수} (안드로이드 BudgetTable 과 같은 id)')
       await page.getByLabel('뒤로').click()

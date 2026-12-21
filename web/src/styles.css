@@ -869,3 +869,8 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 /* 0.58.0 달력 탭 오른쪽 아래 + 버튼 (코랄 원 56) */
 .fab { position: fixed; right: max(18px, calc((100% - 528px) / 2 + 18px)); bottom: calc(var(--navlift) + 77px); z-index: 6; width: 56px; height: 56px; border-radius: 50%;
   background: var(--pri); color: var(--on-pri); display: grid; place-items: center; box-shadow: 0 6px 16px color-mix(in srgb, var(--pri) 40%, transparent); }
+/* 0.58.1 홈 남은 예산 = 지출 예정 포함, 금액 아래 한 줄 + 막대 빗금 */
+.spend .sp-chip { display: inline-block; margin-top: 6px; padding: 3px 8px; border-radius: 8px; background: var(--pri-soft); color: var(--pri-ink); font-size: 12px; font-weight: 700; }
+.spend .sp-bar .track { display: flex; }
+.spend .sp-bar .track > div { border-radius: 0; flex: none; }
+.spend .sp-bar .track > div.ahead { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--pri) 55%, transparent) 0 3px, color-mix(in srgb, var(--pri) 28%, transparent) 3px 6px); }

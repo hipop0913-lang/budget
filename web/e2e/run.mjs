@@ -120,7 +120,8 @@ try {
     await page.waitForTimeout(400)
     check((await page.locator('nav.nav').textContent()).replace(/\s/g, '') === '홈달력통계자산' && await page.locator('.fab').count() === 0, `${scheme}: 하단 탭 '홈 · 달력 · 통계 · 자산', 홈엔 + 버튼 없음`)
     // 0.57.0 시안 ②: 남은 예산 크게 + 오른쪽 하루 권장, 아래 지출 · 예산 · 남은 날 · 지출 예정 (펼치기 없음)
-    check(/^(남은 예산|예산 초과)$/.test(await page.locator('.spend .sp-head .lbl').textContent()), `${scheme}: 홈 카드 제목은 남은 예산`)
+    check(/^(남은 예산|예산 초과 예상)$/.test(await page.locator('.spend .sp-head .lbl').textContent()), `${scheme}: 홈 카드 제목은 남은 예산`)
+    check(await page.locator('.spend .sp-bar .ahead').count() === 1, `${scheme}: 막대에 지출 예정 빗금 칸`)
     check(await page.locator('.spend .cmp.day .l').textContent() === '하루 권장', `${scheme}: 오른쪽 칸 '하루 권장'`)
     const perDay = +(await page.locator('.spend .cmp.day .v').textContent()).replace(/[^\d]/g, '')
     const dayCol = await page.locator('.spend .cmp.day .v').evaluate(el => getComputedStyle(el).color)
@@ -135,7 +136,7 @@ try {
     }
     if (scheme === 'light') await shot('4h-home')
     // 0.56.0: 지출 예정 목록 제목 옆 '이번 달 N원' = 위 카드 '지출 예정' (미리 적은 내역도 목록에)
-    const cardAhead = ((await page.locator('.spend .sp-stat.mid').textContent()).match(/지출 예정(약 )?([\d,]+)원/) ?? [])[2]
+    const cardAhead = ((await page.locator('.spend .sp-chip').textContent()).match(/^지출 예정 (약 )?([\d,]+)원 포함$/) ?? [])[2]
     const secAhead = ((await page.locator('.dsec .dtotal').textContent().catch(() => '')).match(/이번 달 (약 )?([\d,]+)원/) ?? [])[2]
     check(!!cardAhead && cardAhead === secAhead, `${scheme}: 지출 예정 목록 합계 = 카드 지출 예정 (${cardAhead} / ${secAhead})`)
     if (+today.slice(8, 10) <= 25) check(await page.locator('.dsec .drow', { hasText: '유산균(2/2)' }).locator('.chip-g').count() === 1, `${scheme}: 미리 적은 유산균도 지출 예정에 '미리 적음'`)

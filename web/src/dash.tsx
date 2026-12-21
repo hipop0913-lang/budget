@@ -137,15 +137,20 @@ function SpendCard({ b, cmp, current, future, month, onBudget }: {
       <div class="sp-none"><span class="grow sub">예산 없음</span><b>예산 정하기</b></div>
     </div>
   )
-  const used = b.usedPct ?? 0
-  const left = b.left ?? 0
+  const plan = current || future
+  // 0.58.1 시안 ③: 이번 · 다음 달 남은 예산은 지출 예정까지 뺀 금액, 금액 아래 '지출 예정 약 N원 포함'
+  const left = (plan ? b.usable : b.left) ?? 0
+  const ahead = plan ? b.upcoming : 0
   const per = b.perDay ?? 0
+  const spentW = Math.min(100, (b.spent * 100) / b.budget)
+  const aheadW = Math.min(100 - spentW, (ahead * 100) / b.budget)
   return (
     <div class="card spend" role="button" tabIndex={0} onClick={onBudget}>
       <div class="sp-head">
         <div class="grow">
-          <div class="lbl">{left >= 0 ? '남은 예산' : '예산 초과'}</div>
+          <div class="lbl">{left >= 0 ? '남은 예산' : ahead > 0 ? '예산 초과 예상' : '예산 초과'}</div>
           <div class={`sp-amt ${left >= 0 ? 'ink' : ''} ${numFmt(Math.abs(left)).length > 9 ? 'sm' : ''}`}>{numFmt(Math.abs(left))}원</div>
+          {ahead > 0 && <div class="sp-chip">지출 예정 {b.upcomingApprox ? '약 ' : ''}{numFmt(ahead)}원 포함</div>}
         </div>
         {current ? (
           <div class="cmp day">
@@ -154,15 +159,14 @@ function SpendCard({ b, cmp, current, future, month, onBudget }: {
           </div>
         ) : cmpBox}
       </div>
-      <div class="sp-bar"><div class="track"><div style={{ width: used > 0 ? `${Math.min(100, Math.max(2, used))}%` : '0' }} /></div></div>
+      <div class="sp-bar"><div class="track">
+        {spentW > 0 && <div style={{ width: `${Math.max(2, spentW)}%` }} />}
+        {aheadW > 0 && <div class="ahead" style={{ width: `${Math.max(2, aheadW)}%` }} />}
+      </div></div>
       <div class="sp-foot">
         <span class="grow ell">지출 {numFmt(b.spent)}원 · {b.fromCategories ? '분류 예산 합계' : '예산'} {numFmt(b.budget)}원</span>
         {current && b.daysLeft !== null && <span>{b.daysLeft}일 남음</span>}
       </div>
-      {(current || future) && <>
-        <div class="sp-line" />
-        <div class="sp-stat mid"><span>지출 예정</span><b>{b.upcomingApprox ? '약 ' : ''}{numFmt(b.upcoming)}원</b></div>
-      </>}
     </div>
   )
 }

@@ -765,8 +765,8 @@ class ScreenshotTest {
         org.junit.Assert.assertTrue(rule.onAllNodesWithText("1,284,500원", substring = true).fetchSemanticsNodes().isNotEmpty()) // 달력 탭에도 같은 합계
         if (java.time.LocalDate.now() == java.time.LocalDate.of(2026, 12, 8)) {
             // 명세 3.2 예시 숫자
-            // 0.51.0 시안 ②: 남은 예산 크게 + 하루 권장 (= (남은 예산 − 지출 예정) ÷ 남은 날)
-            rule.onNodeWithContentDescription("남은 예산 1,215,500원, 하루 권장 38,833원, 24일 남음", substring = true).assertExists()
+            // 0.52.1 시안 ③: 남은 예산은 지출 예정까지 뺀 금액 + 하루 권장 (= 남은 예산 ÷ 남은 날)
+            rule.onNodeWithContentDescription("남은 예산 932,000원, 지출 예정 283,500원 포함, 하루 권장 38,833원, 24일 남음", substring = true).assertExists()
         }
         rule.onAllNodesWithText("확인할 거래 알림").onFirst().assertExists()
         rule.onAllNodesWithText("인터넷 요금").onFirst().assertExists()

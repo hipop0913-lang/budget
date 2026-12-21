@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -237,13 +239,18 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
             }
             return@Column
         }
-        val left = b.left ?: 0
+        val plan = current || future
+        // 0.52.1 시안 ③: 이번 · 다음 달 남은 예산은 지출 예정까지 뺀 금액, 금액 아래 '지출 예정 약 N원 포함'
+        val left = (if (plan) b.usable else b.left) ?: 0
+        val ahead = if (plan) b.upcoming else 0L
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                Text(if (left >= 0) "남은 예산" else "예산 초과", color = c.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(if (left >= 0) "남은 예산" else if (ahead > 0) "예산 초과 예상" else "예산 초과", color = c.sub, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 val v = num(kotlin.math.abs(left))
                 Text(v + "원", color = if (left >= 0) c.ink else c.pri, fontSize = if (v.length <= 9) 30.sp else 26.sp, fontWeight = FontWeight.Black, maxLines = 1,
                     modifier = Modifier.padding(top = 2.dp))
+                if (ahead > 0) Text("지출 예정 ${if (b.upcomingApprox) "약 " else ""}${num(ahead)}원 포함", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).background(c.priSoft).padding(horizontal = 8.dp, vertical = 3.dp))
             }
             if (current) {
                 Column(Modifier.padding(start = 8.dp).widthIn(min = 112.dp).clip(RoundedCornerShape(12.dp)).background(c.card2).padding(horizontal = 12.dp, vertical = 8.dp)
@@ -253,27 +260,42 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
                 }
             } else cmpBox()
         }
-        val pct = b.usedPct ?: 0.0
-        Box(Modifier.fillMaxWidth().padding(top = 14.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(c.card2)) {
-            if (pct > 0) Box(Modifier.fillMaxWidth((pct / 100).toFloat().coerceIn(0.02f, 1f)).height(12.dp).clip(RoundedCornerShape(6.dp)).background(c.pri))
+        // 막대: 지출(코랄) + 지출 예정(빗금)
+        val budget = b.budget.toFloat().coerceAtLeast(1f)
+        val spentF = (b.spent / budget).coerceIn(0f, 1f)
+        val aheadF = (ahead / budget).coerceIn(0f, 1f - spentF)
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(c.card2)) {
+            if (spentF > 0f) Box(Modifier.fillMaxHeight().weight(spentF.coerceAtLeast(0.02f)).background(c.pri))
+            if (aheadF > 0f) Box(Modifier.fillMaxHeight().weight(aheadF.coerceAtLeast(0.02f)).hatch(c.pri))
+            val rest = 1f - spentF.coerceAtLeast(if (spentF > 0f) 0.02f else 0f) - aheadF.coerceAtLeast(if (aheadF > 0f) 0.02f else 0f)
+            if (rest > 0.001f) Spacer(Modifier.weight(rest))
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("지출 ${num(b.spent)}원 · ${if (b.fromCategories) "분류 예산 합계" else "예산"} ${num(b.budget)}원", color = c.sub, fontSize = 13.sp,
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (current && b.daysLeft != null) Text("${b.daysLeft}일 남음", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
         }
-        if (current || future) {
-            Box(Modifier.fillMaxWidth().padding(top = 14.dp).height(1.dp).background(c.line))
-            Stat("지출 예정", (if (b.upcomingApprox) "약 " else "") + num(b.upcoming) + "원", c.ink, mid = true)
-        }
+    }
+}
+
+/** 지출 예정 빗금 칸 */
+private fun Modifier.hatch(color: androidx.compose.ui.graphics.Color): Modifier = drawBehind {
+    drawRect(color.copy(alpha = 0.28f))
+    val step = 4.dp.toPx()
+    var x = -size.height
+    while (x < size.width) {
+        drawLine(color.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(x, size.height), androidx.compose.ui.geometry.Offset(x + size.height, 0f), strokeWidth = step * 0.9f)
+        x += step * 2
     }
 }
 
 /** 홈 지출 카드 읽어 주기 */
 private fun budgetSpeech(b: Insights.Budget, current: Boolean): String {
     if (b.budget == null) return "지출 ${num(b.spent)}원, 예산 없음, 눌러서 예산 정하기"
-    val left = b.left ?: 0
+    val plan = b.usable != null && b.upcoming > 0
+    val left = (if (current) b.usable else b.left) ?: 0
     return (if (left >= 0) "남은 예산 ${num(left)}원" else "예산 초과 ${num(-left)}원") +
+        (if (current && plan) ", 지출 예정 ${num(b.upcoming)}원 포함" else "") +
         (if (current) ", 하루 권장 ${num(b.perDay ?: 0)}원" + (b.daysLeft?.let { ", ${it}일 남음" } ?: "") else "") +
         ", 지출 ${num(b.spent)}원, 예산 ${num(b.budget)}원, 눌러서 예산 보기"
 }
@@ -284,15 +306,6 @@ internal fun warnColor(c: kr.co.chagok.ui.theme.AppColors) = if (c.dark) android
 /** 이번 기간 아직 내역이 안 된 정기 · 할부 지출 (지금 · 다음 기간만). 홈 지출 카드와 목록 탭 요약이 같이 씀 */
 internal fun waitingExpenses(plan: kr.co.chagok.ui.recur.Plan, start: LocalDate, end: LocalDate, active: Boolean): List<PlanItem> =
     if (active) plan.items.filter { it.status in WAITING && it.kind == Kind.EXPENSE && !it.written && !it.date.isBefore(start) && !it.date.isAfter(end) } else emptyList()
-
-@Composable
-private fun Stat(label: String, value: String, color: androidx.compose.ui.graphics.Color, big: Boolean = false, mid: Boolean = false) {
-    val c = LocalAppColors.current
-    Row(Modifier.fillMaxWidth().padding(top = if (big || mid) 14.dp else 0.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = if (big) c.ink else c.sub, fontSize = if (big) 16.sp else 14.sp, fontWeight = if (big) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f))
-        Text(value, color = color, fontSize = if (big) 20.sp else 15.sp, fontWeight = if (big) FontWeight.ExtraBold else FontWeight.Bold)
-    }
-}
 
 @Composable
 private fun Section(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, more: String, onMore: () -> Unit, badge: String = "", total: String = "", content: @Composable () -> Unit) {

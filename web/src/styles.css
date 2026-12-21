@@ -898,3 +898,16 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .pm-foot { display: flex; align-items: center; margin-top: 6px; font-size: 12px; color: var(--save); font-weight: 700; white-space: pre; }
 .pm-foot i { width: 0; height: 12px; border-left: 2px dashed var(--save); margin-right: 5px; }
 .pm-foot span { color: var(--mut); font-weight: 400; }
+
+/* 홈 정리 (0.60.0 시안 ①): 지출 예정 포함은 회색 글자, 날짜 칸, 더 보기 가운데 */
+.spend .sp-chip { display: block; margin-top: 4px; padding: 0; border-radius: 0; background: none; color: var(--sub); font-size: 13px; font-weight: 500; }
+.spend .sp-bar .track { height: 8px; border-radius: 4px; }
+.dsec { padding-top: 4px; }
+.dsec h2 { margin-left: 0; }
+.dsec .more .dtotal { margin: 0; color: var(--sub); font-size: 13px; font-weight: 700; }
+.drow .dbox { flex-direction: column; gap: 0; display: flex; align-items: center; justify-content: center; }
+.drow .dbox b { font-size: 15px; font-weight: 800; color: var(--ink); line-height: 1; }
+.drow .dbox i { font-style: normal; font-size: 10px; color: var(--mut); margin-top: 3px; line-height: 1; }
+.drow .dbox.w { background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.drow .dbox.w b, .drow .dbox.w i { color: var(--warn); }
+.dsec .dmore { text-align: center; }

@@ -6,7 +6,7 @@ import { useAssetNames, useIcons } from './home'
 import { InboxBanner } from './inbox'
 import { BudgetInfo, Compare, budgetInfo, compare, pctLabel } from './insights'
 import { Entry, Kind, YM, addDays, daysBetween, expenseAmount, inRange, numFmt, periodEnd, periodOf, periodStart, rootOf, rowNote, rowTitle, todaySeoul, ymKey } from './model'
-import { Badge, Icon, IconName, Sheet, useOwnership, useStore } from './parts'
+import { Badge, Icon, Sheet, useOwnership, useStore } from './parts'
 import { PlanCalc, PlanItem, PlanStatus, upcomingRows } from './recur'
 import { moveMonth, showMonth, useView } from './view'
 
@@ -58,7 +58,6 @@ export function Dashboard({ onSearch, onInbox, onMore, onBudget, onRecur, onOccu
     [s.entries, ymKey(month), ms, today])
   // 지출 예정(정기·할부): 오늘부터 40일 안, 가까운 3건. 날짜가 지났는데 입력 안 한 것은 '미확인'
   const ahead = useMemo(() => PlanCalc.plan(r, today, addDays(today, 40), today).items.filter(i => WAITING.includes(i.status) && i.kind !== Kind.INCOME), [r, today])
-  const unconfirmed = ahead.filter(i => i.status === 'CONFIRM' && i.date < today).length
   // 이번 달 지출 예정 = 위 카드 '지출 예정'과 같은 돈: 아직 내역이 안 된 정기 · 할부 + 앞날짜로 미리 적은 내역 (0.56.0)
   const nowStart = periodStart(periodOf(today, ms), ms), nowEnd = periodEnd(periodOf(today, ms), ms)
   const nowWaiting = useMemo(() => waitingExpenses(PlanCalc.plan(r, nowStart, nowEnd, today).items, nowStart, nowEnd, true), [r, nowStart, nowEnd, today])
@@ -90,15 +89,15 @@ export function Dashboard({ onSearch, onInbox, onMore, onBudget, onRecur, onOccu
       </div>
       <SpendCard b={b} cmp={cmp} current={current} future={future} month={month} onBudget={onBudget} />
       <InboxBanner onOpen={onInbox} />
-      <Section title="지출 예정" icon="calendar" onMore={onRecur} badge={unconfirmed > 0 ? `미확인 ${unconfirmed}` : ''}
-        total={soonSum > 0 ? `이번 달 ${soonApprox ? '약 ' : ''}${numFmt(soonSum)}원` : ''}>
+      {/* 0.60.0 시안 ①: 아이콘 · 미확인 배지 · 빨간 합계 줄 대신 제목 오른쪽에 이번 달 합계, 미확인은 날짜 칸 색 */}
+      <Section title="지출 예정" onMore={onRecur} total={soonSum > 0 ? `이번 달 ${soonApprox ? '약 ' : ''}${numFmt(soonSum)}원` : ''}>
         {!soon.rows.length && <div class="dempty">예정된 정기지출 · 할부가 없어요</div>}
         {soon.rows.map(x => x.next === 'head' ? <div key="next" class="dnext">{nextLabel}</div>
           : x.entry ? <LaterRow key={x.entry.id} e={x.entry} today={today} onClick={() => onEdit(x.entry!)} />
           : <UpcomingRow key={x.item!.date + x.item!.title + x.item!.sub} p={x.item!} today={today} dim={x.next === 'row'} onClick={() => onOccurrence(x.item!)} />)}
-        {soon.more > 0 && <button class="dmore" onClick={onRecur}>이번 달 {soon.more}건 더 있어요</button>}
+        {soon.more > 0 && <button class="dmore" onClick={onRecur}>{soon.more}건 더 보기</button>}
       </Section>
-      <Section title="최근 내역" icon="rows" onMore={onAll}>
+      <Section title="최근 내역" onMore={onAll}>
         {!recent.length && <div class="dempty">{future ? '아직 오지 않은 달이에요' : '이 달에는 기록이 없어요. 아래 + 로 남겨 보세요'}</div>}
         {recent.map(e => <RecentRow key={e.id} e={e} icon={iconOf(e)} onClick={() => onEdit(e)} />)}
       </Section>
@@ -152,7 +151,8 @@ function SpendCard({ b, cmp, current, future, month, onBudget }: {
           <div class={`sp-amt ${left >= 0 ? 'ink' : ''} ${numFmt(Math.abs(left)).length > 9 ? 'sm' : ''}`}>{numFmt(Math.abs(left))}원</div>
           {ahead > 0 && <div class="sp-chip">지출 예정 {b.upcomingApprox ? '약 ' : ''}{numFmt(ahead)}원 포함</div>}
         </div>
-        {current ? (
+        {/* 넘으면 하루 권장 칸은 숨김 (0.60.0) */}
+        {current ? left >= 0 && (
           <div class="cmp day">
             <div class="l">하루 권장</div>
             <div class="v" style={{ color: per > 0 ? 'var(--save)' : 'var(--sub)' }}>{numFmt(per)}원</div>
@@ -171,17 +171,14 @@ function SpendCard({ b, cmp, current, future, month, onBudget }: {
   )
 }
 
-function Section({ title, icon, onMore, badge = '', total = '', children }: { title: string; icon: IconName; onMore: () => void; badge?: string; total?: string; children: preact.ComponentChildren }) {
+function Section({ title, onMore, total = '', children }: { title: string; onMore: () => void; total?: string; children: preact.ComponentChildren }) {
   return (
     <section class="card dsec">
       <div class="hd">
-        <Icon name={icon} size={20} color="var(--ink)" />
         <h2>{title}</h2>
-        {badge && <span class="badge-w">{badge}</span>}
         <span class="grow" />
-        <button class="more" aria-label={`${title} 전체 보기`} onClick={onMore}>전체 보기</button>
+        <button class="more" aria-label={`${title} ${total ? total + ', ' : ''}전체 보기`} onClick={onMore}>{total ? <><span class="dtotal">{total}</span> ›</> : '전체 보기'}</button>
       </div>
-      {total && <div class="dtotal">{total}</div>}
       <div class="bd">{children}</div>
     </section>
   )
@@ -193,29 +190,34 @@ function LaterRow({ e, today, onClick }: { e: Entry; today: string; onClick: () 
   const note = rowNote(e)
   return (
     <button class="drow" onClick={onClick}>
-      <span class="ib"><Icon name="rows" size={20} color="var(--sub)" /></span>
+      <DayBox date={e.date} />
       <span class="grow">
-        <span class="t"><span class="ell">{title}</span><span class="chip-g">미리 입력</span></span>
-        <span class="m">{+e.date.slice(5, 7)}월 {+e.date.slice(8)}일 (D-{d})</span>
+        <span class="t"><span class="ell">{title}</span></span>
+        <span class="m">미리 입력 · D-{d}</span>
       </span>
       <span class="aw">{note && <span class="anote ell">{note}</span>}<b class="a">{numFmt(expenseAmount(e))}원</b></span>
     </button>
   )
 }
 
+/** 날짜 칸 (0.60.0): 날짜 + 요일, 날짜가 지났는데 확인 안 했으면 주황 칸에 '지남' */
+function DayBox({ date, overdue = false }: { date: string; overdue?: boolean }) {
+  const wd = '일월화수목금토'[new Date(`${date}T00:00:00`).getDay()]
+  return <span class={`ib dbox ${overdue ? 'w' : ''}`} aria-hidden="true"><b>{+date.slice(8)}</b><i>{overdue ? '지남' : wd}</i></span>
+}
+
 function UpcomingRow({ p, today, onClick, dim = false }: { p: PlanItem; today: string; onClick: () => void; dim?: boolean }) {
   const d = daysBetween(today, p.date)
   const overdue = p.status === 'CONFIRM' && d < 0
   const dday = overdue ? `${-d}일 지남` : p.status === 'CONFIRM' && d <= 0 ? '확인 필요' : d === 0 ? '오늘' : d > 0 ? `D-${d}` : ''
-  const md = `${+p.date.slice(5, 7)}월 ${+p.date.slice(8)}일`
   const own = useOwnership()
   const who = p.schedule ? own.scheduleOwner(p.schedule) : null
   return (
     <button class={`drow ${dim ? 'dim' : ''}`} onClick={onClick}>
-      <span class="ib"><Icon name="repeat" size={20} color="var(--sub)" /></span>
+      <DayBox date={p.date} overdue={overdue} />
       <span class="grow">
-        <span class="t"><span class="ell">{p.title}</span>{overdue && <span class="chip-w">미확인</span>}</span>
-        <span class="m">{overdue ? `${md} · ${dday}` : `${md} (${dday})`}{who ? ` · ${who}` : ''}</span>
+        <span class="t"><span class="ell">{p.title}</span></span>
+        <span class="m ell">{[overdue ? '확인 필요' : dday, who].filter(Boolean).join(' · ')}</span>
       </span>
       <b class="a">{p.approx ? '약 ' : ''}{numFmt(p.amount)}원</b>
     </button>

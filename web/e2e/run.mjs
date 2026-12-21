@@ -134,16 +134,18 @@ try {
     check(/^지출 [\d,]+원 · 예산 [\d,]+원\d+일 남음$/.test(foot), `${scheme}: '지출 N원 · 예산 N원' + 'N일 남음' (${foot})`)
     check(await page.locator('.sp-use').count() === 0 && !(await page.locator('.spend').textContent()).includes('사용 가능'), `${scheme}: '사용 가능 금액' 줄 없음`)
     if (d0 >= 3) {
-      check(await page.locator('.dsec .badge-w').textContent() === '미확인 1' && await page.locator('.drow', { hasText: '정수기 구독료' }).locator('.chip-w').count() === 1,
-        `${scheme}: 지출 예정에 '미확인 1' · 줄에 미확인 표시`)
-      check((await page.locator('.drow', { hasText: '정수기 구독료' }).first().textContent()).includes('2일 지남'), `${scheme}: 미확인 줄은 'N일 지남'`)
+      // 0.60.0 시안 ①: 미확인은 배지 대신 날짜 칸을 주황으로 + '지남', 아래 줄 '확인 필요'
+      check(await page.locator('.dsec .badge-w').count() === 0 && await page.locator('.dsec .chip-w').count() === 0 && await page.locator('.dsec .dbox.w').count() === 1,
+        `${scheme}: 지출 예정 미확인은 날짜 칸 색 하나 (배지 없음)`)
+      const od = await page.locator('.drow', { hasText: '정수기 구독료' }).first().textContent()
+      check(od.includes('지남') && od.includes('확인 필요'), `${scheme}: 미확인 줄은 '지남' 날짜 칸 + '확인 필요' (${od})`)
     }
     if (scheme === 'light') await shot('4h-home')
     // 0.56.0: 지출 예정 목록 제목 옆 '이번 달 N원' = 위 카드 '지출 예정' (미리 적은 내역도 목록에)
     const cardAhead = ((await page.locator('.spend .sp-chip').textContent()).match(/^지출 예정 (약 )?([\d,]+)원 포함$/) ?? [])[2]
     const secAhead = ((await page.locator('.dsec .dtotal').textContent().catch(() => '')).match(/이번 달 (약 )?([\d,]+)원/) ?? [])[2]
     check(!!cardAhead && cardAhead === secAhead, `${scheme}: 지출 예정 목록 합계 = 카드 지출 예정 (${cardAhead} / ${secAhead})`)
-    if (+today.slice(8, 10) <= 25) check(await page.locator('.dsec .drow', { hasText: '유산균(2/2)' }).locator('.chip-g').count() === 1, `${scheme}: 미리 적은 유산균도 지출 예정에 '미리 적음'`)
+    if (+today.slice(8, 10) <= 25) check((await page.locator('.dsec .drow', { hasText: '유산균(2/2)' }).textContent()).includes('미리 입력 · D-5'), `${scheme}: 미리 적은 유산균도 지출 예정에 '미리 입력 · D-5'`)
     const homeSpent = (foot.match(/^지출 ([\d,]+)원/) ?? [])[1]
     await page.getByRole('button', { name: /^더보기/ }).click()
     await page.getByText('정기·할부').waitFor()
@@ -785,7 +787,7 @@ try {
         const en = run.get('entry') ? await getDoc(doc(fs, `households/${HID}/entries/${run.get('entry')}`)) : null
         return run.get('state') === 'done' && sc.get('counterparty') === '코웨이' && sc.get('name') === '정수기 구독료' && en?.get('amount') === 48900 && en?.get('time') === '09:02'
       }), "dark: 연결 → 회차 입력됨 · 정기지출 거래처에 '코웨이' 기억 · 실제 시각")
-      check(await page.locator('.drow', { hasText: '정수기 구독료' }).locator('.chip-w').count() === 0, 'dark: 연결하면 미확인 표시가 사라짐')
+      check(await page.locator('.drow', { hasText: '정수기 구독료' }).locator('.dbox.w').count() === 0, 'dark: 연결하면 미확인 표시가 사라짐')
       // 누구 것 (0.52.0): 정기지출을 엄마 것으로 → 엄마 카드도 고를 수 있고, 서버 owner, 목록 · 홈에 이름
       await more('정기·할부')
       await page.locator('button.prow', { hasText: '정수기 구독료' }).click()

@@ -132,10 +132,6 @@ fun Dashboard(
         val t = today.toString()
         vm.inPeriod(data.entries, month).filter { it.date <= t }.take(5)
     }
-    // 확인 안 한 정기지출 (날짜가 지났는데 아직 입력 안 함): 지출 예정에서 '미확인'으로 표시 (0.44.0 시안 ①)
-    val unconfirmed = remember(recur, today) {
-        PlanCalc.plan(recur, today, today.plusDays(40), today).items.count { it.status == PlanStatus.CONFIRM && it.date.isBefore(today) && it.kind != Kind.INCOME }
-    }
     val icons = remember(data.categories) { data.categories.filter { it.isRoot }.associate { (if (it.income) "1:" else "0:") + it.name to it.icon } }
 
     LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 104.dp)) {
@@ -174,7 +170,8 @@ fun Dashboard(
         if (pending.isNotEmpty()) item { InboxBanner(pending.size, onInbox) }
         // 5) 지출 예정(정기·할부)
         item {
-            Section("지출 예정", Icons.Calendar, "전체 보기", onRecur, badge = if (unconfirmed > 0) "미확인 $unconfirmed" else "", total = soonTotal) {
+            // 0.54.0 시안 ①: 아이콘 · 미확인 배지 · 빨간 합계 줄 대신 제목 오른쪽에 이번 달 합계, 미확인은 날짜 칸 색
+            Section("지출 예정", onRecur, total = soonTotal) {
                 if (soon.rows.isEmpty()) Text("예정된 정기지출 · 할부가 없어요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
                 var prevHead = false
                 soon.rows.forEachIndexed { i, x ->
@@ -186,13 +183,13 @@ fun Dashboard(
                         x.item != null -> UpcomingRow(x.item, today, dim = x.next == SoonKind.ROW) { onOccurrence(x.item) }
                     }
                 }
-                if (soon.more > 0) Text("이번 달 ${soon.more}건 더 있어요", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onRecur).padding(vertical = 12.dp))
+                if (soon.more > 0) { Line(); Text("${soon.more}건 더 보기", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onRecur).padding(vertical = 12.dp)) }
             }
         }
         // 6) 최근 내역
         item {
-            Section("최근 내역", Icons.Rows, "전체 보기", onAllEntries) {
+            Section("최근 내역", onAllEntries) {
                 if (recent.isEmpty()) Text(if (future) "아직 오지 않은 달이에요" else "이 달에는 기록이 없어요. 아래 + 로 남겨 보세요", color = c.sub, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
                 recent.forEachIndexed { i, e -> if (i > 0) Line(); RecentRow(e, icons[(if (e.kind == Kind.INCOME) "1:" else "0:") + e.rootCategory] ?: "") { onEdit(e) } }
             }
@@ -249,11 +246,13 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
                 val v = num(kotlin.math.abs(left))
                 Text(v + "원", color = if (left >= 0) c.ink else c.pri, fontSize = if (v.length <= 9) 30.sp else 26.sp, fontWeight = FontWeight.Black, maxLines = 1,
                     modifier = Modifier.padding(top = 2.dp))
-                if (ahead > 0) Text("지출 예정 ${if (b.upcomingApprox) "약 " else ""}${num(ahead)}원 포함", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).background(c.priSoft).padding(horizontal = 8.dp, vertical = 3.dp))
+                // 0.54.0 시안 ①: 빨강은 큰 숫자 하나만, 지출 예정 포함은 회색 글자
+                if (ahead > 0) Text("지출 예정 ${if (b.upcomingApprox) "약 " else ""}${num(ahead)}원 포함", color = c.sub, fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 4.dp))
             }
+            // 넘으면 하루 권장 칸은 숨김 (0.54.0)
             if (current) {
-                Column(Modifier.padding(start = 8.dp).widthIn(min = 112.dp).clip(RoundedCornerShape(12.dp)).background(c.card2).padding(horizontal = 12.dp, vertical = 8.dp)
+                if (left >= 0) Column(Modifier.padding(start = 8.dp).widthIn(min = 112.dp).clip(RoundedCornerShape(12.dp)).background(c.card2).padding(horizontal = 12.dp, vertical = 8.dp)
                     .semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.End) {
                     Text("하루 권장", color = c.sub, fontSize = 12.sp)
                     Text(num(b.perDay ?: 0) + "원", color = if ((b.perDay ?: 0) > 0) c.save else c.sub, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
@@ -264,7 +263,7 @@ private fun SpendCard(b: Insights.Budget, cmp: Insights.Compare, current: Boolea
         val budget = b.budget.toFloat().coerceAtLeast(1f)
         val spentF = (b.spent / budget).coerceIn(0f, 1f)
         val aheadF = (ahead / budget).coerceIn(0f, 1f - spentF)
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(c.card2)) {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.card2)) {
             if (spentF > 0f) Box(Modifier.fillMaxHeight().weight(spentF.coerceAtLeast(0.02f)).background(c.pri))
             if (aheadF > 0f) Box(Modifier.fillMaxHeight().weight(aheadF.coerceAtLeast(0.02f)).hatch(c.pri))
             val rest = 1f - spentF.coerceAtLeast(if (spentF > 0f) 0.02f else 0f) - aheadF.coerceAtLeast(if (aheadF > 0f) 0.02f else 0f)
@@ -308,20 +307,18 @@ internal fun waitingExpenses(plan: kr.co.chagok.ui.recur.Plan, start: LocalDate,
     if (active) plan.items.filter { it.status in WAITING && it.kind == Kind.EXPENSE && !it.written && !it.date.isBefore(start) && !it.date.isAfter(end) } else emptyList()
 
 @Composable
-private fun Section(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, more: String, onMore: () -> Unit, badge: String = "", total: String = "", content: @Composable () -> Unit) {
+private fun Section(title: String, onMore: () -> Unit, total: String = "", content: @Composable () -> Unit) {
     val c = LocalAppColors.current
     // 여백 (0.49.5): 보이는 안쪽 여백 위 · 아래 · 좌우 16 (제목 줄은 누르기 쉽게 48 높이라 위는 4만)
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c, 18.dp).padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, c.ink, 20.dp)
-            Text(title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp).semantics { heading() })
-            if (badge.isNotEmpty()) Text(badge, color = warnColor(c), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
+            Text(title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.semantics { heading() })
             Spacer(Modifier.weight(1f))
-            Text(more, color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            // 합계가 있으면 '이번 달 약 N원 ›', 없으면 '전체 보기' (0.54.0)
+            Text(if (total.isNotEmpty()) "$total ›" else "전체 보기", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onMore).padding(horizontal = 8.dp, vertical = 15.dp)
-                    .semantics { contentDescription = "$title $more" })
+                    .semantics { contentDescription = "$title " + (if (total.isNotEmpty()) "$total, " else "") + "전체 보기" })
         }
-        if (total.isNotEmpty()) Text(total, color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 28.dp).offset(y = (-8).dp))
         Column(Modifier.padding(end = 8.dp)) { content() }
     }
 }
@@ -353,20 +350,29 @@ private fun LaterRow(e: EntryEntity, today: LocalDate, onClick: () -> Unit) {
     val d = java.time.temporal.ChronoUnit.DAYS.between(today, date)
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp)
         .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.card2), contentAlignment = Alignment.Center) { Icon(Icons.Rows, c.sub, 20.dp) }
+        DayBox(date, false)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(rowTitle(e, e.category.ifBlank { "내역" }), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(5.dp)).background(c.card2).padding(horizontal = 5.dp, vertical = 2.dp)) {
-                    Text("미리 입력", color = c.sub, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
-                        style = androidx.compose.ui.text.TextStyle(lineHeight = 11.sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
-                            androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both)))
-                }
-            }
-            Text("${date.monthValue}월 ${date.dayOfMonth}일 (D-$d)", color = c.sub, fontSize = 13.sp, maxLines = 1)
+            Text(rowTitle(e, e.category.ifBlank { "내역" }), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("미리 입력 · D-$d", color = c.sub, fontSize = 13.sp, maxLines = 1)
         }
         AmountWithNote(rowNote(e), num(e.expenseAmount) + "원", c.ink, Modifier.padding(start = 8.dp))
+    }
+}
+
+/** 날짜 칸 (0.54.0): 날짜 + 요일. 날짜가 지났는데 확인 안 했으면 주황 칸에 '지남' */
+@Composable
+private fun DayBox(date: LocalDate, overdue: Boolean) {
+    val c = LocalAppColors.current
+    val w = warnColor(c)
+    Column(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (overdue) w.copy(alpha = 0.16f) else c.card2),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text("${date.dayOfMonth}", color = if (overdue) w else c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+            style = androidx.compose.ui.text.TextStyle(lineHeight = 15.sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both)))
+        Text(if (overdue) "지남" else "일월화수목금토"[date.dayOfWeek.value % 7].toString(), color = if (overdue) w else c.mut, fontSize = 10.sp,
+            modifier = Modifier.padding(top = 3.dp),
+            style = androidx.compose.ui.text.TextStyle(lineHeight = 10.sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both)))
     }
 }
 
@@ -379,19 +385,12 @@ private fun UpcomingRow(p: PlanItem, today: LocalDate, dim: Boolean = false, onC
     val dday = when { overdue -> "${-d}일 지남"; p.status == PlanStatus.CONFIRM && d <= 0 -> "확인 필요"; d == 0L -> "오늘"; d > 0 -> "D-$d"; else -> "" }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).alpha(if (dim) 0.55f else 1f).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp)
         .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.card2), contentAlignment = Alignment.Center) { Icon(Icons.Repeat, c.sub, 20.dp) }
+        // 0.54.0 시안 ①: 미확인은 배지 대신 날짜 칸을 주황으로 + '지남', 아래 줄 '확인 필요'
+        DayBox(p.date, overdue)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(p.title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                // 미확인 표시: 글자 위아래 빈 줄 높이를 잘라 납작하게 (0.49.7)
-                if (overdue) Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(5.dp)).background(warnColor(c)).padding(horizontal = 5.dp, vertical = 2.dp)) {
-                    Text("미확인", color = c.card, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
-                        style = androidx.compose.ui.text.TextStyle(lineHeight = 11.sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
-                            androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both)))
-                }
-            }
+            Text(p.title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val who = p.schedule?.let { kr.co.chagok.ui.common.LocalOwnership.current.scheduleOwner(it) }
-            Text((if (overdue) "${p.date.monthValue}월 ${p.date.dayOfMonth}일 · $dday" else "${p.date.monthValue}월 ${p.date.dayOfMonth}일 ($dday)") + (who?.let { " · $it" } ?: ""),
+            Text(listOfNotNull(if (overdue) "확인 필요" else dday.ifEmpty { null }, who).joinToString(" · "),
                 color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text((if (p.approx) "약 " else "") + num(p.amount) + "원", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)

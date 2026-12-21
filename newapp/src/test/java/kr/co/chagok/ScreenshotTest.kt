@@ -507,6 +507,7 @@ class ScreenshotTest {
         // 금액 창 (0.22.0): 아래에서 올라오는 창 + 앱 숫자판
         rule.onNodeWithContentDescription("눌러서 바꾸기", substring = true).performClick()
         settle()
+        rule.onNodeWithContentDescription("개월 평균", substring = true).assertExists() // 전체 예산 창도 지난 달 평균 (0.53.1)
         shotOverlay("$prefix-budget-amount")
         rule.onAllNodesWithContentDescription("닫기").onLast().performClick()
         settle()

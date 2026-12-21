@@ -128,6 +128,9 @@ describe('BudgetCalc 지난 달 (0.59.0, 안드로이드 pastMonthsAverage 와 �
     expect(BudgetCalc.average(h)).toBe(183_000)
     expect(BudgetCalc.average([[{ y: 2026, m: 1 }, 8_450]])).toBe(8_500)
     expect(BudgetCalc.average([])).toBe(0)
+    // 전체 예산: 정기지출 내역 · 다른 분류까지 그 달 지출 전부
+    expect(BudgetCalc.historyAll(m => all.filter(e => e.date.startsWith(key(m))), { y: 2026, m: 12 }))
+      .toEqual([[{ y: 2026, m: 11 }, 433_000], [{ y: 2026, m: 10 }, 9_000], [{ y: 2026, m: 9 }, 300_000], [{ y: 2026, m: 8 }, 99_000]])
   })
 })
 

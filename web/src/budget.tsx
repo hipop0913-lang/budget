@@ -148,9 +148,10 @@ export function BudgetPage({ onBack, onRecur }: { onBack: () => void; onRecur: (
       {picking && <CategoryPicker list={s.categories.filter(c => !c.income && !c.archived)} kind={Kind.EXPENSE} onClose={() => setPicking(false)} onPick={c => { setPicking(false); setEditing(c) }} />}
       {editing !== null && (() => {
         const cur = budgets.find(b => b.category === editing)?.amount ?? 0
-        // 분류 예산은 지난 6개월 평균 한 줄 + 펼치면 달마다 가로 막대 (0.59.0 시안 ②)
-        const past = editing === '' ? [] : BudgetCalc.history(m => inRange(s.entries, periodStart(m, ms), periodEnd(m, ms)), fixedIds, editing, ym)
-        const now: [YM, number] | null = editing !== '' && from <= today ? [ym, BudgetCalc.spent(loose, editing)] : null
+        // 지난 6개월 평균 한 줄 + 펼치면 달마다 가로 막대 (분류 0.59.0 시안 ②, 전체 예산 0.59.1)
+        const monthOf = (m: YM) => inRange(s.entries, periodStart(m, ms), periodEnd(m, ms))
+        const past = editing === '' ? BudgetCalc.historyAll(monthOf, ym) : BudgetCalc.history(monthOf, fixedIds, editing, ym)
+        const now: [YM, number] | null = from <= today ? [ym, editing === '' ? spentAll : BudgetCalc.spent(loose, editing)] : null
         const todayDay = from <= today && today <= to ? Number(today.slice(8, 10)) : 0
         return (
           <AmountSheet title={editing === '' ? `${ym.m}월 전체 예산` : `${ym.m}월 ${editing} 예산`}

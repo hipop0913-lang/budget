@@ -44,6 +44,9 @@ class BudgetSearchLockTest {
         assertEquals(183_000, BudgetCalc.average(h)) // 733,000 ÷ 4 = 183,250 → 천 원 단위
         assertEquals(8_500, BudgetCalc.average(listOf(YearMonth.of(2026, 1) to 8_450L)))
         assertEquals(0, BudgetCalc.average(emptyList()))
+        // 전체 예산: 정기지출 내역 · 다른 분류까지 그 달 지출 전부
+        assertEquals(listOf(YearMonth.of(2026, 11) to 433_000L, YearMonth.of(2026, 10) to 9_000L, YearMonth.of(2026, 9) to 300_000L, YearMonth.of(2026, 8) to 99_000L),
+            BudgetCalc.historyAll(monthOf, YearMonth.of(2026, 12)))
     }
 
     @Test fun unbudgetedRoots() {

@@ -1,6 +1,6 @@
 // 정기 일정 · 할부: 안드로이드 data/Recur.kt · ui/recur/PlanCalc.kt · ui/budget/BudgetScreen.kt(BudgetCalc) 를 그대로 옮김.
 // 문서 형식은 family/SyncTables.kt (schedules · schedule_runs · installments · installment_parts) 와 같음.
-import { Entry, Kind, SEP, YM, addMonths, blankEntry, daysBetween, daysIn, iso, rootOf, leafOf, todaySeoul } from './model'
+import { Entry, Kind, SEP, YM, addMonths, blankEntry, expenseAmount, daysBetween, daysIn, iso, rootOf, leafOf, todaySeoul } from './model'
 
 type Doc = Record<string, unknown>
 const str = (d: Doc, k: string) => (typeof d[k] === 'string' ? (d[k] as string) : '')
@@ -267,6 +267,16 @@ export const PlanCalc = {
 
 // ───── 예산 (BudgetCalc) ─────
 
+/** 지난 n달 (최근 달부터). 내역이 하나도 없는 달은 뺌 */
+function monthly(monthOf: (m: YM) => Entry[], month: YM, n: number, spentOf: (list: Entry[]) => number): [YM, number][] {
+  const out: [YM, number][] = []
+  for (let k = 1; k <= n; k++) {
+    const m = addMonths(month, -k), list = monthOf(m)
+    if (list.length) out.push([m, spentOf(list)])
+  }
+  return out
+}
+
 export const BudgetCalc = {
   /** 분류 예산에 잡히는 지출: 그 분류와 하위 분류의 지출 */
   spent: (entries: Entry[], category: string) =>
@@ -279,12 +289,11 @@ export const BudgetCalc = {
   },
   /** 분류 예산 정할 때 보는 지난 달들 (최근 달부터, 0.59.0). 내역이 하나도 없는 달은 뺌. fixedIds 는 정기지출이 만든 내역 */
   history(monthOf: (m: YM) => Entry[], fixedIds: Set<string>, category: string, month: YM, n = 6): [YM, number][] {
-    const out: [YM, number][] = []
-    for (let k = 1; k <= n; k++) {
-      const m = addMonths(month, -k), list = monthOf(m)
-      if (list.length) out.push([m, BudgetCalc.spent(list.filter(e => !fixedIds.has(e.id)), category)])
-    }
-    return out
+    return monthly(monthOf, month, n, list => BudgetCalc.spent(list.filter(e => !fixedIds.has(e.id)), category))
+  },
+  /** 전체 예산용: 그 달 지출 전부 (정기지출 포함, 위 전체 예산 카드와 같은 숫자, 0.59.1) */
+  historyAll(monthOf: (m: YM) => Entry[], month: YM, n = 6): [YM, number][] {
+    return monthly(monthOf, month, n, list => list.reduce((a, e) => a + expenseAmount(e), 0))
   },
   /** 평균: 10만 원 아래는 백 원, 그 위는 천 원 단위 반올림 */
   average(rows: [YM, number][]): number {

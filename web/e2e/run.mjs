@@ -490,6 +490,13 @@ try {
     }
     if (scheme === 'light') {
       await more('예산')
+      // 0.59.1: 전체 예산 창도 지난 달 평균 (지난 달엔 식비만 있어서 같은 숫자)
+      await page.getByRole('button', { name: /눌러서 바꾸기$/ }).click()
+      check(await page.locator('.pm-head').getAttribute('aria-label') === '지난 2개월 평균 434,000원, 펼치기', 'light: 전체 예산 창 지난 달 평균')
+      await page.locator('.pm-head').click()
+      check(await page.locator('.pm-row').count() === 3, 'light: 전체 예산 창 펼치면 3줄')
+      await page.getByRole('button', { name: '닫기' }).last().click()
+      await page.waitForTimeout(300)
       await page.getByRole('button', { name: '식비 예산 정하기' }).click()
       // 0.59.0 시안 ②: 지난 달 평균 한 줄 → 펼치면 이번 달 + 지난 달 막대, 입력하면 초록 점선
       const pmHead = page.locator('.pm-head')

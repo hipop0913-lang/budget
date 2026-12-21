@@ -105,9 +105,16 @@ object BudgetCalc {
      * monthOf 는 그 달 내역 전체, fixedIds 는 정기지출이 만든 내역 (분류별 예산과 같은 기준으로 뺌)
      */
     fun history(monthOf: (YearMonth) -> List<EntryEntity>, fixedIds: Set<Long>, category: String, month: YearMonth, n: Int = 6): List<Pair<YearMonth, Long>> =
+        monthly(monthOf, month, n) { list -> spent(list.filter { it.id !in fixedIds }, category) }
+
+    /** 전체 예산용: 그 달 지출 전부 (정기지출 포함, 위 전체 예산 카드와 같은 숫자) */
+    fun historyAll(monthOf: (YearMonth) -> List<EntryEntity>, month: YearMonth, n: Int = 6): List<Pair<YearMonth, Long>> =
+        monthly(monthOf, month, n) { list -> list.sumOf { it.expenseAmount } }
+
+    private fun monthly(monthOf: (YearMonth) -> List<EntryEntity>, month: YearMonth, n: Int, spentOf: (List<EntryEntity>) -> Long): List<Pair<YearMonth, Long>> =
         (1..n).map { month.minusMonths(it.toLong()) }.mapNotNull { m ->
             val list = monthOf(m)
-            if (list.isEmpty()) null else m to spent(list.filter { it.id !in fixedIds }, category)
+            if (list.isEmpty()) null else m to spentOf(list)
         }
 
     /** 평균: 10만 원 아래는 백 원, 그 위는 천 원 단위 반올림 */
@@ -205,12 +212,13 @@ fun BudgetScreen(vm: LedgerViewModel, onRecur: () -> Unit = {}, onBack: () -> Un
     }
     editing?.let { cat ->
         val current = budgets.firstOrNull { it.category == cat }?.amount ?: 0
-        // 분류 예산은 지난 6개월 평균 한 줄 + 펼치면 달마다 가로 막대 (0.53.0 시안 ②)
+        // 지난 6개월 평균 한 줄 + 펼치면 달마다 가로 막대 (분류 0.53.0 시안 ②, 전체 예산 0.53.1)
         val past = remember(cat, data.entries, ym, vm.periods, fixedIds) {
-            if (cat.isEmpty()) emptyList() else BudgetCalc.history({ vm.inPeriod(data.entries, it) }, fixedIds, cat, ym)
+            if (cat.isEmpty()) BudgetCalc.historyAll({ vm.inPeriod(data.entries, it) }, ym)
+            else BudgetCalc.history({ vm.inPeriod(data.entries, it) }, fixedIds, cat, ym)
         }
         val started = vm.periods.start(ym).toString() <= todayKey
-        val now = if (cat.isNotEmpty() && started) ym to BudgetCalc.spent(loose, cat) else null
+        val now = if (started) ym to (if (cat.isEmpty()) spentAll else BudgetCalc.spent(loose, cat)) else null
         val todayDay = if (started && todayKey <= vm.periods.end(ym).toString()) LocalDate.now().dayOfMonth else 0
         AmountSheet(
             title = if (cat.isEmpty()) "${ym.monthValue}월 전체 예산" else "${ym.monthValue}월 $cat 예산",
@@ -379,7 +387,7 @@ fun AmountDialog(title: String, hint: String, initial: Long, onSave: (Long) -> U
 }
 
 /**
- * 지난 달 지출: 평소엔 "지난 N개월 평균" 한 줄, 누르면 달마다 가로 막대 (0.53.0 시안 ②).
+ * 지난 달 지출 (분류 · 전체 예산): 평소엔 "지난 N개월 평균" 한 줄, 누르면 달마다 가로 막대 (0.53.0 시안 ②).
  * 맨 위는 고르는 달(평균 제외, 진행 중이면 "이번 달"). 초록 점선은 지금 입력한 예산
  */
 @Composable

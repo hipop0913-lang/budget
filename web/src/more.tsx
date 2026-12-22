@@ -8,7 +8,7 @@ import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
 import { deleteFamily, deleteInvite, leave, makeInvite, myInvite, reason, removeMember, rename, saveLedgerConfig, showCode, signOut } from './store'
 
-export const VERSION = '0.63.1'
+export const VERSION = '0.63.2'
 
 const Back = TopBar
 

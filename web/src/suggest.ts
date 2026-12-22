@@ -31,12 +31,18 @@ const ISSUERS: [RegExp, string][] = [
  * 여럿이면 다른 구성원 것을 빼고(공통 · 내 것), 그래도 여럿이면 내 것만 (0.63.1)
  */
 export function assetByIssuer(body: string, assets: Asset[], me = ''): Asset | undefined {
+  // 지역화폐 (0.63.2): "[탐나는전] 가게 4,000원 결제 되었습니다." → 이름에 '탐나는전'이 든 자산 (카드 · 통장 · 현금 상관없이)
+  if (/탐나는전/.test(body)) return onlyOne(assets.filter(a => !a.archived && (a.name + a.bankName).includes('탐나는전')), me)
   const names = new Set(ISSUERS.filter(([re]) => re.test(body)).map(([, n]) => n))
   if (names.size !== 1) return undefined // 카드사가 안 나오거나 둘 이상(카드 + 출금 은행)이면 모름
   const n = [...names][0]
   const card = /카드|체크|승인|일시불|할부/.test(body) // 카톡 짧은 알림("현대 네이버 승인")도 '승인'으로
   const live = assets.filter(a => !a.archived && a.name !== '미지정' && (a.bankName === n || (!a.bankName && a.name.includes(n))))
-  let pick = live.filter(a => a.kind === (card ? AssetKind.CARD : AssetKind.BANK))
+  return onlyOne(live.filter(a => a.kind === (card ? AssetKind.CARD : AssetKind.BANK)), me)
+}
+/** 하나뿐이면 그것. 여럿이면 다른 구성원 것을 빼고, 그래도 여럿이면 내 것만 */
+function onlyOne(list: Asset[], me: string): Asset | undefined {
+  let pick = list
   const narrow = (f: (a: Asset) => boolean) => { if (pick.length > 1 && me) { const m = pick.filter(f); if (m.length) pick = m } }
   narrow(a => !a.owner || a.owner === me)
   narrow(a => a.owner === me)

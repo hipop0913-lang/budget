@@ -61,6 +61,14 @@ describe('추천 (안드로이드 Suggest 와 같은 규칙)', () => {
     expect(pick('[Web발신]\nNH카드3*4*승인\n홍*동\n8,900원 일시불\n12/22 14:10 예시분식', 'h')).toBe('남편 농협카드')
     expect(pick('[Web발신]\nNH카드3*4*승인\n홍*동\n8,900원 일시불\n12/22 14:10 예시분식', '')).toBe('') // 누구인지 모르면 고르지 않음
   })
+  it('탐나는전 알림 → 이름에 탐나는전이 든 자산 (0.63.2)', () => {
+    const list = [{ ...asset('탐나는전'), kind: 'cash' }, { ...asset('제주 통장'), kind: 'bank', bankName: '농협' }]
+    const b = '[탐나는전] 예시카페 4,000원 결제 되었습니다.'
+    const p = parse('', b, at)!
+    expect([p.kind, p.amount, p.party]).toEqual(['expense', 4000, '예시카페'])
+    expect(inboxValues(p, b, list, 'w').account).toBe('탐나는전')
+    expect(assetByIssuer(b, [list[1]], 'w')).toBeUndefined()
+  })
   it('같은 날짜(±1일)·금액은 중복 의심', () => {
     const body = '[KB] 12,800원 승인\n스타벅스 강남점'
     const s = suggest(parse('KB', body, at)!, body, past, cats, assets)

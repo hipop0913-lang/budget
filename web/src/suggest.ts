@@ -1,6 +1,7 @@
 // 문자 → 저장할 내역 추천 (안드로이드 collect/Suggest.kt 와 같은 규칙)
 // 웹에서 더한 것: 문자에 카드 끝 4자리가 있으면 그 자산 (안드로이드의 '알림 온 앱에 연결한 자산' 자리)
-import { Asset, Category, Entry, Kind, blankEntry, daysBetween } from './model'
+// 0.63.0: 끝자리가 없으면 글에 나온 카드사와 같은 카드가 하나뿐일 때 그 카드. 맞는 게 없으면 '최근 쓴 자산' 대신 미지정
+import { Asset, AssetKind, Category, Entry, Kind, blankEntry, daysBetween } from './model'
 import { Parsed } from './parser'
 
 export interface Suggestion {
@@ -19,6 +20,23 @@ export function assetByLast4(body: string, assets: Asset[]): Asset | undefined {
     new RegExp(`(?:[(\\[*]|카드\\s?)${a.last4}(?:[)\\]]|(?!\\d))`).test(body))
 }
 
+/** 글에 나온 카드사 · 은행 → 자산 화면의 카드사 이름 (manage.tsx BANKS · CARDS) */
+const ISSUERS: [RegExp, string][] = [
+  [/KB\s?국민|국민|\[KB\]|^KB\s/m, '국민'], [/신한/, '신한'], [/삼성/, '삼성'], [/현대/, '현대'], [/롯데/, '롯데'],
+  [/우리/, '우리'], [/하나/, '하나'], [/비씨|BC카드|\[BC\]|^BC\s/m, 'BC'], [/NH|농협/, '농협'], [/카카오뱅크/, '카카오뱅크'], [/토스/, '토스'],
+  [/씨티/, '씨티'], [/IBK|기업/, '기업'],
+]
+/** 글의 카드사와 같은 카드(카드 알림이 아니면 같은 은행 자산)가 하나뿐이면 그 자산 */
+export function assetByIssuer(body: string, assets: Asset[]): Asset | undefined {
+  const names = new Set(ISSUERS.filter(([re]) => re.test(body)).map(([, n]) => n))
+  if (names.size !== 1) return undefined // 카드사가 안 나오거나 둘 이상(카드 + 출금 은행)이면 모름
+  const n = [...names][0]
+  const card = /카드|체크|승인|일시불|할부|^(?:현대|신한|삼성|국민|KB|롯데|하나|우리|비씨|BC|NH|농협|씨티|IBK|기업)\s+\S/m.test(body)
+  const live = assets.filter(a => !a.archived && a.name !== '미지정' && (a.bankName === n || (!a.bankName && a.name.includes(n))))
+  const pick = card ? live.filter(a => a.kind === AssetKind.CARD) : live
+  return pick.length === 1 ? pick[0] : undefined
+}
+
 /** entries: 최근 순 */
 export function suggest(p: Parsed, body: string, entries: Entry[], categories: Category[], assets: Asset[]): Suggestion {
   const kind = p.kind === 'income' ? Kind.INCOME : p.kind === 'transfer' || p.kind === 'card_bill' ? Kind.TRANSFER : Kind.EXPENSE
@@ -33,12 +51,12 @@ export function suggest(p: Parsed, body: string, entries: Entry[], categories: C
   const matched = past ? (past.counterparty === party || past.note === party ? party : past.counterparty || past.note) : party
   let reason = category ? `지난번 "${matched}" 기록과 같은 분류` : ''
   if (!category && kind === Kind.INCOME && (body + party).includes('급여') && catOk('급여')) { category = '급여'; reason = '"급여"라는 말로 짐작' }
-  const card = assetByLast4(body, assets)
+  const byLast4 = assetByLast4(body, assets)
+  const card = byLast4 ?? assetByIssuer(body, assets)
   const account = card?.name
     ?? (past && live.has(past.account) ? past.account : undefined)
-    ?? entries.find(e => e.kind === kind && live.has(e.account))?.account
     ?? '미지정'
-  if (card && !reason) reason = `문자의 카드 끝자리 ${card.last4}`
+  if (card && !reason) reason = byLast4 ? `문자의 카드 끝자리 ${byLast4.last4}` : `문자의 카드사 (${card.bankName || card.name})`
   const note =
     p.kind === 'cancel' ? '취소·환불 문자예요. 원래 내역을 찾아 고치거나 수입으로 넣어주세요'
     : p.kind === 'transfer' ? '본인 계좌끼리 옮긴 건지, 다른 사람에게 보낸 지출인지 확인해주세요'
@@ -68,14 +86,14 @@ export function suggestInbox(
   const g = suggest(p, it.salary ? '급여' : '', entries, categories, assets)
   const card = it.account ? assets.find(a => !a.archived && a.name === it.account) : undefined
   if (!card) return g
-  return { ...g, entry: { ...g.entry, account: card.name }, reason: g.reason || `문자의 카드 끝자리 ${card.last4}` }
+  return { ...g, entry: { ...g.entry, account: card.name }, reason: g.reason || '문자에 나온 카드' }
 }
 
 /** 담을 값: 문자에서 읽은 것 + 카드 끝자리로 찾은 자산 이름. 원문은 넣지 않음 */
 export function inboxValues(p: Parsed, body: string, assets: Asset[]) {
   return {
     kind: p.kind, amount: p.amount, party: p.party.trim(), date: p.date, time: p.time, dateFromText: p.dateFromText,
-    account: assetByLast4(body, assets)?.name ?? '', salary: /급여/.test(body),
+    account: (assetByLast4(body, assets) ?? assetByIssuer(body, assets))?.name ?? '', salary: /급여/.test(body),
   }
 }
 

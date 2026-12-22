@@ -9,6 +9,8 @@ import { setPrefs, usePrefs } from './prefs'
 import { Recur, installmentName } from './recur'
 import { createInstallment, deleteEntry, deleteFavorite, saveEntry, saveFavorite } from './store'
 import { duplicate } from './suggest'
+import { getOriginal, untilLabel } from './originals'
+import { OriginalSheet } from './inbox'
 
 export interface EditorProps {
   start: Entry
@@ -108,6 +110,13 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
   const showPoints = kind === Kind.EXPENSE && (fee !== '' || active === 'fee')
   const authors = authorsOf(s.household?.members ?? [])
   const wrote = original ? authors.get(original.createdBy) : undefined
+  // 알림으로 저장한 내역이면 그 알림 원문 (이 기기에 남아 있을 때만, 0.63.0)
+  const origOf = useMemo(() => {
+    const id = original ? s.inboxDone.find(x => x.entryId === original.id)?.id : undefined
+    const o = id ? getOriginal(id) : undefined
+    return id && o ? { id, o } : undefined
+  }, [original, s.inboxDone])
+  const [showOrig, setShowOrig] = useState(false)
   const canReassign = !!original && !!s.user && s.household?.ownerUid === s.user.uid && authors.size >= 2
   const fixed = original && original.updatedBy !== original.createdBy ? authors.get(original.updatedBy) : undefined
   const at = original?.createdAt ? new Date(original.createdAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''
@@ -246,6 +255,12 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
           <TextRow label="메모" value={memo} hint="메모 남기기" multi onInput={setMemo} onFocus={() => setActive('')} />
         </div>
         {canReassign && <AuthorChips members={s.household!.members} me={s.user!.uid} value={author} onPick={setAuthor} />}
+        {origOf && (
+          <button class="card origrow" aria-label="알림 원문 보기" onClick={() => setShowOrig(true)}>
+            <span class="grow"><b>알림 원문</b><small>문자 · 이 기기에만 · {untilLabel(origOf.o)}까지</small></span>
+            <span class="mut"><Icon name="right" size={16} /></span>
+          </button>
+        )}
         {wrote && (
           <div class="author">
             <Avatar letter={wrote.letter} color={wrote.color} size={18} />
@@ -261,6 +276,7 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
         </div>
       </div>
       {active && <NumberPad accent={accent} onKey={key} onDone={done} onClose={() => setActive('')} />}
+      {showOrig && origOf && <OriginalSheet id={origOf.id} onClose={() => setShowOrig(false)} />}
 
       {picker === 'date' && <DayPicker initial={date} onClose={() => setPicker('')} onPick={d => { setDate(d); setPicker('') }} />}
       {picker === 'category' && (

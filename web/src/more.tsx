@@ -8,7 +8,7 @@ import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
 import { deleteFamily, deleteInvite, leave, makeInvite, myInvite, reason, removeMember, rename, saveLedgerConfig, showCode, signOut } from './store'
 
-export const VERSION = '0.62.0'
+export const VERSION = '0.63.0'
 
 const Back = TopBar
 
@@ -295,7 +295,7 @@ export function SmsPage({ onBack, onGuide, onPaste, onInbox }: { onBack: () => v
   return (
     <div class="page">
       <Back title="문자로 넣기" onBack={onBack} />
-      <p class="sub small" style={{ margin: '4px 22px 12px' }}>아이폰은 은행·카드 알림을 앱이 읽을 수 없어요. 대신 카드·은행 문자가 오면 단축어가 금액·가게·카드를 읽어 '확인할 거래 알림'에 모아 둬요. 붙여넣어도 돼요. 문자 원문은 저장하지 않아요.</p>
+      <p class="sub small" style={{ margin: '4px 22px 12px' }}>아이폰은 은행·카드 알림을 앱이 읽을 수 없어요. 대신 카드·은행 문자가 오면 단축어가 금액·가게·카드를 읽어 '확인할 거래 알림'에 모아 둬요. 붙여넣어도 돼요. 문자 원문은 서버에 올리지 않고 이 기기에만 30일 둬요.</p>
       <div class="card grp">
         <Line icon="inbox" tone={0} title="확인할 거래 알림" status={s.inbox.length ? `${s.inbox.length}건` : '없음'} onClick={onInbox} />
         <Line icon="bell" tone={4} title="문자 오면 모아 두기" status="단축어" onClick={onGuide} />

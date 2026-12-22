@@ -1,5 +1,5 @@
 // 확인할 거래 알림 (안드로이드 알림함과 같은 흐름): 단축어가 담은 문자 → 바로 저장 · 고쳐서 저장 · 제외
-// 문자 원문은 담지 않음. 읽은 값(금액 · 거래처 · 날짜 · 시각 · 종류)만 본인 계정에 둠
+// 서버에는 읽은 값(금액 · 거래처 · 날짜 · 시각 · 종류)만 본인 계정에 둠. 원문은 이 기기에만 30일 (originals.ts, 0.63.0)
 // 0.48.0: 처리한 알림은 지우지 않고 '처리 완료 · 제외' 탭으로 (저장 취소 · 되돌리기), 같은 거래 확인 · 취소 문자 원거래 찾기
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { EditorProps } from './editor'
@@ -8,6 +8,7 @@ import { label } from './parser'
 import { Badge, ConfirmSheet, Icon, Sheet, TopBar, toast, useStore } from './parts'
 import { InboxItem, clearInboxHistory, deleteEntry, ignoreInbox, mergeRecurring, restoreInbox, saveEntry, savedInbox, unsaveInbox } from './store'
 import { RecurMatch, describeMatch, forMe, matchWhy, recurMatch } from './recur'
+import { getOriginal, maskNumbers, untilLabel } from './originals'
 import { Dup, Suggestion, applyCancel, cancelCandidates, duplicateOf, sameInInbox, suggestInbox } from './suggest'
 
 type Open = (p: Omit<EditorProps, 'onClose'>) => void
@@ -59,6 +60,7 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
   const [dup, setDup] = useState<{ it: InboxItem; e: Entry; d: Dup } | null>(null)
   const [cancelFor, setCancelFor] = useState<InboxItem | null>(null)
   const [askClear, setAskClear] = useState(false)
+  const [orig, setOrig] = useState<string | null>(null)
   useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 6000); return () => clearTimeout(t) }, [undo])
   const icons = useMemo(() => new Map(s.categories.map(c => [`${c.income ? 1 : 0}:${c.name}`, c.icon])), [s.categories])
   const same = useMemo(() => sameInInbox(s.inbox), [s.inbox])
@@ -103,7 +105,8 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
           const sure = g.quick && !sameAs
           return (
             <div class="card ibx" key={it.id}>
-              <div class="hd"><span class="pill">문자</span><span class="when">{whenLabel(it.receivedAt)}</span></div>
+              <div class="hd"><span class="pill">문자</span><span class="when">{whenLabel(it.receivedAt)}</span>
+                {getOriginal(it.id) && <button class="orig" aria-label="알림 원문 보기" onClick={() => setOrig(it.id)}>원문 ›</button>}</div>
               <div class="row">
                 <Badge category={root} icon={icons.get(`${e.kind === Kind.INCOME ? 1 : 0}:${root}`) ?? ''} kind={e.kind} size={42} />
                 <div class="grow">
@@ -138,7 +141,7 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
         {quick.length > 0 && <button class="btn" style={{ marginTop: 14 }} onClick={saveAll}>확실한 내역만 일괄 저장 ({quick.length}건)</button>}
       </> : <>
         {s.inboxDone.length === 0 ? <div class="card empty" style={{ margin: '10px 0 0' }}><div class="h">처리한 알림이 없어요</div></div>
-          : s.inboxDone.map(it => <HistoryRow key={it.id} it={it} />)}
+          : s.inboxDone.map(it => <HistoryRow key={it.id} it={it} onOriginal={() => setOrig(it.id)} />)}
         {s.inboxDone.length > 0 && <button class="ibx-clear" onClick={() => setAskClear(true)}>처리 내역 비우기</button>}
       </>}
       {undo && (
@@ -159,6 +162,7 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
           </div>
         </Sheet>
       )}
+      {orig && <OriginalSheet id={orig} onClose={() => setOrig(null)} />}
       {cancelFor && <CancelSheet it={cancelFor} icons={icons} onClose={() => setCancelFor(null)} />}
       {askClear && <ConfirmSheet title="처리 내역을 비울까요?" text="저장하거나 제외한 알림 목록을 지워요. 가계부 내역과 확인 대기 알림은 그대로예요." confirm="비우기"
         onConfirm={() => { clearInboxHistory(); setAskClear(false) }} onClose={() => setAskClear(false)} />}
@@ -179,7 +183,7 @@ function EntryLine({ e, icons, right }: { e: Entry; icons: Map<string, string>; 
 }
 
 /** 처리 완료 · 제외 한 줄: 저장 취소 · 되돌리기 */
-function HistoryRow({ it }: { it: InboxItem }) {
+function HistoryRow({ it, onOriginal }: { it: InboxItem; onOriginal: () => void }) {
   const saved = it.status === 'saved'
   const badge = !saved ? '제외함' : it.cancelApplied || it.kind === 'cancel' ? '취소 반영' : it.merged ? '정기지출' : '저장됨'
   const canUnsave = saved && !it.cancelApplied && !it.merged && it.kind !== 'cancel' && !!it.entryId
@@ -187,7 +191,8 @@ function HistoryRow({ it }: { it: InboxItem }) {
   return (
     <div class="card ibx-h">
       <div class="grow">
-        <div class="hd"><span class="pill">문자</span><span class="when">{whenLabel(it.receivedAt)}</span></div>
+        <div class="hd"><span class="pill">문자</span><span class="when">{whenLabel(it.receivedAt)}</span>
+          {getOriginal(it.id) && <button class="orig" aria-label="알림 원문 보기" onClick={onOriginal}>원문 ›</button>}</div>
         <div class="t ell">{it.party || label(it.kind)}{it.amount > 0 ? ` · ${numFmt(it.amount)}원` : ''}</div>
       </div>
       <span class={`st ${saved ? 'on' : ''}`}>{badge}</span>
@@ -271,5 +276,21 @@ export function CollectedScreen({ c, onInbox, onHome, onWrite }: { c: Collected;
         </div>
       </div>
     </div>
+  )
+}
+
+/** 알림 원문 (0.63.0, 시안 ②): 이 기기에만. 카드 · 계좌번호는 가려 두고 눌러야 보임 */
+export function OriginalSheet({ id, onClose }: { id: string; onClose: () => void }) {
+  const [reveal, setReveal] = useState(false)
+  const o = getOriginal(id)
+  if (!o) return null
+  return (
+    <Sheet title="알림 원문" onClose={onClose}>
+      <div class="orig-sheet">
+        <div class="tt"><span class="when">받은 시각 {whenLabel(o.at)}</span><button onClick={() => setReveal(!reveal)}>{reveal ? '번호 가리기' : '가린 번호 보기'}</button></div>
+        <div class="raw">{reveal ? o.text : maskNumbers(o.text)}</div>
+        <small>이 기기에만 · {untilLabel(o)}까지</small>
+      </div>
+    </Sheet>
   )
 }

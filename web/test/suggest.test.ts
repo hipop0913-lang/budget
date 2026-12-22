@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Asset, Category, Entry, blankEntry } from '../src/model'
 import { parse } from '../src/parser'
-import { assetByLast4, duplicate, inboxValues, suggest, suggestInbox } from '../src/suggest'
+import { assetByIssuer, assetByLast4, duplicate, inboxValues, suggest, suggestInbox } from '../src/suggest'
 import { whenLabel } from '../src/inbox'
 
 const at = Date.UTC(2026, 11, 3, 3, 45)
@@ -31,6 +31,22 @@ describe('추천 (안드로이드 Suggest 와 같은 규칙)', () => {
     expect(assetByLast4(body, assets)?.name).toBe('생활 신용카드')
     expect(assetByLast4('국민카드(5678) 승인', assets)).toBeUndefined()
     expect(assetByLast4('잔액 12345원', assets)).toBeUndefined()
+  })
+  it('끝자리가 없으면 글의 카드사와 같은 카드가 하나뿐일 때 그 카드 (0.63.0)', () => {
+    const mk = (name: string, bankName: string, kind: string): Asset => ({ ...asset(name), bankName, kind })
+    const list = [mk('우리 카드', '우리', 'card'), mk('우리 통장', '우리', 'bank'), mk('현대 A', '현대', 'card'), mk('현대 B', '현대', 'card'), mk('국민 통장', '국민', 'bank')]
+    expect(assetByIssuer('[Web발신]\n우리카드(1*2*)승인\n홍*동\n12,800원 일시불\n12/21 13:05 예시마트', list)?.name).toBe('우리 카드')
+    expect(assetByIssuer('현대 네이버 승인\n홍*동\n12,800원 일시불', list)).toBeUndefined() // 현대 카드가 둘
+    expect(assetByIssuer('[KB]12/21 13:05\n123-***-456\n입금\n50,000\n예시상사', list)?.name).toBe('국민 통장')
+    expect(assetByIssuer('신한카드 승인 9,500원 예시분식', list)).toBeUndefined() // 신한 자산 없음
+    expect(assetByIssuer('우리카드 승인 12,800원 현대백화점', list)).toBeUndefined() // 카드사가 둘로 읽힘
+    // 맞는 게 없고 지난 기록도 없으면 최근 쓴 자산 대신 미지정
+    const body = '[Web발신]\n신한카드 승인 9,500원\n처음가게'
+    expect(suggest(parse('', body, at)!, body, past, cats, list).entry.account).toBe('미지정')
+    const u = '[Web발신]\n우리카드(1*2*)승인\n홍*동\n12,800원 일시불\n12/21 13:05 처음가게'
+    const v = inboxValues(parse('', u, at)!, u, list)
+    expect(v.account).toBe('우리 카드')
+    expect(suggestInbox(v, past, cats, list).entry.account).toBe('우리 카드')
   })
   it('같은 날짜(±1일)·금액은 중복 의심', () => {
     const body = '[KB] 12,800원 승인\n스타벅스 강남점'
@@ -64,5 +80,15 @@ describe('확인할 거래 알림 (원문 없이 읽은 값만)', () => {
     expect(whenLabel(Date.UTC(2026, 11, 9, 3, 5), now)).toBe('오후 12:05')
     expect(whenLabel(Date.UTC(2026, 11, 8, 3, 5), now)).toBe('어제 오후 12:05')
     expect(whenLabel(Date.UTC(2026, 11, 6, 9, 30), now)).toBe('12월 6일 오후 6:30')
+  })
+})
+
+describe('알림 원문 가리기 (0.63.0, 안드로이드 Matching.mask 와 같은 규칙)', async () => {
+  const { maskNumbers } = await import('../src/originals')
+  it('긴 번호 · 이미 가린 번호는 ••••, 금액 · 날짜 · 시각은 그대로', () => {
+    expect(maskNumbers('입금 50,000원 계좌 110-123-456789 12/21 13:05')).toBe('입금 50,000원 계좌 •••• 12/21 13:05')
+    expect(maskNumbers('카드 1234-56**-****-7890 승인')).toBe('카드 1234-•••• 승인')
+    expect(maskNumbers('누적 1,284,500원 2026-12-21')).toBe('누적 1,284,500원 2026-12-21')
+    expect(maskNumbers('우리카드(1*2*)승인 홍*동')).toBe('우리카드(1*2*)승인 홍*동')
   })
 })

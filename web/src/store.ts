@@ -2,6 +2,7 @@
 // 문서 형식 · 규칙은 안드로이드 차곡과 같음 (docs/family-sync.md): 쓸 때 updatedBy = 나, 지울 때 deleted: true
 import { getPrefs, setPrefs } from './prefs'
 import { sameInInbox, suggestInbox } from './suggest'
+import { clearOriginals, keepOriginal } from './originals'
 import { FirebaseApp, initializeApp } from 'firebase/app'
 import {
   Auth, GoogleAuthProvider, browserLocalPersistence, browserPopupRedirectResolver, connectAuthEmulator, getRedirectResult,
@@ -168,6 +169,7 @@ export function signIn() {
 
 export async function signOut() {
   stopListening()
+  clearOriginals()
   inboxUnsub?.(); inboxUnsub = null
   if (auth) await fbSignOut(auth)
 }
@@ -329,10 +331,11 @@ const sameItem = (a: InboxValues, b: InboxItem) =>
 
 /** 담기. 서버에 올라가면 'saved', 이미 있으면 'same', 인터넷이 없어 기기에만 있으면 'later' */
 type InboxValues = Omit<InboxItem, 'id' | 'receivedAt' | 'hid' | 'status' | 'entryId' | 'handledAt' | 'merged' | 'cancelApplied' | 'noAuto'>
-export async function addInbox(v: InboxValues): Promise<'saved' | 'same' | 'later'> {
+export async function addInbox(v: InboxValues, original = ''): Promise<'saved' | 'same' | 'later'> {
   // 이미 저장 · 제외한 같은 문자도 다시 담지 않음
   if (inboxMine(state.hid).some(x => sameItem(v, x))) return 'same'
   const ref = doc(inboxCol(state.user!.uid))
+  keepOriginal(ref.id, original) // 원문은 이 기기에만 (0.63.0)
   const p = setDoc(ref, { ...v, receivedAt: Date.now(), hid: state.hid ?? '', status: 'pending' })
   try { await withTimeout(p, 8000); return 'saved' } catch { return 'later' }
 }

@@ -91,7 +91,7 @@ function Main() {
     if (!p || (p.amount <= 0 && p.kind === 'unknown')) { setCollected({ status: 'none' }); return }
     const v = inboxValues(p, sms, s.assets)
     setCollected({ status: 'later', item: v })
-    addInbox(v).then(status => setCollected(c => (c && c.status !== 'none' ? { status, item: v } : c)))
+    addInbox(v, maskSms(sms)).then(status => setCollected(c => (c && c.status !== 'none' ? { status, item: v } : c)))
   }, [sms, s.hid, s.loaded])
 
   // 단축어가 사파리 없이 우편함에 넣은 문자 → 폰에서 읽어 '확인할 거래 알림'에 담고 우편함에서 지움 (원문은 남기지 않음)
@@ -101,7 +101,7 @@ function Main() {
       const text = maskSms(d.text)
       const p = parsePasted(text, shortcutTime(d.at, Date.now()))
       // 대화 글은 거르고, 같은 글(카톡 닫을 때 다시 온 클립보드)은 한 번만
-      if (p && !(p.amount <= 0 && p.kind === 'unknown') && looksLikeTxn(text) && firstTimeDrop(text)) addInbox(inboxValues(p, text, s.assets)).catch(() => {})
+      if (p && !(p.amount <= 0 && p.kind === 'unknown') && looksLikeTxn(text) && firstTimeDrop(text)) addInbox(inboxValues(p, text, s.assets), text).catch(() => {})
       removeDrop(d.id)
     }
   }, [s.drops, s.hid, s.loaded])

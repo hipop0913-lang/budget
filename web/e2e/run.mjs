@@ -268,6 +268,14 @@ try {
     check(await page.locator('.ibx').filter({ hasText: '스타벅스강남점' }).filter({ hasText: '생활 신용카드' }).count() === 1, `${scheme}: 알림함에서 카드 끝 4자리 → 생활 신용카드`)
     check((await page.evaluate(() => JSON.stringify(window.__state().inbox))).indexOf('누적') < 0, `${scheme}: 담은 알림에 원문 없음`)
     await shot('6b-inbox')
+    // 0.63.0 알림 원문: 이 기기에만, 알림함 '원문 ›'
+    await page.locator('.ibx').filter({ hasText: '스타벅스강남점' }).getByRole('button', { name: '알림 원문 보기' }).click()
+    await page.locator('.orig-sheet .raw').filter({ hasText: '12/' }).filter({ hasText: '12:31 스타벅스강남점' }).waitFor()
+    check(!(await page.locator('.orig-sheet .raw').textContent()).includes('누적'), `${scheme}: 원문도 잔액 · 누적 · 가린 이름은 지운 채로`)
+    check((await page.locator('.orig-sheet small').textContent()).startsWith('이 기기에만 · '), `${scheme}: 알림함에서 원문 보기 (이 기기에만)`)
+    if (scheme === 'light') await shot('6b-original')
+    await page.locator('.sheet').getByRole('button', { name: '닫기' }).click()
+    await page.locator('.orig-sheet').waitFor({ state: 'detached' })
     // 제외 → 되돌리기 → 제외
     const emart = page.locator('.ibx').filter({ hasText: '이마트성수' })
     await emart.getByRole('button', { name: '제외' }).click()
@@ -295,6 +303,7 @@ try {
     const hStar = page.locator('.ibx-h').filter({ hasText: '스타벅스강남점' })
     check((await hEmart.locator('.st').textContent()) === '제외함' && (await hStar.locator('.st').textContent()) === '저장됨', `${scheme}: 처리 내역에 저장됨 · 제외함`)
     check(await hStar.getByRole('button', { name: '저장한 내역 지우고 다시 확인 대기로' }).count() === 1, `${scheme}: 저장한 알림엔 저장 취소`)
+    check(await hStar.getByRole('button', { name: '알림 원문 보기' }).count() === 1, `${scheme}: 처리 내역에서도 원문`)
     await shot('6d-inbox-history')
     await hEmart.getByRole('button', { name: '다시 확인 대기로' }).click()
     await page.getByRole('tab', { name: '확인 대기 1' }).click()

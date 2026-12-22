@@ -11,7 +11,7 @@ import { FamilyPage, MoreScreen, SearchPage, SettingsPage, SmsPage } from './mor
 import { Guide, Intro, Join, Login, NotConfigured, Paste } from './other'
 import { looksLikeTxn, maskSms, parsePasted, shortcutTime } from './parser'
 import { Icon, Nav, ToastHost, toast, useStore } from './parts'
-import { getPrefs } from './prefs'
+import { getPrefs, usePrefs } from './prefs'
 import { Recur, Schedule } from './recur'
 import { InstallmentPage, RecurPage, ScheduleEditorPage } from './recurpage'
 import { endSelect, useSelection } from './selection'
@@ -106,6 +106,8 @@ function Main() {
     }
   }, [s.drops, s.hid, s.loaded])
 
+  // 설정 '정기지출 자동 연결' (0.61.0): 다시 켜면 그때 한 번 더 살핌
+  const autoOn = usePrefs().recurAutoLink
   // 확실한 정기지출 알림은 알아서 연결 (0.51.0): 이름이 맞거나 금액이 똑같고 하루 안. 처리 완료에서 되돌릴 수 있음
   useEffect(() => {
     const t = setTimeout(() => {
@@ -113,7 +115,7 @@ function Main() {
       if (done.length) toast(done.length === 1 ? `'${done[0].schedule.name}' 정기지출을 알림과 연결했어요` : `정기지출 ${done.length}건을 알림과 연결했어요`)
     }, 400)
     return () => clearTimeout(t)
-  }, [s.inbox, s.schedules, s.runs, s.entries, s.loaded, s.recurLoaded, s.hid])
+  }, [s.inbox, s.schedules, s.runs, s.entries, s.loaded, s.recurLoaded, s.hid, autoOn])
 
   // 이미 적은 내역도 정기지출 회차와 알아서 연결 (0.53.0, 시안 ①): 금액이 똑같고 하루 안이거나 이름이 맞는 것. 토스트에서 되돌리기
   useEffect(() => {
@@ -125,7 +127,7 @@ function Main() {
         { label: '되돌리기', run: () => { undoEntryLinks(links); toast('연결을 되돌렸어요') } })
     }, 700)
     return () => clearTimeout(t)
-  }, [s.schedules, s.runs, s.entries, s.parts, s.loaded, s.recurLoaded, s.hid])
+  }, [s.schedules, s.runs, s.entries, s.parts, s.loaded, s.recurLoaded, s.hid, autoOn])
 
   /** 새 내역: 날짜는 달력에서 고른 날 > 오늘 적은 마지막 날짜 > 오늘, 자산은 최근 지출 자산 */
   function newEntry(): Entry {

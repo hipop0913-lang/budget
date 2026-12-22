@@ -3,12 +3,12 @@ import { useMemo, useState } from 'preact/hooks'
 import { AssetPicker, CategoryPicker } from './editor'
 import { EntryRow, useAssetNames, useIcons } from './home'
 import { Entry, Kind, YM, addMonths, daysBetween, inRange, numFmt, periodEnd, periodOf, periodStart, todaySeoul, ymKey } from './model'
-import { Avatar, Choice, ConfirmSheet, Icon, IconName, NumberPad, Segmented, Sheet, TopBar, authorsOf, colorOf, toast, useStore } from './parts'
+import { Avatar, Choice, ConfirmSheet, Icon, IconName, NumberPad, Segmented, Sheet, Toggle, TopBar, authorsOf, colorOf, toast, useStore } from './parts'
 import { Prefs, setPrefs, usePrefs } from './prefs'
 import { PERIOD_LABELS, SearchPeriod, SearchQuery, emptyQuery, isActive, remember, search } from './search'
 import { deleteFamily, deleteInvite, leave, makeInvite, myInvite, reason, removeMember, rename, saveLedgerConfig, showCode, signOut } from './store'
 
-export const VERSION = '0.60.0'
+export const VERSION = '0.61.0'
 
 const Back = TopBar
 
@@ -234,6 +234,15 @@ export function SettingsPage({ onBack, onIntro }: { onBack: () => void; onIntro:
         <Line icon="calendar" tone={null} title="한 달 시작일" status={`${s.monthStart}일`} onClick={() => setPage('month')} />
         <Line icon="calendar" tone={null} title="한 주 시작" status={p.weekStart === 1 ? '월요일' : '일요일'} onClick={() => setPage('week')} />
       </div>
+      <div class="sect">거래 알림</div>
+      <div class="card grp">
+        {/* 0.61.0 시안 ①: 끄면 정기지출과 맞는 알림도 알림함에서 눌러야 저장 */}
+        <button class="line sw" role="switch" aria-checked={p.recurAutoLink} aria-label="정기지출 자동 연결" onClick={() => setPrefs({ recurAutoLink: !p.recurAutoLink })}>
+          <span class="ib" style={{ background: 'var(--card2)', color: 'var(--sub)' }}><Icon name="repeat" size={18} /></span>
+          <span class="tt2"><b>정기지출 자동 연결</b><small>이름과 금액이 맞는 알림은 묻지 않고 정기지출로 저장</small></span>
+          <Toggle on={p.recurAutoLink} />
+        </button>
+      </div>
       <div class="sect">앱</div>
       <div class="card grp">
         <Line icon="phone" tone={null} title="홈 화면에 추가하는 법" onClick={onIntro} />
@@ -242,7 +251,7 @@ export function SettingsPage({ onBack, onIntro }: { onBack: () => void; onIntro:
       <div class="card grp">
         <div class="line"><span class="ib" style={{ background: 'var(--card2)', color: 'var(--sub)' }}><Icon name="info" size={18} /></span><span class="tt">버전</span><span class="st">웹 {VERSION}</span></div>
       </div>
-      <p class="setnote">테마 · 앱을 열면 먼저 · 자산 화면은 이 기기에만, 한 달 시작일 · 한 주 시작은 가족 모두 같이 바뀌어요.</p>
+      <p class="setnote">테마 · 앱을 열면 먼저 · 자산 화면 · 정기지출 자동 연결은 이 기기에만, 한 달 시작일 · 한 주 시작은 가족 모두 같이 바뀌어요.</p>
     </div>
   )
 }

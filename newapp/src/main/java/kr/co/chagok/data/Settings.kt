@@ -139,6 +139,11 @@ class Settings(context: Context) {
         set(v) = prefs.edit().putString("calendar_view", v).apply()
 
     /** 고정지출 분류 정리(0.24.0)를 이 폰에서 했는지 */
+    /** 정기지출 자동 연결 (0.55.0): 끄면 맞는 알림 · 내역도 묻지 않고 묶지 않음. 알림함에서 눌러서만 연결 */
+    var recurAutoLink: Boolean
+        get() = prefs.getBoolean("recur_auto_link", true)
+        set(v) = prefs.edit().putBoolean("recur_auto_link", v).apply()
+
     /** 정기지출 자동 연결을 되돌린 알림 번호: 다시 자동으로 묶지 않음 (0.46.0) */
     var noAutoInbox: Set<Long>
         get() = prefs.getStringSet("no_auto_inbox", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()

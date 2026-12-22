@@ -24,6 +24,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import kr.co.chagok.ui.common.IconButton
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -200,6 +202,7 @@ fun SettingsScreen(
     var monthStart by remember { mutableStateOf(vm.settings.monthStart) }
     var weekStart by remember { mutableStateOf(vm.settings.weekStart) }
     var backupPhotos by remember { mutableStateOf(vm.settings.backupPhotos) }
+    var autoLink by remember { mutableStateOf(vm.settings.recurAutoLink) }
     var exportedAt by remember { mutableStateOf(vm.settings.exportedAt) }
     val ledger by vm.data.collectAsStateWithLifecycle()
     val photos = remember(ledger.entries) { kr.co.chagok.data.Receipts.referenced(ledger.entries) }
@@ -247,7 +250,11 @@ fun SettingsScreen(
         Section("알림 · 보안")
         Group {
             Line(Icons.Bell, null, "매일 기록 알림", if (s.reminderOn) kr.co.chagok.remind.Reminder.timeLabel(s.reminderMinutes) else "꺼짐", onRemind)
-            Line(Icons.Lock, null, "앱 잠금", if (s.lockOn) "켜짐" else "꺼짐", onLock, last = true)
+            Line(Icons.Lock, null, "앱 잠금", if (s.lockOn) "켜짐" else "꺼짐", onLock)
+            // 0.55.0 시안 ①: 끄면 정기지출과 맞는 알림도 알림함에서 눌러야 저장
+            SwitchLine(Icons.Repeat, "정기지출 자동 연결", "이름과 금액이 맞는 알림은 묻지 않고 정기지출로 저장", autoLink, last = true) {
+                autoLink = it; s.recurAutoLink = it
+            }
         }
         Section("화면")
         Group {
@@ -299,6 +306,25 @@ private fun Section(title: String) {
 private fun Group(content: @Composable () -> Unit) {
     val c = LocalAppColors.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(c)) { content() }
+}
+
+/** 켜고 끄는 한 줄: 아이콘 · 이름 + 설명 · 스위치 */
+@Composable
+private fun SwitchLine(icon: ImageVector, title: String, sub: String, on: Boolean, last: Boolean = false, onChange: (Boolean) -> Unit) {
+    val c = LocalAppColors.current
+    Column {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(c.card2), contentAlignment = Alignment.Center) { Icon(icon, c.sub, 18.dp) }
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Text(title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, color = c.mut, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+            androidx.compose.material3.Switch(on, null, modifier = Modifier.padding(start = 8.dp), colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedTrackColor = c.pri, checkedThumbColor = Color.White, uncheckedTrackColor = c.card2, uncheckedBorderColor = c.line, uncheckedThumbColor = c.mut))
+        }
+        if (!last) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+    }
 }
 
 /** 한 줄: 아이콘 · 이름 · 오른쪽 상태 · 화살표. tone 이 null 이면 회색 아이콘 */

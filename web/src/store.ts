@@ -743,6 +743,7 @@ export function mergeRecurring(m: RecurMatch, sms: Entry, inboxId: string, party
  * 되돌린 알림(noAuto) · 몇 분 안에 두 번 온 알림 · 취소 문자는 빼고, 한 회차에는 한 건만. 합친 건수를 돌려줌
  */
 export function autoLinkInbox(): RecurMatch[] {
+  if (!getPrefs().recurAutoLink) return []
   if (!state.hid || !state.loaded || !state.recurLoaded || !state.user || !state.inbox.length || !state.schedules.length) return []
   const today = todaySeoul()
   const twice = sameInInbox(state.inbox)
@@ -791,6 +792,7 @@ export function unskipRun(s: Schedule, date: string) {
 }
 /** 확인 전 회차와 이미 적은 내역 중 확실한 것만 알아서 연결 (시안 ①). 되돌리기는 undoEntryLinks */
 export function autoLinkEntries(): EntryLink[] {
+  if (!getPrefs().recurAutoLink) return []
   if (!state.hid || !state.loaded || !state.recurLoaded || !state.user || !state.schedules.length || !state.entries.length) return []
   const members = new Set((state.household?.members ?? []).map(m => m.uid))
   const links = entryLinks({ schedules: state.schedules, runs: state.runs, installments: state.installments, parts: state.parts }, state.entries, todaySeoul(), members, new Set(getPrefs().noAutoEntries))

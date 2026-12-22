@@ -911,3 +911,9 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .drow .dbox.w { background: color-mix(in srgb, var(--warn) 16%, transparent); }
 .drow .dbox.w b, .drow .dbox.w i { color: var(--warn); }
 .dsec .dmore { text-align: center; }
+
+/* 설정 스위치 줄 (0.61.0) */
+.line.sw { min-height: 64px; height: auto; padding-top: 10px; padding-bottom: 10px; }
+.line.sw .tt2 { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
+.line.sw .tt2 b { font-size: 16px; font-weight: 700; color: var(--ink); }
+.line.sw .tt2 small { font-size: 12.5px; color: var(--mut); margin-top: 2px; line-height: 1.4; }

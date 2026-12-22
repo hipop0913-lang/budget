@@ -17,8 +17,10 @@ export interface Prefs {
   startTab: 'home' | 'calendar'
   /** 정기지출 자동 연결을 되돌린 내역 id (0.53.0): 다시 알아서 묶지 않음 */
   noAutoEntries: string[]
+  /** 정기지출 자동 연결 (0.61.0): 끄면 맞는 알림 · 내역도 묻지 않고 묶지 않음. 알림함에서 눌러서만 연결 */
+  recurAutoLink: boolean
 }
-const DEFAULTS: Prefs = { theme: 'system', weekStart: 0, calendarView: 'month', assetView: 'list', lastEntryDate: '', lastEntrySavedOn: '', statsFixedOpen: false, homeSpendOpen: false, statsSameDay: false, startTab: 'home', noAutoEntries: [] }
+const DEFAULTS: Prefs = { theme: 'system', weekStart: 0, calendarView: 'month', assetView: 'list', lastEntryDate: '', lastEntrySavedOn: '', statsFixedOpen: false, homeSpendOpen: false, statsSameDay: false, startTab: 'home', noAutoEntries: [], recurAutoLink: true }
 const KEY = 'chagok.prefs'
 
 function load(): Prefs {

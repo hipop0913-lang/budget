@@ -387,7 +387,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     /** 확인 전 회차와 이미 적은 내역 중 확실한 것만 알아서 연결 (시안 ①) */
     private suspend fun autoLinkEntries() = autoLock.withLock {
         val d = data.value; val r = recur.value
-        if (!d.loaded || r.schedules.isEmpty() || d.entries.isEmpty()) return@withLock
+        if (!settings.recurAutoLink || !d.loaded || r.schedules.isEmpty() || d.entries.isEmpty()) return@withLock
         val members = chagok.family.ui.value.members.map { it.uid }.toSet()
         val links = kr.co.chagok.collect.RecurMatch.entryLinks(r.schedules, r.runs, r.parts, d.entries, LocalDate.now(), members, settings.noAutoEntry)
         if (links.isEmpty()) return@withLock
@@ -414,7 +414,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun autoLink() = autoLock.withLock {
         val d = data.value; val r = recur.value
-        if (!d.loaded || r.schedules.isEmpty()) return@withLock
+        if (!settings.recurAutoLink || !d.loaded || r.schedules.isEmpty()) return@withLock
         val items = pendingInbox.value
         if (items.isEmpty()) return@withLock
         val skip = settings.noAutoInbox

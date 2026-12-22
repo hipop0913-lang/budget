@@ -283,7 +283,7 @@ fun NumberPad(
     val scope = rememberCoroutineScope()
     val keyH = 56.dp
     val labels = mapOf("/" to "÷", "*" to "×", "-" to "−", "+" to "+")
-    val names = mapOf("/" to "나누기", "*" to "곱하기", "-" to "빼기", "+" to "더하기", "C" to "모두 지우기", "⌫" to "지우기", "완료" to doneLabel)
+    val names = mapOf("/" to "나누기", "*" to "곱하기", "-" to "빼기", "+" to "더하기", "C" to "모두 지우기", "." to "소수점", "⌫" to "지우기", "완료" to doneLabel)
 
     @Composable
     fun Key(k: String, m: Modifier, height: Dp = keyH) {
@@ -339,7 +339,8 @@ fun NumberPad(
             Row(Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(4f)) {
                     Row(Modifier.fillMaxWidth()) { listOf("7", "8", "9", "*").forEach { Key(it, Modifier.weight(1f)) } }
-                    Row(Modifier.fillMaxWidth()) { Key("00", Modifier.weight(1f)); Key("0", Modifier.weight(2f)); Key("/", Modifier.weight(1f)) }
+                    // 0.56.0: 소수점 (예산 × 0.8 같은 계산)
+                    Row(Modifier.fillMaxWidth()) { listOf("00", "0", ".", "/").forEach { Key(it, Modifier.weight(1f)) } }
                 }
                 Key("완료", Modifier.weight(1f), keyH * 2)
             }

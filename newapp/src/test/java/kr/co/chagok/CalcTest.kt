@@ -26,6 +26,23 @@ class CalcTest {
         assertNull(Calc.eval("999999999999*10")) // 너무 큼
     }
 
+    /** 소수점 (0.56.0): 예산 × 0.8 같은 계산, 둘째 자리까지, 결과는 원 단위 반올림 */
+    @Test fun decimals() {
+        assertEquals("2500000*0.8", type("2", "5", "00", "00", "0", "*", ".", "8"))
+        assertEquals(2_000_000L, Calc.eval("2500000*0.8"))
+        assertEquals("0.8", type(".", "8"))
+        assertEquals("12.5", type("1", "2", ".", ".", "5")) // 점은 한 번만
+        assertEquals("1.25", type("1", ".", "2", "5", "9")) // 소수 둘째 자리까지
+        assertEquals("1.00", type("1", ".", "00", "0"))
+        assertEquals(true, Calc.hasOp("12.5"))
+        assertEquals(13L, Calc.eval("12.5"))
+        assertEquals(15_333L, Calc.eval("46000/3"))
+        assertEquals(1_250L, Calc.eval("1000*1.25"))
+        assertEquals("2,500,000 × 0.8", Calc.pretty("2500000*0.8"))
+        assertEquals("1,234.", Calc.pretty("1234."))
+        assertEquals(null, Calc.eval("1.2.3"))
+    }
+
     @Test fun typing() {
         assertEquals("12000+3500", type("1", "2", "00", "0", "+", "3", "5", "00"))
         assertEquals("12*", type("1", "2", "+", "*")) // 연산자 바꾸기

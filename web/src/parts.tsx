@@ -211,7 +211,7 @@ export function NumberPad({ accent, onKey, onDone, onClose, doneLabel = '완료'
   const stop = () => { timer.current.forEach(t => { clearTimeout(t); clearInterval(t) }); timer.current = [] }
   useEffect(() => stop, [])
   const labels: Record<string, string> = { '/': '÷', '*': '×', '-': '−', '+': '+' }
-  const names: Record<string, string> = { '/': '나누기', '*': '곱하기', '-': '빼기', '+': '더하기', C: '모두 지우기', '⌫': '지우기', done: doneLabel }
+  const names: Record<string, string> = { '/': '나누기', '*': '곱하기', '-': '빼기', '+': '더하기', C: '모두 지우기', '⌫': '지우기', '.': '소수점', done: doneLabel }
   const key = (k: string, cls = '') => {
     const op = k in labels, done = k === 'done', bs = k === '⌫'
     return (
@@ -231,7 +231,7 @@ export function NumberPad({ accent, onKey, onDone, onClose, doneLabel = '완료'
         <div class="g">
           {['1', '2', '3', '+', '⌫', '4', '5', '6', '-', 'C', '7', '8', '9', '*'].map(k => key(k))}
           {key('done')}
-          {key('00')}{key('0', 'w2')}{key('/')}
+          {key('00')}{key('0')}{key('.')}{key('/')}
         </div>
       ) : (
         <div class="g" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>

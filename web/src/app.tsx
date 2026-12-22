@@ -89,7 +89,7 @@ function Main() {
     kv.sset(SMS_KEY, null); setSms(null)
     const p = parsePasted(sms, Date.now())
     if (!p || (p.amount <= 0 && p.kind === 'unknown')) { setCollected({ status: 'none' }); return }
-    const v = inboxValues(p, sms, s.assets)
+    const v = inboxValues(p, sms, s.assets, s.user?.uid)
     setCollected({ status: 'later', item: v })
     addInbox(v, maskSms(sms)).then(status => setCollected(c => (c && c.status !== 'none' ? { status, item: v } : c)))
   }, [sms, s.hid, s.loaded])
@@ -101,7 +101,7 @@ function Main() {
       const text = maskSms(d.text)
       const p = parsePasted(text, shortcutTime(d.at, Date.now()))
       // 대화 글은 거르고, 같은 글(카톡 닫을 때 다시 온 클립보드)은 한 번만
-      if (p && !(p.amount <= 0 && p.kind === 'unknown') && looksLikeTxn(text) && firstTimeDrop(text)) addInbox(inboxValues(p, text, s.assets), text).catch(() => {})
+      if (p && !(p.amount <= 0 && p.kind === 'unknown') && looksLikeTxn(text) && firstTimeDrop(text)) addInbox(inboxValues(p, text, s.assets, s.user?.uid), text).catch(() => {})
       removeDrop(d.id)
     }
   }, [s.drops, s.hid, s.loaded])

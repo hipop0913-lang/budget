@@ -210,7 +210,7 @@ export function Paste({ onBack }: { onBack: () => void }) {
     for (const m of splitMessages(text, now)) {
       const p = parsePasted(m, now)
       if (!p || p.amount <= 0 || p.kind === 'unknown') continue
-      const e = suggest(p, m, s.entries, s.categories, s.assets).entry
+      const e = suggest(p, m, s.entries, s.categories, s.assets, s.user?.uid).entry
       const dupe = !!duplicate(e, s.entries) || items.some(x => x.e.amount === e.amount && x.e.date === e.date && x.e.kind === e.kind)
       items.push({ e, dupe })
     }

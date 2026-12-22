@@ -48,6 +48,19 @@ describe('추천 (안드로이드 Suggest 와 같은 규칙)', () => {
     expect(v.account).toBe('우리 카드')
     expect(suggestInbox(v, past, cats, list).entry.account).toBe('우리 카드')
   })
+  it('카드사가 겹치면 다른 구성원 것은 빼고 고름 (0.63.1, 예시: 아내 삼성 · 농협 · 현대 카드 + 농협 통장, 남편 현대 · 농협 카드)', () => {
+    const mk = (name: string, bankName: string, kind: string, owner: string): Asset => ({ ...asset(name), bankName, kind, owner })
+    const list = [mk('아내 삼성', '삼성', 'card', 'w'), mk('아내 농협카드', '농협', 'card', 'w'), mk('아내 현대', '현대', 'card', ''), mk('농협 통장', '농협', 'bank', 'w'),
+      mk('남편 현대', '현대', 'card', 'h'), mk('남편 농협카드', '농협', 'card', 'h'), mk('생활비 통장', '국민', 'bank', '')]
+    const pick = (b: string, me = 'w') => inboxValues(parse('', b, at)!, b, list, me).account
+    expect(pick('[Web발신]\n삼성0*4*승인 홍*동\n12,800원 일시불\n12/22 13:05 예시마트\n누적412,300원')).toBe('아내 삼성')
+    expect(pick('[Web발신]\nNH카드3*4*승인\n홍*동\n8,900원 일시불\n12/22 14:10 예시분식\n총누적 98,000원')).toBe('아내 농협카드')
+    expect(pick('[Web발신]\n현대카드 ZERO 승인\n홍*동\n6,500원 일시불\n12/22 15:00 예시카페\n누적 52,000원')).toBe('아내 현대')
+    expect(pick('현대 네이버 승인\n홍*동\n6,500원 일시불\n12/22 15:00 예시카페')).toBe('아내 현대')
+    expect(pick('[Web발신]\n농협 출금 30,000원\n12/22 16:20 123-****-5678\n예시상사\n잔액 812,000원')).toBe('농협 통장')
+    expect(pick('[Web발신]\nNH카드3*4*승인\n홍*동\n8,900원 일시불\n12/22 14:10 예시분식', 'h')).toBe('남편 농협카드')
+    expect(pick('[Web발신]\nNH카드3*4*승인\n홍*동\n8,900원 일시불\n12/22 14:10 예시분식', '')).toBe('') // 누구인지 모르면 고르지 않음
+  })
   it('같은 날짜(±1일)·금액은 중복 의심', () => {
     const body = '[KB] 12,800원 승인\n스타벅스 강남점'
     const s = suggest(parse('KB', body, at)!, body, past, cats, assets)

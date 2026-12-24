@@ -5,7 +5,8 @@ import { AssetPicker, CategoryPicker, DayPicker } from './editor'
 import { useAssetNames, useIcons } from './home'
 import { Entry, Kind, WEEKDAYS, YM, addMonths, numFmt, periodEnd, periodOf, periodStart, rootOf, todaySeoul, weekday } from './model'
 import { Badge, ConfirmSheet, Icon, Segmented, Sheet, Tag, Toggle, TopBar, Tone, toast, useOwnership, useStore } from './parts'
-import { Freq, Installment, LooseInstallment, Mode, PlanCalc, PlanItem, PlanStatus, Recur, Schedule, looseInstallments } from './recur'
+import { Freq, Installment, LooseInstallment, Mode, PlanCalc, PlanItem, PlanStatus, Recur, Schedule, historyAverage, looseInstallments, scheduleHistory } from './recur'
+import { OccurrenceSheet } from './occur'
 import { bindInstallment, deleteInstallment, deleteSchedule, payOffInstallment, saveSchedule, skipRun, stopInstallment } from './store'
 
 const won = (v: number) => `${numFmt(v)}원`
@@ -216,7 +217,7 @@ const anchorFor = (f: string, d: string) => {
 }
 const longDate = (d: string) => `${d.slice(0, 4)}년 ${+d.slice(5, 7)}월 ${+d.slice(8)}일 (${WEEKDAYS[weekday(d)]})`
 
-export function ScheduleEditorPage({ original, onClose }: { original: Schedule | null; onClose: () => void }) {
+export function ScheduleEditorPage({ original, onClose, onEdit, onConfirm }: { original: Schedule | null; onClose: () => void; onEdit?: (e: Entry) => void; onConfirm?: (s: Schedule, date: string) => void }) {
   const s = useStore()
   const today = todaySeoul()
   const icons = useIcons()
@@ -317,6 +318,7 @@ export function ScheduleEditorPage({ original, onClose }: { original: Schedule |
           </button>
         ))}
       </div>
+      {original && <PastRuns s={original} onEdit={onEdit} onConfirm={onConfirm} />}
       {original && (
         <button class="card box row" style={{ width: 'calc(100% - 32px)', textAlign: 'left' }} role="switch" aria-checked={!enabled} onClick={() => setEnabled(!enabled)}>
           <div class="grow"><div style={{ fontSize: 15, fontWeight: 600 }}>잠시 멈추기</div><div class="sub" style={{ fontSize: 12 }}>멈추면 더 들어가지 않아요. 이미 들어간 내역은 그대로예요</div></div>
@@ -436,4 +438,39 @@ function LooseCard({ list }: { list: LooseInstallment[] }) {
       ))}
     </div>
   )
+}
+
+/** 정기지출 '지난 내역' (0.64.0, 시안 ④): 최근 6회 · 회차마다 묶인 내역과 금액 차이, 건너뜀, 내역 없음 → 회차 창. 최근 6회 평균 */
+function PastRuns({ s: sc, onEdit, onConfirm }: { s: Schedule; onEdit?: (e: Entry) => void; onConfirm?: (s: Schedule, date: string) => void }) {
+  const st = useStore()
+  const today = todaySeoul()
+  const live = st.schedules.find(x => x.id === sc.id) ?? sc
+  const rows = useMemo(() => scheduleHistory(live, st, st.entries, today), [live, st.runs, st.entries, today])
+  const avg = historyAverage(rows)
+  const [occ, setOcc] = useState('')
+  if (!rows.length) return null
+  const md = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`
+  return <>
+    <div class="sec" style={{ paddingTop: 16 }}>지난 내역</div>
+    <div class="card past">
+      {rows.map(r => {
+        const diff = r.entry ? r.entry.amount - live.amount : 0
+        return (
+          <button key={r.date} class="hrow" onClick={() => (r.entry ? onEdit?.(r.entry) : setOcc(r.date))}
+            aria-label={`${md(r.date)} ${r.entry ? `${numFmt(r.entry.amount)}원` : r.state === 'skipped' ? '건너뜀' : '내역 없음, 연결하기'}`}>
+            <span class="d">{+r.date.slice(5, 7)}월</span>
+            {r.entry ? <>
+              <span class="grow ell sub">{md(r.entry.date)}{r.entry.account && r.entry.account !== '미지정' ? ` · ${r.entry.account}` : ''}</span>
+              {diff !== 0 && <span class={`df ${diff > 0 ? 'up' : 'dn'}`}>{diff > 0 ? '+' : '−'}{numFmt(Math.abs(diff))}</span>}
+              <b>{numFmt(r.entry.amount)}</b>
+            </> : r.state === 'skipped'
+              ? <span class="grow sub">건너뜀</span>
+              : <span class="grow sub">내역 없음 · <span class="lk">연결하기 ›</span></span>}
+          </button>
+        )
+      })}
+      {avg > 0 && <div class="pavg"><span>최근 {rows.filter(r => r.entry).length}회 평균</span><b>{numFmt(avg)}원</b></div>}
+    </div>
+    {occ && <OccurrenceSheet s={live} date={occ} onClose={() => setOcc('')} onEdit={() => { const d = occ; setOcc(''); onConfirm?.(live, d) }} />}
+  </>
 }

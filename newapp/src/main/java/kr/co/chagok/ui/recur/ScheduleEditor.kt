@@ -78,7 +78,8 @@ private val FREQS = listOf(Freq.DAILY, Freq.WEEKLY, Freq.MONTHLY, Freq.YEARLY)
 /** 정기지출 · 반복 내역 추가 · 수정 (시안 공통 B) */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -> Unit) {
+fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onEditEntry: (kr.co.chagok.data.EntryEntity) -> Unit = {},
+                   onConfirm: (ScheduleEntity, LocalDate) -> Unit = { _, _ -> }, onClose: () -> Unit) {
     val c = LocalAppColors.current
     val data by vm.data.collectAsStateWithLifecycle()
     val today = LocalDate.now()
@@ -232,6 +233,7 @@ fun ScheduleEditor(vm: LedgerViewModel, original: ScheduleEntity?, onClose: () -
                     }
                 }
             }
+            if (original != null) PastRuns(vm, original, onEditEntry, onConfirm)
             if (original != null) Row(Modifier.fillMaxWidth().padding(top = 12.dp).card(c).clickable { enabled = !enabled }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("잠시 멈추기", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -300,5 +302,58 @@ private fun OwnerChips(own: kr.co.chagok.data.Ownership, owner: String, onPick: 
                 }
             }
         }
+    }
+}
+
+/** 정기지출 '지난 내역' (0.57.0, 시안 ④): 최근 6회 · 회차마다 묶인 내역과 금액 차이, 건너뜀, 내역 없음 → 회차 창. 최근 6회 평균 */
+@Composable
+private fun PastRuns(vm: LedgerViewModel, sc: ScheduleEntity, onEditEntry: (kr.co.chagok.data.EntryEntity) -> Unit, onConfirm: (ScheduleEntity, LocalDate) -> Unit) {
+    val c = LocalAppColors.current
+    val d by vm.data.collectAsStateWithLifecycle()
+    val r by vm.recur.collectAsStateWithLifecycle()
+    val live = r.schedules.firstOrNull { it.id == sc.id } ?: sc
+    val today = LocalDate.now()
+    val rows = remember(live, r.runs, d.entries, today) { kr.co.chagok.collect.RecurMatch.history(live, r.runs, d.entries, today) }
+    if (rows.isEmpty()) return
+    val avg = kr.co.chagok.collect.RecurMatch.historyAverage(rows)
+    var occ by remember { mutableStateOf<LocalDate?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val names = kr.co.chagok.ui.common.LocalAssetNames.current
+    fun md(s: String) = runCatching { LocalDate.parse(s) }.getOrNull()?.let { "${it.monthValue}월 ${it.dayOfMonth}일" } ?: s
+    Text("지난 내역", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp, start = 4.dp, bottom = 8.dp))
+    Column(Modifier.fillMaxWidth().card(c).padding(horizontal = 16.dp, vertical = 4.dp)) {
+        rows.forEachIndexed { i, row ->
+            val e = row.entry
+            val label = "${md(row.date)} " + when { e != null -> kr.co.chagok.ui.common.num(e.amount) + "원"; row.state == kr.co.chagok.collect.RecurMatch.Past.SKIPPED -> "건너뜀"; else -> "내역 없음, 연결하기" }
+            Row(Modifier.fillMaxWidth().clickable(enabled = row.state != kr.co.chagok.collect.RecurMatch.Past.SKIPPED, role = Role.Button) {
+                if (e != null) onEditEntry(e) else occ = LocalDate.parse(row.date)
+            }.semantics(mergeDescendants = true) { contentDescription = label }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${row.date.substring(5, 7).toInt()}월", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(38.dp))
+                when {
+                    e != null -> {
+                        val diff = e.amount - live.amount
+                        Text(md(e.date) + (e.account.takeIf { it.isNotBlank() && it != "미지정" }?.let { " · " + (names[it] ?: it) } ?: ""), color = c.sub, fontSize = 14.sp,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (diff != 0L) Text((if (diff > 0) "+" else "−") + kr.co.chagok.ui.common.num(kotlin.math.abs(diff)), color = if (diff > 0) c.priInk else c.sub,
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp))
+                        Text(kr.co.chagok.ui.common.num(e.amount), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    row.state == kr.co.chagok.collect.RecurMatch.Past.SKIPPED -> Text("건너뜀", color = c.sub, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    else -> Row(Modifier.weight(1f)) {
+                        Text("내역 없음 · ", color = c.sub, fontSize = 14.sp)
+                        Text("연결하기 ›", color = c.priInk, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+            if (i < rows.lastIndex || avg > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+        }
+        if (avg > 0) Row(Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
+            Text("최근 ${rows.count { it.entry != null }}회 평균", color = c.sub, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text(kr.co.chagok.ui.common.num(avg) + "원", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+        }
+    }
+    occ?.let { at ->
+        OccurrenceSheet(vm, live, at, onLinked = { t -> occ = null; android.widget.Toast.makeText(context, t, android.widget.Toast.LENGTH_SHORT).show() },
+            onEdit = { occ = null; onConfirm(live, at) }, onDismiss = { occ = null })
     }
 }

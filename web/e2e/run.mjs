@@ -758,6 +758,30 @@ try {
       await page.getByRole('button', { name: '오늘 날짜로 복사' }).click()
       await page.getByText('1건을 오늘 날짜로 복사했어요').waitFor()
       await poll(async () => await page.locator('.erow', { hasText: '저녁 모임' }).count() === 2, 'light: 오늘로 복사')
+      // 0.64.0 내역 합치기: 두 '저녁 모임' → 하나로 (금액 더함, 가장 이른 내역이 바탕) → 되돌리기
+      {
+        const e5a = await fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, `households/${HID}/entries/e5`))).get('amount'))
+        await hold('저녁 모임')
+        await page.locator('.erow', { hasText: '저녁 모임' }).nth(1).evaluate(el => el.scrollIntoView({ block: 'center' }))
+        await page.locator('.erow', { hasText: '저녁 모임' }).nth(1).click()
+        await page.waitForTimeout(300)
+        // 길게 누른 뒤 화면이 밀리며 다른 줄이 같이 골라졌으면 풀기
+        for (const x of await page.locator('.erow.sel').filter({ hasNotText: '저녁 모임' }).all()) await x.click()
+        await page.locator('.selhead', { hasText: '2건 선택' }).waitFor()
+        await page.getByRole('button', { name: '고른 내역 하나로 합치기' }).click()
+        const ms = page.locator('.sheet', { hasText: '2건을 하나로 합칠까요?' })
+        await ms.waitFor()
+        check((await ms.textContent()).includes(`${(e5a * 2).toLocaleString('ko-KR')}원`), 'light: 합치기 창에 합계 금액')
+        await shot('29b-merge')
+        await ms.getByRole('button', { name: '합치기', exact: true }).click()
+        const mt = page.locator('.toast', { hasText: '2건을 하나로 합쳤어요' })
+        await mt.waitFor()
+        await poll(async () => await page.locator('.erow', { hasText: '저녁 모임' }).count() === 1 &&
+          await fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, `households/${HID}/entries/e5`))).get('amount') === e5a * 2), 'light: 합치기 → 한 건, 금액 합계 (바탕은 먼저 쓴 내역)')
+        await mt.getByRole('button', { name: /되돌리기/ }).click()
+        await poll(async () => await page.locator('.erow', { hasText: '저녁 모임' }).count() === 2 &&
+          await fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, `households/${HID}/entries/e5`))).get('amount') === e5a), 'light: 합치기 되돌리기 → 두 건 그대로')
+      }
       // 0.56.0 쓴 사람 한꺼번에 바꾸기 (가족을 만든 사람만): 잠깐 나(W)를 owner 로
       {
         const setOwner = u => fsq((db, f) => f.updateDoc(f.doc(db, `households/${HID}`), { ownerUid: u }))
@@ -878,7 +902,38 @@ try {
       await gRow.click()
       await page.locator('.sheet').getByRole('button', { name: '건너뛰기 취소' }).click()
       await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, runPath))).get('state') === 'pending'), 'dark: 건너뛰기 취소 → 확인 대기')
+      // 0.64.0 정기지출 지난 내역 (시안 ④): 내역 없음 → 회차 창에서 연결 → 금액이 보임
+      await page.locator('button.prow', { hasText: '가전 구독' }).click()
+      const past = page.locator('.card.past')
+      await past.waitFor()
+      await past.getByRole('button', { name: /내역 없음, 연결하기/ }).first().click()
+      await page.locator('.sheet', { hasText: '기존 내역' }).getByRole('button', { name: '이 내역과 연결' }).first().click()
+      await past.locator('.hrow', { hasText: '33,000' }).waitFor()
+      check((await past.textContent()).includes('최근 1회 평균'), 'dark: 지난 내역 → 연결한 회차 금액 · 평균')
+      await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, runPath))).get('entry') === 'e9'), 'dark: 지난 내역 연결 → schedule_runs.entry')
+      await shot('r-history')
       await page.getByLabel('뒤로').click()
+      await page.getByLabel('뒤로').click()
+      // 0.64.0 내역에서 정기지출 연결 (시안 ③): '정기' 표시 → 편집 화면 정기지출 줄 → 풀기 → 연결하기 › 추천 회차
+      await nav('달력')
+      const lg = page.locator('.erow', { hasText: 'LG전자구독료' }).first()
+      await lg.evaluate(el => el.scrollIntoView({ block: 'center' }))
+      check(await lg.locator('.rbadge').count() === 1, "dark: 정기지출에 묶인 내역은 목록에 '정기'")
+      await lg.click()
+      const rr = page.locator('.recurrow')
+      await rr.filter({ hasText: '가전 구독' }).waitFor()
+      await rr.getByRole('button', { name: '정기지출 연결 풀기' }).click()
+      await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, runPath))).get('state') === 'pending'), 'dark: 편집 화면에서 연결 풀기 → 확인 대기')
+      await rr.getByRole('button', { name: '정기지출과 연결하기' }).click()
+      const sl = page.locator('.sheet', { hasText: '어느 정기지출의 회차인가요?' })
+      const best = sl.locator('.slot', { hasText: '가전 구독' }).first()
+      await best.waitFor()
+      check(await best.locator('.pill', { hasText: '추천' }).count() === 1, "dark: 이름 · 금액이 맞는 회차에 '추천'")
+      await shot('r-slots')
+      await best.click()
+      await poll(() => fsq(async (fs, { getDoc, doc }) => { const r = await getDoc(doc(fs, runPath)); return r.get('state') === 'done' && r.get('entry') === 'e9' }), 'dark: 내역 → 정기지출 회차 연결 (입력됨)')
+      await rr.filter({ hasText: '회차' }).waitFor()
+      await page.getByLabel('입력 닫기').click()
     }
     if (scheme === 'dark') {
       // 내 이름 바꾸기 (구성원은 내 이름만)

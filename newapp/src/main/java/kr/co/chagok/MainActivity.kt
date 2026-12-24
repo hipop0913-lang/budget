@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -192,6 +193,7 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
     var confirmRun by remember { mutableStateOf<Pair<kr.co.chagok.data.ScheduleEntity, java.time.LocalDate>?>(null) }
     // 홈의 정기지출 줄을 누르면 여는 회차 창 (0.46.0)
     var occurrence by remember { mutableStateOf<Pair<kr.co.chagok.data.ScheduleEntity, java.time.LocalDate>?>(null) }
+    var mergeAsk by remember { mutableStateOf<kr.co.chagok.collect.EntryMerge.Plan?>(null) }
     var assetView by remember { mutableStateOf(vm.settings.assetView) }
     var budgetOpen by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -227,7 +229,9 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
         EntryEditor(vm, null, d, draft = kr.co.chagok.data.Recur.entryOf(s, d), onSaved = { id -> vm.markRun(s.id, d.toString(), id) }) { confirmRun = null }
         return
     }
-    if (scheduleNew || scheduleEdit != null) { kr.co.chagok.ui.recur.ScheduleEditor(vm, scheduleEdit) { scheduleNew = false; scheduleEdit = null }; return }
+    if ((scheduleNew || scheduleEdit != null) && editing == null) {
+        kr.co.chagok.ui.recur.ScheduleEditor(vm, scheduleEdit, onEditEntry = { editing = it }, onConfirm = { s, d -> confirmRun = s to d }) { scheduleNew = false; scheduleEdit = null }; return
+    }
     if (installmentId != 0L && editing == null) { kr.co.chagok.ui.recur.InstallmentDetail(vm, installmentId, onClose = { installmentId = 0L }, onEdit = { editing = it }); return }
     // 회차 창 (홈 · 정기·할부 일정 줄 공용)
     val occurrenceSheet: @Composable () -> Unit = {
@@ -321,6 +325,12 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
                 },
                 onReassign = { uid, name ->
                     vm.reassignSelected(uid, name) { n -> if (n == 0) android.widget.Toast.makeText(context, "모두 이미 $name 내역이에요", android.widget.Toast.LENGTH_SHORT).show() }
+                },
+                onMerge = {
+                    when (val p = vm.mergePlan()) {
+                        is kr.co.chagok.collect.EntryMerge.Plan -> mergeAsk = p
+                        else -> android.widget.Toast.makeText(context, p.toString(), android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 })
         } else {
             // 기록은 달력 탭 오른쪽 아래 + 버튼 (0.52.0)
@@ -334,8 +344,44 @@ fun AppRoot(vm: LedgerViewModel, onHideRecent: (Boolean) -> Unit = {}, onThemeCh
         }
         if (lastDeleted.isEmpty()) EntryLinkBar(vm, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp))
         ReassignBar(vm, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp))
+        MergeBar(vm, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp))
+        mergeAsk?.let { p -> MergeSheet(p, onDismiss = { mergeAsk = null }) { vm.merge(p); mergeAsk = null } }
     }
     }
+}
+
+/** 합치기 확인 (0.57.0): 합계 · 바탕 내역의 날짜 · 분류 · 결제수단 · 이어 붙인 메모 */
+@Composable
+private fun MergeSheet(p: kr.co.chagok.collect.EntryMerge.Plan, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val c = LocalAppColors.current
+    val b = p.base
+    val d = runCatching { java.time.LocalDate.parse(b.date) }.getOrNull()
+    val names = LocalAssetNames.current
+    val kindName = if (b.kind == kr.co.chagok.data.Kind.TRANSFER) "이체" else b.category.substringAfterLast(" › ").ifBlank { "미분류" }
+    kr.co.chagok.ui.common.BudSheet(onDismiss, "${p.rest.size + 1}건을 하나로 합칠까요?") {
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(c.card2).padding(horizontal = 16.dp, vertical = 6.dp)) {
+            @Composable fun line(k: String, v: String) = Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Text(k, color = c.sub, fontSize = 14.sp)
+                androidx.compose.material3.Text(v, color = c.ink, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f).padding(start = 12.dp))
+            }
+            line("금액", kr.co.chagok.ui.common.num(p.merged.amount) + "원")
+            line("날짜", d?.let { "${it.monthValue}월 ${it.dayOfMonth}일" } ?: b.date)
+            line("분류", kindName)
+            line(if (b.kind == kr.co.chagok.data.Kind.TRANSFER) "보낸 자산" else "결제수단", names[b.account] ?: b.account)
+            if (p.merged.memo.isNotBlank()) line("메모", p.merged.memo)
+        }
+        if (p.left > 0) androidx.compose.material3.Text("정기지출 · 할부 내역 ${p.left}건은 빼고 합쳐요.", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+        kr.co.chagok.ui.common.SheetButtons("합치기", onConfirm = onConfirm, onCancel = onDismiss)
+    }
+}
+
+/** 합친 직후 6초 동안 되돌리기 줄 */
+@Composable
+private fun MergeBar(vm: LedgerViewModel, modifier: Modifier) {
+    val last by vm.lastMerged.collectAsStateWithLifecycle()
+    LaunchedEffect(last) { if (last != null) { kotlinx.coroutines.delay(6000); vm.lastMerged.value = null } }
+    last?.let { p -> kr.co.chagok.ui.home.ActionBar("${p.rest.size + 1}건을 하나로 합쳤어요", "되돌리기", "합치기 되돌리기", modifier) { vm.undoMerge() } }
 }
 
 /** 쓴 사람을 한꺼번에 바꿨을 때 (0.50.0): 6초 동안 되돌리기 줄 */

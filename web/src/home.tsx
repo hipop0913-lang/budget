@@ -9,6 +9,7 @@ import { Author, Badge, Icon, Sheet, amountClass, authorsOf, useStore } from './
 import { setPrefs, usePrefs } from './prefs'
 import { endSelect, selectAll, toggleMany, toggleSelect, useLongPress, useSelection } from './selection'
 import { deleteNote, saveNote } from './store'
+import type { Run } from './recur'
 import { goToday, moveMonth, openMonth, select, setTab, useView } from './view'
 
 export const monthLabel = (m: YM, today: string) => (m.y === +today.slice(0, 4) ? `${m.m}월` : `${m.y}년 ${m.m}월`)
@@ -129,9 +130,17 @@ function SummaryHero({ expense, income, label }: { expense: number; income: numb
 }
 
 /** 내역 한 줄. selectable 이면 길게 눌러 고르기 시작, 고르는 중엔 누르면 고름 */
+/** 정기지출 회차에 묶인 내역 id (0.64.0, 목록 '정기' 표시). runs 가 바뀔 때만 다시 셈 */
+let linkCache: { runs: Run[]; ids: Set<string> } | null = null
+function linkedIds(runs: Run[]): Set<string> {
+  if (linkCache?.runs !== runs) linkCache = { runs, ids: new Set(runs.filter(r => r.state === 'done').map(r => r.entry)) }
+  return linkCache.ids
+}
+
 export function EntryRow({ e, icon, author, onEdit, selectable, showTime }: { e: Entry; icon: string; author?: Author; onEdit: (e: Entry) => void; selectable?: boolean; showTime?: boolean }) {
   const names = useAssetNames()
   const sel = useSelection()
+  const linked = linkedIds(useStore().runs).has(e.id)
   const lp = useLongPress(() => { if (selectable) toggleSelect(e.id) })
   const selecting = selectable && sel.size > 0
   const on = selecting && sel.has(e.id)
@@ -146,7 +155,7 @@ export function EntryRow({ e, icon, author, onEdit, selectable, showTime }: { e:
       {selecting && <span class="ck" aria-hidden="true">{on ? '✓' : ''}</span>}
       <Badge category={e.category} icon={icon} kind={e.kind} size={32} author={author} />
       <div class="grow">
-        <div class="t ell">{title}</div>
+        <div class="t ell">{title}{linked && <span class="rbadge" aria-label="정기 내역">정기</span>}</div>
         <div class="m ell">{showTime && e.time && `${e.time.slice(0, 5)} · `}{meta}{e.memo && ` · ${e.memo}`}</div>
       </div>
       <div class="aw">{note && <div class="anote ell">{note}</div>}<div class={`a ${amountClass(e)}`}>{numFmt(e.amount)}</div></div>

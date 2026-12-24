@@ -243,4 +243,98 @@ object RecurMatch {
             State.EARLY -> "$md 예정 · 미리 입력됨"
         }
     }
+
+    // ---------- 내역 ↔ 정기지출 연계 (0.57.0). 웹 recur.ts 의 linkOf · slotsFor · scheduleHistory 와 같은 규칙 ----------
+
+    /** 이 내역이 묶인 정기지출 회차 (일정, 날짜) */
+    fun linkOf(entryId: Long, schedules: List<ScheduleEntity>, runs: List<ScheduleRunEntity>): Pair<ScheduleEntity, String>? {
+        if (entryId <= 0) return null
+        val run = runs.firstOrNull { it.entryId == entryId } ?: return null
+        val s = schedules.firstOrNull { it.id == run.scheduleId } ?: return null
+        return s to run.date
+    }
+
+    data class Slot(val schedule: ScheduleEntity, val date: String, val why: String, val best: Boolean)
+    const val SLOT_DAYS = 20L
+
+    /**
+     * 내역 화면 '정기지출 연결하기': 묶을 수 있는 내역(freeEntries)일 때, 같은 종류의 정기지출 회차 중
+     * 내역 날짜 앞뒤 20일 안이고 아직 내역이 없는 것(기록 없음 · 확인 대기 · 건너뜀). 매일 반복 · 꺼진 일정 · 다른 구성원 것은 뺌.
+     * 이름 맞음 → 금액 똑같음 → ±10% → 날짜 차이 순, 8개까지. 이름이나 금액이 똑같은 첫 줄이 '추천'
+     */
+    fun slotsFor(e: EntryEntity, schedules: List<ScheduleEntity>, runs: List<ScheduleRunEntity>, parts: List<kr.co.chagok.data.InstallmentPartEntity>,
+                 me: String = "", members: Set<String> = emptySet()): List<Slot> {
+        if (freeEntries(listOf(e), runs, parts).isEmpty()) return emptyList()
+        val day = runCatching { LocalDate.parse(e.date) }.getOrNull() ?: return emptyList()
+        val done = runs.filter { it.entryId > 0 }.map { it.scheduleId to it.date }.toSet()
+        data class R(val slot: Slot, val named: Boolean, val exact: Boolean, val near: Boolean, val dist: Long)
+        val rows = ArrayList<R>()
+        for (s in schedules) {
+            if (!s.enabled || s.freq == Freq.DAILY || s.kind != e.kind || !forMe(s, me, members)) continue
+            val start = runCatching { LocalDate.parse(s.startDate) }.getOrNull() ?: continue
+            for (at in Recur.between(start, s.freq, s.anchor, day.minusDays(SLOT_DAYS), day.plusDays(SLOT_DAYS))) {
+                if ((s.id to at.toString()) in done) continue
+                val named = sameName(e.counterparty, s) || sameName(e.note.ifBlank { e.counterparty }, s)
+                val exact = e.amount == s.amount
+                val nr = near(e.amount, s.amount)
+                val why = when { named -> "이름 같음"; exact -> "금액 같음"; nr -> "금액 비슷"; else -> "" }
+                rows += R(Slot(s, at.toString(), why, false), named, exact, nr, abs(at.toEpochDay() - day.toEpochDay()))
+            }
+        }
+        val sorted = rows.sortedWith(compareByDescending<R> { it.named }.thenByDescending { it.exact }.thenByDescending { it.near }.thenBy { it.dist })
+        val out = sorted.take(8).map { it.slot }.toMutableList()
+        if (out.isNotEmpty() && (sorted[0].named || sorted[0].exact)) out[0] = out[0].copy(best = true)
+        return out
+    }
+
+    enum class Past { DONE, SKIPPED, NONE }
+    data class HistRow(val date: String, val state: Past, val entry: EntryEntity? = null)
+
+    /** 정기지출 '지난 내역': 오늘까지 돌아온 회차 최근 n번, 최근 먼저. 묶인 내역이 지워졌으면 '내역 없음' */
+    fun history(s: ScheduleEntity, runs: List<ScheduleRunEntity>, entries: List<EntryEntity>, today: LocalDate, n: Int = 6): List<HistRow> {
+        val start = runCatching { LocalDate.parse(s.startDate) }.getOrNull() ?: return emptyList()
+        val span = when (s.freq) { Freq.DAILY -> n.toLong(); Freq.WEEKLY -> 7L * n; Freq.YEARLY -> 366L * n; else -> 31L * n + 31 }
+        val byId = entries.associateBy { it.id }
+        return Recur.between(start, s.freq, s.anchor, today.minusDays(span), today).takeLast(n).reversed().map { at ->
+            val run = runs.firstOrNull { it.scheduleId == s.id && it.date == at.toString() }
+            val e = run?.entryId?.takeIf { it > 0 }?.let { byId[it] }
+            when {
+                run != null && run.entryId < 0 -> HistRow(at.toString(), Past.SKIPPED)
+                e != null -> HistRow(at.toString(), Past.DONE, e)
+                else -> HistRow(at.toString(), Past.NONE)
+            }
+        }
+    }
+
+    /** 지난 내역 평균 (묶인 내역만, 원 단위 반올림). 없으면 0 */
+    fun historyAverage(rows: List<HistRow>): Long {
+        val xs = rows.mapNotNull { it.entry?.amount }
+        return if (xs.isEmpty()) 0 else Math.round(xs.sum().toDouble() / xs.size)
+    }
+}
+
+/**
+ * 내역 합치기 (0.57.0). 웹 recur.ts mergePlan 과 같은 규칙.
+ * 정기지출 · 할부에 묶였거나 그것들이 만든 내역은 빼고(left 건), 남은 것이 2건 이상이고 종류가 같아야 함(이체는 보낸 · 받은 자산도 같아야).
+ * 가장 이른 내역(날짜 → 시각 → 만든 때)이 바탕. 금액 · 포인트(수수료)는 더하고, 내용 · 지출처는 바탕이 비었으면 다른 것에서,
+ * 메모는 서로 다른 것을 ' / ' 로 이어 붙임
+ */
+object EntryMerge {
+    data class Plan(val merged: EntryEntity, val base: EntryEntity, val rest: List<EntryEntity>, val left: Int)
+
+    /** 합칠 수 있으면 Plan, 아니면 안 되는 이유 */
+    fun plan(list: List<EntryEntity>, runs: List<ScheduleRunEntity>, parts: List<kr.co.chagok.data.InstallmentPartEntity>): Any {
+        val bound = runs.mapNotNull { it.entryId.takeIf { id -> id > 0 } }.toSet() + parts.map { it.entryId }
+        val ok = list.filter { it.id !in bound && !it.uid.startsWith("sch_") && !it.uid.startsWith("ins_") }
+        if (ok.size < 2) return if (list.size > ok.size) "정기지출 · 할부 내역은 합칠 수 없어요" else "두 건 이상 골라 주세요"
+        if (ok.map { it.kind }.toSet().size > 1) return "지출 · 수입 · 이체가 섞여 있으면 합칠 수 없어요"
+        if (ok[0].kind == Kind.TRANSFER && ok.map { it.account to it.toAccount }.toSet().size > 1) return "보낸 · 받은 자산이 다른 이체는 합칠 수 없어요"
+        val sorted = ok.sortedWith(compareBy<EntryEntity> { it.date }.thenBy { it.time.ifBlank { "99" } }.thenBy { it.createdAt })
+        val base = sorted[0]
+        fun pick(f: (EntryEntity) -> String) = f(base).trim().ifBlank { sorted.map(f).firstOrNull { it.isNotBlank() }?.trim() ?: "" }
+        val memos = sorted.map { it.memo.trim() }.filter { it.isNotEmpty() }.distinct()
+        val merged = base.copy(amount = sorted.sumOf { it.amount }, fee = sorted.sumOf { it.fee }, note = pick { it.note },
+            counterparty = pick { it.counterparty }, memo = memos.joinToString(" / "))
+        return Plan(merged, base, sorted.drop(1), list.size - ok.size)
+    }
 }

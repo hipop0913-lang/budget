@@ -540,7 +540,7 @@ svg { display: block; flex: none; }
 .selbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 14px); width: calc(100% - 24px); max-width: 520px; z-index: 15;
   background: var(--card); border-radius: 26px; box-shadow: var(--nav-shadow); padding: 14px 14px 12px; }
 [data-theme="dark"] .selbar { background: var(--card2); }
-.selbar .r1 { display: flex; align-items: flex-end; padding: 0 6px; }
+.selbar .r1 { display: flex; align-items: flex-end; min-height: 0; padding: 4px 6px 0; }
 .selbar .r1 b { flex: 1; font-size: 14px; font-weight: 800; }
 .selbar .r1 span { color: var(--sub); font-size: 12px; margin: 0 6px 2px 0; }
 .selbar .r1 strong { font-size: 17px; font-weight: 800; }
@@ -928,3 +928,33 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .origrow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 14px 16px; margin-top: 12px; }
 .origrow b { display: block; font-size: 15px; }
 .origrow small { display: block; color: var(--sub); font-size: 12px; margin-top: 2px; }
+/* 내역 합치기 (0.64.0) */
+.selbar .mg { flex: .9; background: var(--card2); box-shadow: inset 0 0 0 1.5px var(--line); font-weight: 800; }
+[data-theme="dark"] .selbar .mg { background: var(--card); box-shadow: inset 0 0 0 1.5px #3A3F49; }
+.selbar .r2 button:disabled { opacity: .45; }
+.merge-sum { background: var(--card2); border-radius: 16px; padding: 14px 16px; display: grid; gap: 10px; }
+.merge-sum div { display: flex; align-items: center; gap: 12px; }
+.merge-sum span { color: var(--sub); font-size: 14px; flex: none; }
+.merge-sum b { margin-left: auto; font-size: 15px; font-weight: 800; min-width: 0; text-align: right; }
+/* 내역 ↔ 정기지출 (0.64.0) */
+.erow .rbadge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: var(--pri-soft); color: var(--pri-ink); font-size: 10.5px; font-weight: 800; vertical-align: 2px; }
+.recurrow { display: flex; align-items: center; gap: 10px; padding: 14px 16px; margin-top: 12px; }
+.recurrow .l { color: var(--sub); font-size: 15px; flex: none; }
+.recurrow .v { margin-left: auto; font-weight: 700; font-size: 15px; min-width: 0; text-align: right; }
+.recurrow .lk { margin-left: auto; color: var(--pri-ink); font-weight: 800; font-size: 15px; padding: 4px; }
+.recurrow .unl { flex: none; color: var(--sub); font-size: 13px; font-weight: 700; padding: 6px 10px; border-radius: 10px; background: var(--card2); }
+.slot { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 13px 4px; border-bottom: 1px solid var(--line); }
+.slot b { display: block; font-size: 15.5px; }
+.slot small { display: block; color: var(--sub); font-size: 13px; margin-top: 2px; }
+.slot .pill { flex: none; background: var(--pri-soft); color: var(--pri-ink); border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 800; }
+.card.past { margin: 0 16px; padding: 4px 16px; }
+.past .hrow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 13px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.past .hrow .d { width: 34px; flex: none; font-weight: 800; }
+.past .hrow b { font-size: 15px; font-weight: 800; }
+.past .hrow .df { font-size: 12px; font-weight: 700; flex: none; }
+.past .hrow .df.up { color: var(--pri-ink); }
+.past .hrow .df.dn { color: var(--sub); }
+.past .hrow .lk { color: var(--pri-ink); font-weight: 800; }
+.past .pavg { display: flex; justify-content: space-between; padding: 13px 0; font-size: 14px; }
+.past .pavg span { color: var(--sub); }
+body.selecting .page { padding-bottom: calc(env(safe-area-inset-bottom) + 200px); }

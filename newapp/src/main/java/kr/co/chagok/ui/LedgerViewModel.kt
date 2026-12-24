@@ -549,6 +549,34 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         done(items.size)
     }
 
+    // ---------- 내역 합치기 (0.57.0) ----------
+    /** 고른 내역을 합칠 수 있으면 Plan, 아니면 안 되는 이유 */
+    fun mergePlan(): Any = kr.co.chagok.collect.EntryMerge.plan(data.value.entries.filter { it.id in selection.value }, recur.value.runs, recur.value.parts)
+    /** 방금 합친 것 (되돌리기용) */
+    val lastMerged = MutableStateFlow<kr.co.chagok.collect.EntryMerge.Plan?>(null)
+
+    /** 바탕 내역을 합친 값으로 고치고 나머지는 지움 */
+    fun merge(p: kr.co.chagok.collect.EntryMerge.Plan) = viewModelScope.launch {
+        dao.saveEntry(p.merged)
+        dao.deleteEntries(p.rest)
+        selection.value = emptySet()
+        lastMerged.value = p
+    }
+
+    fun undoMerge() = viewModelScope.launch {
+        val p = lastMerged.value ?: return@launch
+        dao.saveEntry(p.base)
+        dao.restoreEntries(p.rest)
+        lastMerged.value = null
+    }
+
+    // ---------- 내역 ↔ 정기지출 (0.57.0) ----------
+    /** 이 내역이 묶인 정기지출 회차 */
+    fun recurLinkOf(entryId: Long, r: RecurData = recur.value) = kr.co.chagok.collect.RecurMatch.linkOf(entryId, r.schedules, r.runs)
+    /** 이 내역을 묶을 만한 정기지출 회차 */
+    fun slotsFor(e: EntryEntity, me: String = "", members: Set<String> = emptySet(), r: RecurData = recur.value) =
+        kr.co.chagok.collect.RecurMatch.slotsFor(e, r.schedules, r.runs, r.parts, me, members)
+
     // ---------- 자산 관리 ----------
     /** 저장. 이름이 바뀌면 그 이름을 쓰던 내역도 같이 바꾼다. 실패하면 이유를 돌려준다 */
     fun saveAsset(old: AssetEntity?, edited: AssetEntity, done: (String?) -> Unit) = viewModelScope.launch {

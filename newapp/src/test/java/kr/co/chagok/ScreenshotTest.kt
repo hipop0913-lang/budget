@@ -381,6 +381,81 @@ class ScreenshotTest {
     }
 
     /** 정기 · 할부 (R-1) + 할부 자세히 + 정기지출 추가 + 입력 화면 할부 */
+    /** 0.57.0 합치기 · 내역에서 정기지출 연결 · 정기지출 지난 내역 (예시 데이터) */
+    private fun entryLinkFlow(prefix: String) {
+        seed()
+        val today = java.time.LocalDate.now()
+        val ym = java.time.YearMonth.from(today)
+        val anchor = minOf(today.dayOfMonth, 28)
+        val freeId = runBlocking {
+            val app = RuntimeEnvironment.getApplication() as ChagokApp
+            val dao = app.db.dao()
+            val w = app.db.openHelper.writableDatabase
+            listOf("schedules", "schedule_runs", "installments", "installment_parts").forEach { w.execSQL("DELETE FROM $it") }
+            val at = { m: Long -> kr.co.chagok.data.Recur.dayIn(ym.minusMonths(m), anchor) }
+            val sid = dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = "도시가스", amount = 48_000, category = "주거/통신 › 가스비", account = "생활비통장",
+                counterparty = "서울도시가스", freq = "monthly", anchor = anchor, startDate = at(4).toString(), nextDate = at(0).toString(), mode = "confirm"))
+            val e1 = dao.saveEntry(kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = 55_300, category = "주거/통신 › 가스비", note = "도시가스", date = at(1).toString(), account = "생활비통장"))
+            val e3 = dao.saveEntry(kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = 40_700, category = "주거/통신 › 가스비", note = "도시가스", date = at(3).toString(), account = "생활비통장"))
+            dao.saveRun(kr.co.chagok.data.ScheduleRunEntity(sid, at(1).toString(), e1))
+            dao.saveRun(kr.co.chagok.data.ScheduleRunEntity(sid, at(2).toString(), -1))
+            dao.saveRun(kr.co.chagok.data.ScheduleRunEntity(sid, at(3).toString(), e3))
+            dao.saveRun(kr.co.chagok.data.ScheduleRunEntity(sid, at(4).toString(), -1))
+            dao.saveEntry(kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = 12_000, category = "식비 › 점심식대", note = "점심 1차", date = today.toString(), account = "체크카드", memo = "회사 앞"))
+            dao.saveEntry(kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = 8_500, category = "식비 › 점심식대", note = "점심 2차", date = today.toString(), account = "체크카드", memo = "커피"))
+            dao.saveEntry(kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = 48_000, category = "주거/통신 › 가스비", counterparty = "서울도시가스", date = today.toString(), account = "생활비통장"))
+        }
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        val vm = androidx.lifecycle.ViewModelProvider(rule.activity)[kr.co.chagok.ui.LedgerViewModel::class.java]
+        // ④ 정기지출 지난 내역
+        openMore()
+        rule.onNodeWithText("정기·할부").performClick()
+        settle()
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("정기·반복", substring = true))
+        settle()
+        rule.onAllNodesWithText("도시가스").onLast().performClick()
+        settle()
+        rule.onNodeWithText("최근 2회 평균").performScrollTo()
+        settle()
+        assert(rule.onAllNodesWithText("최근 2회 평균").fetchSemanticsNodes().isNotEmpty())
+        shot("$prefix-link-history")
+        // ③ 내역 편집 화면 정기지출 줄 → 연결하기
+        rule.onAllNodesWithContentDescription("뒤로")[0].performClick(); settle()
+        tabTo("달력")
+        settle()
+        val free = vm.data.value.entries.first { it.id == freeId }
+        rule.runOnIdle { vm.goToday() }
+        settle()
+        rule.onAllNodesWithContentDescription("서울도시가스", substring = true).onFirst().performClick()
+        settle()
+        // 앱이 금액 · 날짜가 같은 회차와 알아서 연결해 둠 → 연결된 모습 → 풀기 → 다시 고르기
+        rule.onNodeWithContentDescription("정기지출 연결 풀기").performScrollTo()
+        settle()
+        shot("$prefix-link-editor-linked")
+        rule.onNodeWithContentDescription("정기지출 연결 풀기").performClick()
+        settle()
+        rule.waitUntil(10_000) { settle(); rule.onAllNodesWithContentDescription("정기지출과 연결하기").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("정기지출과 연결하기").performScrollTo()
+        settle()
+        shot("$prefix-link-editor")
+        rule.onNodeWithContentDescription("정기지출과 연결하기").performClick()
+        settle()
+        assert(rule.onAllNodesWithText("추천").fetchSemanticsNodes().isNotEmpty())
+        shotOverlay("$prefix-link-slots")
+        rule.onAllNodesWithText("추천").onFirst().performClick(); settle()
+        rule.waitUntil(10_000) { settle(); vm.recurLinkOf(free.id) != null }
+        rule.onAllNodesWithContentDescription("입력 닫기").onFirst().performClick(); settle()
+        // ① 합치기 (같은 날 점심 두 번)
+        val two = vm.data.value.entries.filter { it.note == "점심 1차" || it.note == "점심 2차" }.map { it.id }
+        rule.runOnIdle { vm.selectAll(two) }
+        settle()
+        shot("$prefix-merge-bar")
+        rule.onNodeWithContentDescription("고른 내역 하나로 합치기").performClick()
+        settle()
+        shotOverlay("$prefix-merge-sheet")
+    }
+
     private fun recurFlow(prefix: String) {
         seed()
         runBlocking {
@@ -865,6 +940,8 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun extrasDark() = extrasFlow("dark")
 
     @Test fun recur() = recurFlow("light")
+    @Test fun entryLink() = entryLinkFlow("light")
+    @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun entryLinkDark() = entryLinkFlow("dark")
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun recurDark() = recurFlow("dark")
 
     @Test fun stats() = statsFlow("light")

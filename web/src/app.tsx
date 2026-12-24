@@ -5,20 +5,20 @@ import { Editor, EditorProps } from './editor'
 import { Dashboard } from './dash'
 import { HomeScreen } from './home'
 import { Collected, CollectedScreen, InboxPage } from './inbox'
-import { Asset, Entry, Kind, blankEntry, defaultEntryDate, josa, numFmt, titleOf, todaySeoul } from './model'
+import { Asset, Entry, Kind, blankEntry, defaultEntryDate, josa, leafOf, numFmt, rootOf, titleOf, todaySeoul } from './model'
 import { AssetEditorPage, AssetManagerPage, CategoryManagerPage } from './manage'
 import { FamilyPage, MoreScreen, SearchPage, SettingsPage, SmsPage } from './more'
 import { Guide, Intro, Join, Login, NotConfigured, Paste } from './other'
 import { looksLikeTxn, maskSms, parsePasted, shortcutTime } from './parser'
-import { Icon, Nav, ToastHost, toast, useStore } from './parts'
+import { Icon, Nav, Sheet, ToastHost, toast, useStore } from './parts'
 import { getPrefs, usePrefs } from './prefs'
-import { Recur, Schedule } from './recur'
+import { MergePlan, Recur, Schedule, mergePlan } from './recur'
 import { InstallmentPage, RecurPage, ScheduleEditorPage } from './recurpage'
 import { endSelect, useSelection } from './selection'
 import { Splash, wantSplash } from './splash'
 import { StatsScreen } from './stats'
 import { OccurrenceSheet } from './occur'
-import { addInbox, autoLinkEntries, autoLinkInbox, undoEntryLinks, confirmRun, copyToToday, reassignEntries, restoreEntries, deleteEntries, firstTimeDrop, removeDrop } from './store'
+import { addInbox, autoLinkEntries, autoLinkInbox, undoEntryLinks, confirmRun, copyToToday, reassignEntries, restoreEntries, deleteEntries, firstTimeDrop, removeDrop, mergeEntries, undoMerge } from './store'
 import { inboxValues } from './suggest'
 import { getView, goToday, setTab as setListTab } from './view'
 
@@ -170,7 +170,7 @@ function Main() {
     case 'budget': body = <BudgetPage onBack={back} onRecur={() => push({ name: 'recur' })} />; break
     case 'recur': body = <RecurPage onBack={back} onSchedule={sc => push({ name: 'schedule', schedule: sc })} onInstallment={i => push({ name: 'installment', id: i.id })}
       onConfirm={confirm} onOccurrence={(sc, d) => setOccur({ s: sc, date: d })} onNewEntry={() => push({ name: 'edit', props: { start: newEntry() } })} />; break
-    case 'schedule': body = <ScheduleEditorPage key={top.schedule?.id ?? 'new'} original={top.schedule} onClose={back} />; break
+    case 'schedule': body = <ScheduleEditorPage key={top.schedule?.id ?? 'new'} original={top.schedule} onClose={back} onEdit={edit} onConfirm={confirm} />; break
     case 'installment': body = <InstallmentPage id={top.id} onClose={back} onEdit={edit} />; break
     case 'categories': body = <CategoryManagerPage onClose={back} />; break
     case 'assets': body = <AssetManagerPage onClose={back} onEdit={a => push({ name: 'asset', asset: a })} />; break
@@ -213,6 +213,15 @@ function SelectionBar({ onDone }: { onDone: (deleted: Entry[]) => void }) {
   const me = s.user?.uid ?? ''
   const canReassign = !!me && s.household?.ownerUid === me && members.length >= 2
   const [who, setWho] = useState(false)
+  // 고르는 동안 목록 끝이 막대에 가리지 않게 아래 여백을 늘림
+  useEffect(() => { document.body.classList.add('selecting'); return () => document.body.classList.remove('selecting') }, [])
+  // 합치기 (0.64.0): 고른 내역을 하나로, 되돌리기 가능
+  const [plan, setPlan] = useState<MergePlan | null>(null)
+  const askMerge = () => { const p = mergePlan(list, s); if (typeof p === 'string') toast(p); else setPlan(p) }
+  const doMerge = (p: MergePlan) => {
+    mergeEntries(p); setPlan(null); endSelect()
+    toast(`${p.rest.length + 1}건을 하나로 합쳤어요`, { label: '되돌리기', run: () => undoMerge(p) })
+  }
   const people = [...members].sort((a, b) => Number(a.uid !== me) - Number(b.uid !== me))
   const pick = (uid: string, name: string) => {
     const before = reassignEntries(list, uid)
@@ -221,6 +230,7 @@ function SelectionBar({ onDone }: { onDone: (deleted: Entry[]) => void }) {
     toast(`${before.length}건을 ${name} 내역으로 바꿨어요`, { label: '되돌리기', run: () => restoreEntries(before) })
   }
   return (
+<>
     <div class="selbar" role="toolbar" aria-label="고른 내역">
       <div class="r1"><b>{list.length}건 선택</b><span>합계</span><strong style={{ color: sum > 0 ? 'var(--inc)' : 'var(--ink)' }}>{sum > 0 ? '+' : sum < 0 ? '-' : ''}{numFmt(Math.abs(sum))}원</strong></div>
       {canReassign && who && (
@@ -231,8 +241,26 @@ function SelectionBar({ onDone }: { onDone: (deleted: Entry[]) => void }) {
       <div class="r2">
         {canReassign && <button class={`who ${who ? 'on' : ''}`} aria-expanded={who} disabled={!list.length} onClick={() => setWho(!who)}>작성자</button>}
         <button class="cp" aria-label="오늘 날짜로 복사" disabled={!list.length} onClick={() => { const n = copyToToday(list); endSelect(); toast(`${n}건을 오늘 날짜로 복사했어요`) }}><Icon name="copy" size={18} />오늘로 복사</button>
+        <button class="mg" aria-label="고른 내역 하나로 합치기" disabled={list.length < 2} onClick={askMerge}>합치기</button>
         <button class="dl" disabled={!list.length} onClick={() => { deleteEntries(list); endSelect(); onDone(list) }}><Icon name="trash" size={18} />삭제 {list.length}건</button>
       </div>
     </div>
+      {plan && (
+        <Sheet title={`${plan.rest.length + 1}건을 하나로 합칠까요?`} onClose={() => setPlan(null)}>
+          <div class="merge-sum">
+            <div><span>금액</span><b>{numFmt(plan.merged.amount)}원</b></div>
+            <div><span>날짜</span><b>{+plan.base.date.slice(5, 7)}월 {+plan.base.date.slice(8)}일</b></div>
+            <div><span>분류</span><b class="ell">{plan.base.kind === Kind.TRANSFER ? '이체' : leafOf(plan.base.category) || rootOf(plan.base.category) || '미분류'}</b></div>
+            <div><span>{plan.base.kind === Kind.TRANSFER ? '보낸 자산' : '결제수단'}</span><b class="ell">{plan.base.account}</b></div>
+            {plan.merged.memo && <div><span>메모</span><b class="ell">{plan.merged.memo}</b></div>}
+          </div>
+          {plan.left > 0 && <p class="sub small" style={{ margin: '10px 4px 0' }}>정기지출 · 할부 내역 {plan.left}건은 빼고 합쳐요.</p>}
+          <div class="btns">
+            <button class="sbtn gray" onClick={() => setPlan(null)}>취소</button>
+            <button class="sbtn" onClick={() => doMerge(plan)}>합치기</button>
+          </div>
+        </Sheet>
+      )}
+    </>
   )
 }

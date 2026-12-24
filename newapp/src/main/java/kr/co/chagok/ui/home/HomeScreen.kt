@@ -108,7 +108,8 @@ fun HomeScreen(vm: LedgerViewModel, bottom: PaddingValues, onInbox: () -> Unit =
     val selection by vm.selection.collectAsStateWithLifecycle()
     val pending by vm.pendingInbox.collectAsStateWithLifecycle()
     val selecting = selection.isNotEmpty()
-    val pick = Pick(selection, { vm.toggleSelect(it.id) }, { ids -> vm.toggleGroup(ids) }, onEdit)
+    val linked = remember(recur.runs) { recur.runs.mapNotNull { it.entryId.takeIf { id -> id > 0 } }.toSet() }
+    val pick = Pick(selection, { vm.toggleSelect(it.id) }, { ids -> vm.toggleGroup(ids) }, onEdit, linked)
 
     Column(
         Modifier.fillMaxSize().background(c.bg),
@@ -167,7 +168,8 @@ internal fun InboxBanner(count: Int, onClick: () -> Unit) {
 }
 
 /** 목록에서 누르기 · 꾹 누르기 동작 */
-class Pick(val selected: Set<Long>, val onToggle: (EntryEntity) -> Unit, val onGroup: (List<Long>) -> Unit, val onEdit: (EntryEntity) -> Unit)
+/** linked: 정기지출 회차에 묶인 내역 id ('정기' 표시, 0.57.0) */
+class Pick(val selected: Set<Long>, val onToggle: (EntryEntity) -> Unit, val onGroup: (List<Long>) -> Unit, val onEdit: (EntryEntity) -> Unit, val linked: Set<Long> = emptySet())
 
 /** 여러 건 고르는 중 위쪽 줄 */
 @Composable
@@ -413,6 +415,8 @@ private fun EntryRow(e: EntryEntity, icon: String, pick: Pick, showTime: Boolean
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = c.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (e.photoUri.isNotBlank()) Box(Modifier.padding(start = 5.dp)) { Icon(Icons.Camera, c.mut, 14.dp) }
+                if (e.id in pick.linked) Text("정기", color = c.priInk, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).background(c.priSoft).padding(horizontal = 6.dp, vertical = 1.dp).semantics { contentDescription = "정기 내역" })
             }
             Text((if (showTime && e.time.isNotBlank()) "${e.time.take(5)} · " else "") + meta + if (e.memo.isNotBlank()) " · ${e.memo}" else "", color = c.sub, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

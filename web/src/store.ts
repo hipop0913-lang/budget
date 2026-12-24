@@ -17,7 +17,7 @@ import {
   favoriteToDoc, groupFromDoc, newUid, noteFromDoc, todaySeoul, SEP, Kind, AssetKind, Ownership,
 } from './model'
 import {
-  Installment, LooseInstallment, Part, Recur, RecurMatch, Run, Schedule, installmentFromDoc, forMe, learnName, occurrenceMatch, entryLinks, EntryLink, recurMatch, mergedEntry, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
+  Installment, LooseInstallment, MergePlan, Part, Recur, RecurMatch, Run, Schedule, installmentFromDoc, forMe, learnName, occurrenceMatch, entryLinks, EntryLink, recurMatch, mergedEntry, installmentToDoc, partFromDoc, partId, runFromDoc, runId, scheduleFromDoc, scheduleToDoc, Mode,
 } from './recur'
 
 export interface User { uid: string; name: string; email: string }
@@ -993,6 +993,9 @@ export function reassignEntries(list: Entry[], uid: string): Entry[] {
   if (changed.length) commit(changed.map(e => entryWrite({ ...e, createdBy: uid })), '작성자를 바꾸지 못했어요')
   return changed
 }
+/** 내역 합치기 (0.64.0): 바탕 내역을 합친 값으로 고치고 나머지는 지움. 되돌리기는 undoMerge */
+export function mergeEntries(p: MergePlan) { commit([entryWrite(p.merged), ...p.rest.map(e => gone('entries', e.id))], '합치지 못했어요') }
+export function undoMerge(p: MergePlan) { commit([entryWrite(p.base), ...p.rest.map(entryWrite)], '되돌리지 못했어요') }
 /** 고른 내역을 오늘 날짜로 다시 입력 */
 export function copyToToday(list: Entry[]) {
   const me = state.user!.uid, today = todaySeoul(), now = Date.now()

@@ -596,3 +596,91 @@ export function upcomingRows(now: PlanItem[], later: Entry[], next: PlanItem[], 
   if (nx.length) rows.push({ next: 'head' }, ...nx.map(item => ({ item, next: 'row' as const })))
   return { rows, more: Math.max(0, mine.length - max) }
 }
+
+// ───── 내역 ↔ 정기지출 연계 (0.64.0). 안드로이드 RecurMatch.linkOf · slotsFor · history 와 같은 규칙 ─────
+
+/** 이 내역이 묶인 정기지출 회차 */
+export function linkOf(id: string, r: RecurData): { schedule: Schedule; date: string } | null {
+  const run = r.runs.find(x => x.state === 'done' && x.entry === id)
+  const s = run ? r.schedules.find(x => x.id === run.schedule) : undefined
+  return run && s ? { schedule: s, date: run.date } : null
+}
+
+export interface Slot { schedule: Schedule; date: string; why: string; best: boolean }
+export const SLOT_DAYS = 20
+
+/**
+ * 내역 화면 '정기지출 연결하기': 묶을 수 있는 내역(freeEntries)일 때, 같은 종류의 정기지출 회차 중
+ * 내역 날짜 앞뒤 20일 안이고 아직 내역이 없는 것(기록 없음 · 확인 대기 · 건너뜀). 매일 반복 · 이체 · 꺼진 일정 · 다른 구성원 것은 뺌.
+ * 이름 맞음 → 금액 똑같음 → ±10% → 날짜 차이 순, 8개까지. 이름이나 금액이 똑같은 첫 줄이 '추천'
+ */
+export function slotsFor(e: Entry, r: RecurData, me = '', members: Set<string> = new Set()): Slot[] {
+  if (!freeEntries([e], r).length) return []
+  const done = new Set(r.runs.filter(x => x.state === 'done').map(x => runId(x.schedule, x.date)))
+  const from = plusDays(e.date, -SLOT_DAYS), to = plusDays(e.date, SLOT_DAYS)
+  const rows: [Slot, boolean, boolean, boolean, number][] = []
+  for (const s of r.schedules) {
+    if (!s.enabled || s.freq === Freq.DAILY || s.kind !== e.kind || !forMe(s, me, members)) continue
+    for (const at of Recur.between(s.startDate, s.freq, s.anchor, from, to)) {
+      if (done.has(runId(s.id, at))) continue
+      const named = sameScheduleName(e.counterparty, s) || sameScheduleName(entryName(e), s)
+      const exact = e.amount === s.amount
+      const near = nearAmount(e.amount, s.amount)
+      const why = named ? '이름 같음' : exact ? '금액 같음' : near ? '금액 비슷' : ''
+      rows.push([{ schedule: s, date: at, why, best: false }, named, exact, near, Math.abs(daysBetween(at, e.date))])
+    }
+  }
+  rows.sort((a, b) => Number(b[1]) - Number(a[1]) || Number(b[2]) - Number(a[2]) || Number(b[3]) - Number(a[3]) || a[4] - b[4])
+  const out = rows.slice(0, 8).map(x => x[0])
+  if (out.length && (rows[0][1] || rows[0][2])) out[0] = { ...out[0], best: true }
+  return out
+}
+
+export interface HistRow { date: string; state: 'done' | 'skipped' | 'none'; entry?: Entry }
+
+/** 정기지출 '지난 내역': 오늘까지 돌아온 회차 최근 n번, 최근 먼저. 묶인 내역이 지워졌으면 '내역 없음' */
+export function scheduleHistory(s: Schedule, r: RecurData, entries: Entry[], today: string, n = 6): HistRow[] {
+  const span = s.freq === Freq.DAILY ? n : s.freq === Freq.WEEKLY ? 7 * n : s.freq === Freq.YEARLY ? 366 * n : 31 * n + 31
+  const dates = Recur.between(s.startDate, s.freq, s.anchor, plusDays(today, -span), today).slice(-n).reverse()
+  const byId = new Map(entries.map(e => [e.id, e]))
+  return dates.map(date => {
+    const run = r.runs.find(x => x.schedule === s.id && x.date === date)
+    if (run?.state === 'skipped') return { date, state: 'skipped' as const }
+    const e = run?.state === 'done' ? byId.get(run.entry) : undefined
+    return e ? { date, state: 'done' as const, entry: e } : { date, state: 'none' as const }
+  })
+}
+
+/** 지난 내역 평균 (묶인 내역만, 원 단위 반올림). 없으면 0 */
+export function historyAverage(rows: HistRow[]): number {
+  const xs = rows.filter(x => x.entry).map(x => x.entry!.amount)
+  return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : 0
+}
+
+// ───── 내역 합치기 (0.64.0). 안드로이드 EntryMerge 와 같은 규칙 ─────
+
+export interface MergePlan { merged: Entry; base: Entry; rest: Entry[]; left: number }
+
+/**
+ * 고른 내역을 하나로: 정기지출 · 할부에 묶였거나 그것들이 만든 내역은 빼고(left 건),
+ * 남은 것이 2건 이상이고 종류가 같아야 함(이체는 보낸 · 받은 자산도 같아야). 가장 이른 내역(날짜 → 시각 → 만든 때)이 바탕.
+ * 금액 · 포인트(수수료)는 더하고, 내용 · 지출처는 바탕이 비었으면 다른 것에서, 메모는 서로 다른 것을 ' / ' 로 이어 붙임
+ */
+export function mergePlan(list: Entry[], r: RecurData): MergePlan | string {
+  const bound = new Set([...r.runs.filter(x => x.state === 'done').map(x => x.entry), ...r.parts.map(p => p.entry)])
+  const ok = list.filter(e => !bound.has(e.id) && !e.id.startsWith('sch_') && !e.id.startsWith('ins_'))
+  if (ok.length < 2) return list.length - ok.length > 0 ? '정기지출 · 할부 내역은 합칠 수 없어요' : '두 건 이상 골라 주세요'
+  if (new Set(ok.map(e => e.kind)).size > 1) return '지출 · 수입 · 이체가 섞여 있으면 합칠 수 없어요'
+  if (ok[0].kind === Kind.TRANSFER && new Set(ok.map(e => `${e.account}>${e.toAccount}`)).size > 1) return '보낸 · 받은 자산이 다른 이체는 합칠 수 없어요'
+  const sorted = [...ok].sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99').localeCompare(b.time || '99') || a.createdAt - b.createdAt)
+  const [base, ...rest] = sorted
+  const pick = (f: (e: Entry) => string) => f(base).trim() || sorted.map(f).find(x => x.trim()) || ''
+  const memos = [...new Set(sorted.map(e => e.memo.trim()).filter(Boolean))]
+  const merged: Entry = {
+    ...base,
+    amount: sorted.reduce((a, e) => a + e.amount, 0),
+    fee: sorted.reduce((a, e) => a + e.fee, 0),
+    note: pick(e => e.note), counterparty: pick(e => e.counterparty), memo: memos.join(' / '),
+  }
+  return { merged, base, rest, left: list.length - ok.length }
+}

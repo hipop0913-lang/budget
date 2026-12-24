@@ -41,7 +41,7 @@ import kr.co.chagok.ui.theme.LocalAppColors
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SelectionBar(selected: List<EntryEntity>, onCopy: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier,
-                 people: List<Pair<String, String>> = emptyList(), onReassign: (uid: String, name: String) -> Unit = { _, _ -> }) {
+                 people: List<Pair<String, String>> = emptyList(), onReassign: (uid: String, name: String) -> Unit = { _, _ -> }, onMerge: () -> Unit = {}) {
     val c = LocalAppColors.current
     // 쓴 사람 한꺼번에 바꾸기 (0.50.0): people 은 가족을 만든 사람에게만 (uid, 보이는 이름)
     var who by remember { mutableStateOf(false) }
@@ -76,6 +76,13 @@ fun SelectionBar(selected: List<EntryEntity>, onCopy: () -> Unit, onDelete: () -
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Copy, c.ink, 18.dp)
                 Text("오늘로 복사", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
+            }
+            // 합치기 (0.57.0): 두 건 이상일 때
+            Box(Modifier.weight(0.9f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(if (c.dark) c.card else c.card2)
+                .border(1.5.dp, if (c.dark) Color(0xFF3A3F49) else c.line, RoundedCornerShape(16.dp))
+                .clickable(enabled = selected.size >= 2, role = Role.Button, onClick = onMerge).semantics { contentDescription = "고른 내역 하나로 합치기" },
+                contentAlignment = Alignment.Center) {
+                Text("합치기", color = if (selected.size >= 2) c.ink else c.mut, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             }
             // 삭제: 꽉 찬 코랄
             Row(Modifier.weight(1.2f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(c.pri)

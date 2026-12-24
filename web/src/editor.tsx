@@ -6,8 +6,8 @@ import { useAssetNames, useIcons } from './home'
 import { Asset, Category, Entry, Favorite, Kind, SEP, Suggestion, WEEKDAYS, dateLabel, josa, numFmt, suggestions, todaySeoul, weekday } from './model'
 import { AmountSheet, AssetMark, Avatar, Badge, ConfirmSheet, Icon, NumberPad, Segmented, Sheet, authorsOf, toast, useOwnership, useStore } from './parts'
 import { setPrefs, usePrefs } from './prefs'
-import { Recur, installmentName } from './recur'
-import { createInstallment, deleteEntry, deleteFavorite, saveEntry, saveFavorite } from './store'
+import { Recur, installmentName, linkOf, slotsFor } from './recur'
+import { createInstallment, deleteEntry, deleteFavorite, linkEntry, saveEntry, saveFavorite, unlinkRun } from './store'
 import { duplicate } from './suggest'
 import { getOriginal, untilLabel } from './originals'
 import { OriginalSheet } from './inbox'
@@ -117,6 +117,13 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
     return id && o ? { id, o } : undefined
   }, [original, s.inboxDone])
   const [showOrig, setShowOrig] = useState(false)
+  // 정기지출 연계 (0.64.0): 저장된 지출 · 수입 내역. 묶였으면 어느 회차인지 · 풀기, 아니면 맞을 만한 회차를 골라 연결
+  const live = original ? s.entries.find(x => x.id === original.id) ?? original : undefined
+  const recurLink = useMemo(() => (live ? linkOf(live.id, s) : null), [live, s.runs, s.schedules])
+  const slots = useMemo(() => (live && !recurLink && (live.kind === Kind.EXPENSE || live.kind === Kind.INCOME)
+    ? slotsFor(live, s, s.user?.uid ?? '', new Set((s.household?.members ?? []).map(m => m.uid))) : []), [live, recurLink, s.schedules, s.runs, s.parts, s.household])
+  const [slotPick, setSlotPick] = useState(false)
+  const md = (d: string) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
   const canReassign = !!original && !!s.user && s.household?.ownerUid === s.user.uid && authors.size >= 2
   const fixed = original && original.updatedBy !== original.createdBy ? authors.get(original.updatedBy) : undefined
   const at = original?.createdAt ? new Date(original.createdAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''
@@ -261,6 +268,15 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
             <span class="mut"><Icon name="right" size={16} /></span>
           </button>
         )}
+        {live && (recurLink || slots.length > 0) && (
+          <div class="card recurrow">
+            <span class="l">정기지출</span>
+            {recurLink ? <>
+              <span class="v ell">{recurLink.schedule.name} · {md(recurLink.date)} 회차</span>
+              {!live.id.startsWith('sch_') && <button class="unl" aria-label="정기지출 연결 풀기" onClick={() => { unlinkRun(recurLink.schedule, recurLink.date, live.id); toast('연결을 풀었어요') }}>풀기</button>}
+            </> : <button class="lk" aria-label="정기지출과 연결하기" onClick={() => setSlotPick(true)}>연결하기 ›</button>}
+          </div>
+        )}
         {wrote && (
           <div class="author">
             <Avatar letter={wrote.letter} color={wrote.color} size={18} />
@@ -276,6 +292,20 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
         </div>
       </div>
       {active && <NumberPad accent={accent} onKey={key} onDone={done} onClose={() => setActive('')} />}
+      {slotPick && live && (
+        <Sheet title="어느 정기지출의 회차인가요?" onClose={() => setSlotPick(false)}>
+          {slots.map(x => {
+            const skipped = s.runs.some(r => r.schedule === x.schedule.id && r.date === x.date && r.state === 'skipped')
+            return (
+              <button key={x.schedule.id + x.date} class="slot" onClick={() => { linkEntry(x.schedule, x.date, live); setSlotPick(false); toast(`'${x.schedule.name}' ${md(x.date)} 회차와 연결했어요`) }}>
+                <span class="grow"><b class="ell">{x.schedule.name}</b><small class="ell">{md(x.date)} 회차 · {numFmt(x.schedule.amount)}원{x.why && ` · ${x.why}`}{skipped && ' · 건너뜀'}</small></span>
+                {x.best && <span class="pill">추천</span>}
+              </button>
+            )
+          })}
+          <p class="sub small" style={{ margin: '12px 4px 0' }}>연결하면 그 회차가 '입력됨'이 되고 홈 지출 예정에서 빠져요.</p>
+        </Sheet>
+      )}
       {showOrig && origOf && <OriginalSheet id={origOf.id} onClose={() => setShowOrig(false)} />}
 
       {picker === 'date' && <DayPicker initial={date} onClose={() => setPicker('')} onPick={d => { setDate(d); setPicker('') }} />}

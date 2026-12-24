@@ -338,6 +338,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
                     }
                 }
             }
+            if (original != null) RecurLinkRow(vm, original)
             if (error.isNotEmpty()) Text(error, color = c.pri, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
             Spacer(Modifier.height(12.dp))
         }
@@ -786,5 +787,61 @@ private fun AuthorChips(own: kr.co.chagok.data.Ownership, value: String, onPick:
                 }
             }
         }
+    }
+}
+
+/**
+ * 정기지출 줄 (0.57.0, 시안 ③): 저장된 지출 · 수입 내역. 묶였으면 어느 회차인지와 풀기,
+ * 아니면 맞을 만한 회차가 있을 때 '연결하기 ›' → "어느 정기지출의 회차인가요?" (이름 · 금액이 맞는 첫 줄에 추천)
+ */
+@Composable
+private fun RecurLinkRow(vm: LedgerViewModel, original: EntryEntity) {
+    val c = LocalAppColors.current
+    val d by vm.data.collectAsStateWithLifecycle()
+    val r by vm.recur.collectAsStateWithLifecycle()
+    val own = kr.co.chagok.ui.common.LocalOwnership.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val live = d.entries.firstOrNull { it.id == original.id } ?: original
+    val link = remember(live, r) { vm.recurLinkOf(live.id, r) }
+    val slots = remember(live, r, own) {
+        if (link != null || (live.kind != Kind.EXPENSE && live.kind != Kind.INCOME)) emptyList() else vm.slotsFor(live, own.me, own.names.keys, r)
+    }
+    var open by remember { mutableStateOf(false) }
+    if (link == null && slots.isEmpty()) return
+    fun md(date: String) = runCatching { LocalDate.parse(date) }.getOrNull()?.let { "${it.monthValue}월 ${it.dayOfMonth}일" } ?: date
+    fun toast(t: String) = android.widget.Toast.makeText(context, t, android.widget.Toast.LENGTH_SHORT).show()
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp).card(c, 18.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("정기지출", color = c.sub, fontSize = 15.sp)
+        if (link != null) {
+            Text("${link.first.name} · ${md(link.second)} 회차", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                modifier = Modifier.weight(1f).padding(start = 12.dp))
+            if (!live.uid.startsWith("sch_")) Text("풀기", color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(10.dp)).background(c.card2)
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { vm.unlinkRun(link.first, link.second, live.id) { toast("연결을 풀었어요") } }
+                    .semantics { contentDescription = "정기지출 연결 풀기" }.padding(horizontal = 10.dp, vertical = 6.dp))
+        } else {
+            Spacer(Modifier.weight(1f))
+            Text("연결하기 ›", color = c.priInk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = androidx.compose.ui.semantics.Role.Button) { open = true }
+                    .semantics { contentDescription = "정기지출과 연결하기" }.padding(4.dp))
+        }
+    }
+    if (open) kr.co.chagok.ui.common.BudSheet({ open = false }, "어느 정기지출의 회차인가요?") {
+        for (x in slots) {
+            val skipped = r.runs.any { it.scheduleId == x.schedule.id && it.date == x.date && it.entryId < 0 }
+            Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                vm.linkEntry(x.schedule, x.date, live) { toast("'${x.schedule.name}' ${md(x.date)} 회차와 연결했어요") }; open = false
+            }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(x.schedule.name, color = c.ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(listOfNotNull("${md(x.date)} 회차", kr.co.chagok.ui.common.num(x.schedule.amount) + "원", x.why.ifBlank { null }, if (skipped) "건너뜀" else null).joinToString(" · "),
+                        color = c.sub, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                }
+                if (x.best) Text("추천", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(c.priSoft).padding(horizontal = 8.dp, vertical = 3.dp))
+            }
+        }
+        Text("연결하면 그 회차가 '입력됨'이 되고 홈 지출 예정에서 빠져요.", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp, start = 4.dp))
     }
 }

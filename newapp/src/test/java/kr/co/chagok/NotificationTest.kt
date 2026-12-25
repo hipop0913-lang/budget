@@ -28,6 +28,17 @@ class NotificationTest {
     private val at = LocalDateTime.of(2026, 12, 3, 12, 45).atZone(zone).toInstant().toEpochMilli()
     private fun p(title: String, body: String) = NotificationParser.parse(title, body, at, zone)
 
+    /** 0.57.1 지출처 띄어쓰기: 두 칸 · 전각 공백은 한 칸 (웹 parser.test.ts 와 같은 장면) */
+    @Test fun partySpaces() {
+        val at = java.time.ZonedDateTime.of(2026, 12, 24, 14, 0, 0, 0, java.time.ZoneId.of("Asia/Seoul")).toInstant().toEpochMilli()
+        val z = java.time.ZoneId.of("Asia/Seoul")
+        for (gap in listOf("  ", "\u3000", " \u00A0 ")) {
+            val r = NotificationParser.parsePasted("NH카드3*4*승인\n홍*동\n7,000원 일시불\n12/24 13:20\n하귀농협${gap}하나로마트", at, z)
+            assertEquals("하귀농협 하나로마트", r?.party)
+        }
+        assertEquals("하귀농협 하나로마트", kr.co.chagok.data.oneSpace(" 하귀농협 \u3000하나로마트 "))
+    }
+
     @Test fun cardApproval() {
         val r = p("KB국민카드", "[KB국민체크] 12,800원 승인\n홍*동\n12/03 12:41\n스타벅스 강남점\n누적 1,203,400원")!!
         assertEquals("expense", r.kind); assertEquals(12_800L, r.amount)

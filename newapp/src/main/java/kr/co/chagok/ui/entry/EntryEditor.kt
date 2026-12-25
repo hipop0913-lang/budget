@@ -157,9 +157,9 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
         return EntryEntity(
             id = original?.id ?: 0, kind = kind, amount = a,
             category = if (kind == Kind.TRANSFER) "" else category,
-            note = note.trim(), date = date, account = account.ifBlank { "미지정" },
+            note = kr.co.chagok.data.oneSpace(note), date = date, account = account.ifBlank { "미지정" },
             toAccount = if (kind == Kind.TRANSFER) toAccount else "",
-            counterparty = if (kind == Kind.TRANSFER) "" else party.trim(),
+            counterparty = if (kind == Kind.TRANSFER) "" else kr.co.chagok.data.oneSpace(party),
             fee = if (kind == Kind.INCOME) 0 else Calc.eval(fee) ?: 0,
             memo = memo.trim(), remark = original?.remark ?: "", photoUri = photos,
             time = seed?.time ?: "", tags = original?.tags ?: "", autoDebit = original?.autoDebit ?: false,
@@ -457,7 +457,7 @@ fun EntryEditor(vm: LedgerViewModel, original: EntryEntity?, defaultDate: LocalD
             }
             val nm = note.ifBlank { party.ifBlank { category.substringAfterLast(" › ").ifBlank { "이체" } } }
             vm.saveFavorite(kr.co.chagok.data.FavoriteEntity(name = nm.trim().take(20), kind = kind, amount = a, category = if (kind == Kind.TRANSFER) "" else category,
-                account = account, toAccount = if (kind == Kind.TRANSFER) toAccount else "", note = note.trim(), counterparty = party.trim(),
+                account = account, toAccount = if (kind == Kind.TRANSFER) toAccount else "", note = kr.co.chagok.data.oneSpace(note), counterparty = kr.co.chagok.data.oneSpace(party),
                 fee = if (kind == Kind.TRANSFER) Calc.eval(fee) ?: 0 else 0)) { ok ->
                 android.widget.Toast.makeText(context, if (ok) "즐겨찾기에 추가했어요" else "이미 같은 즐겨찾기가 있어요", android.widget.Toast.LENGTH_SHORT).show()
             }

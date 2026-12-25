@@ -124,8 +124,10 @@ try {
     await page.waitForTimeout(400)
     check((await page.locator('nav.nav').textContent()).replace(/\s/g, '') === '홈달력통계자산' && await page.locator('.fab').count() === 0, `${scheme}: 하단 탭 '홈 · 달력 · 통계 · 자산', 홈엔 + 버튼 없음`)
     // 0.57.0 시안 ②: 남은 예산 크게 + 오른쪽 하루 권장, 아래 지출 · 예산 · 남은 날 · 지출 예정 (펼치기 없음)
-    check(/^(남은 예산|예산 초과 예상)$/.test(await page.locator('.spend .sp-head .lbl').textContent()), `${scheme}: 홈 카드 제목은 남은 예산`)
-    check(await page.locator('.spend .sp-bar .ahead').count() === 1, `${scheme}: 막대에 지출 예정 빗금 칸`)
+    // 예산 · 정기지출을 다 받은 뒤에 봄 (받기 전엔 '이번 달 지출')
+    const wait = async (fn, what) => { let ok = false; for (let i = 0; i < 40 && !(ok = await fn()); i++) await page.waitForTimeout(150); check(ok, what) }
+    await wait(async () => /^(남은 예산|예산 초과 예상)$/.test(await page.locator('.spend .sp-head .lbl').textContent()), `${scheme}: 홈 카드 제목은 남은 예산`)
+    await wait(async () => await page.locator('.spend .sp-bar .ahead').count() === 1, `${scheme}: 막대에 지출 예정 빗금 칸`)
     check(await page.locator('.spend .cmp.day .l').textContent() === '하루 권장', `${scheme}: 오른쪽 칸 '하루 권장'`)
     const perDay = +(await page.locator('.spend .cmp.day .v').textContent()).replace(/[^\d]/g, '')
     const dayCol = await page.locator('.spend .cmp.day .v').evaluate(el => getComputedStyle(el).color)

@@ -136,7 +136,7 @@ private fun CandRow(item: InboxEntity, why: String, onLink: () -> Unit) {
                 AppPill(item)
                 Text(whenLabel(item.postedAt), color = c.mut, fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp))
             }
-            Text(item.party.ifBlank { NotificationParser.label(item.kind) } + " · ${num(item.amount)}원", color = c.ink, fontSize = 15.sp,
+            Text(kr.co.chagok.data.oneSpace(item.party).ifBlank { NotificationParser.label(item.kind) } + " · ${num(item.amount)}원", color = c.ink, fontSize = 15.sp,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
             Text(why, color = c.sub, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp))
         }

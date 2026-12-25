@@ -128,7 +128,7 @@ function cleanParty(s: string): string {
   const t = s.split(/\s+(?:잔액|금액|거래일시|거래시간|누적|누계|계좌|카드번호|일시불|할부)\s*[:：]?/)[0].trim()
   let end = t.length
   for (const p of [MONEY, FULL_DATE, SHORT_DATE, TIME]) { const m = p().exec(t); if (m) end = Math.min(end, m.index) }
-  const r = t.substring(0, end).trim()
+  const r = t.substring(0, end).replace(/[\s\u200b\ufeff]+/g, ' ').trim()
   return !r || r.includes('\n') || r.includes('\r') || /^[:：\s]+$/.test(r) ? '' : r.slice(0, 80)
 }
 

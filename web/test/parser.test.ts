@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SHORTCUT_MASK, SHORTCUT_PAY, looksLikeTxn, clock, maskSms, parse, parsePasted, shortcutTime, splitMessages } from '../src/parser'
+import { oneSpace } from '../src/model'
 
 // 안드로이드 NotificationTest 와 같은 문장 · 같은 기대값
 const at = Date.UTC(2026, 11, 3, 3, 45) // 2026-12-03 12:45 서울
@@ -189,5 +190,17 @@ describe('자동 출금은 이체가 아니라 지출', () => {
   })
   it('사람에게 보낸 송금은 그대로 이체', () => {
     expect(parsePasted('[하나] 12/13 이체 300,000원 받는 분 홍길동', at)?.kind).toBe('transfer')
+  })
+})
+
+describe('지출처 띄어쓰기 (0.64.1)', () => {
+  it('두 칸 · 전각 공백은 한 칸으로', () => {
+    const p = parsePasted('NH카드3*4*승인\n홍*동\n7,000원 일시불\n12/24 13:20\n하귀농협  하나로마트', Date.UTC(2026, 11, 24, 5))
+    expect(p?.party).toBe('하귀농협 하나로마트')
+    const q = parsePasted('NH카드3*4*승인\n홍*동\n7,000원 일시불\n12/24 13:20\n하귀농협\u3000하나로마트', Date.UTC(2026, 11, 24, 5))
+    expect(q?.party).toBe('하귀농협 하나로마트')
+  })
+  it('목록 제목도 한 칸으로', () => {
+    expect(oneSpace(' 하귀농협 \u00a0 하나로마트 ')).toBe('하귀농협 하나로마트')
   })
 })

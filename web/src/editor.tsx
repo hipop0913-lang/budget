@@ -3,7 +3,7 @@ import { ComponentChildren } from 'preact'
 import { useMemo, useState } from 'preact/hooks'
 import { evaluate, hasOp, press, pretty } from './calc'
 import { useAssetNames, useIcons } from './home'
-import { Asset, Category, Entry, Favorite, Kind, SEP, Suggestion, WEEKDAYS, dateLabel, josa, numFmt, suggestions, todaySeoul, weekday } from './model'
+import { Asset, Category, Entry, Favorite, Kind, SEP, Suggestion, WEEKDAYS, dateLabel, josa, numFmt, oneSpace, suggestions, todaySeoul, weekday } from './model'
 import { AmountSheet, AssetMark, Avatar, Badge, ConfirmSheet, Icon, NumberPad, Segmented, Sheet, authorsOf, toast, useOwnership, useStore } from './parts'
 import { setPrefs, usePrefs } from './prefs'
 import { Recur, installmentName, linkOf, slotsFor } from './recur'
@@ -66,8 +66,8 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
     if (kind === Kind.TRANSFER && (!toAccount || toAccount === account)) { setError('입금 자산을 출금과 다르게 골라주세요'); return null }
     if (kind !== Kind.INCOME && hasOp(fee) && evaluate(fee) === null) { setError('계산 결과를 확인해주세요'); return null }
     return {
-      ...start, kind, amount: a, category: kind === Kind.TRANSFER ? '' : category, note: note.trim(), date, account: account || '미지정',
-      toAccount: kind === Kind.TRANSFER ? toAccount : '', counterparty: kind === Kind.TRANSFER ? '' : party.trim(),
+      ...start, kind, amount: a, category: kind === Kind.TRANSFER ? '' : category, note: oneSpace(note), date, account: account || '미지정',
+      toAccount: kind === Kind.TRANSFER ? toAccount : '', counterparty: kind === Kind.TRANSFER ? '' : oneSpace(party),
       fee: kind === Kind.INCOME ? 0 : evaluate(fee) ?? 0, memo: memo.trim(),
       ...(original && canReassign && author ? { createdBy: author } : {}),
     }
@@ -330,7 +330,7 @@ export function Editor({ start, fromSms, draft, onClose }: EditorProps) {
           if (kind !== Kind.TRANSFER && !category) { toast('분류를 고르면 넣을 수 있어요'); return }
           const nm = (note.trim() || party.trim() || category.split(SEP).pop() || '이체').slice(0, 20)
           const ok = saveFavorite({ name: nm, kind, amount: evaluate(amount) ?? 0, category: kind === Kind.TRANSFER ? '' : category, account, toAccount: kind === Kind.TRANSFER ? toAccount : '',
-            note: note.trim(), counterparty: party.trim(), fee: kind === Kind.TRANSFER ? evaluate(fee) ?? 0 : 0 })
+            note: oneSpace(note), counterparty: oneSpace(party), fee: kind === Kind.TRANSFER ? evaluate(fee) ?? 0 : 0 })
           toast(ok ? '즐겨찾기에 추가했어요' : '이미 같은 즐겨찾기가 있어요')
         }}
         onClose={() => setFavOpen(false)} />}

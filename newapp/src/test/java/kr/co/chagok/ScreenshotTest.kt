@@ -502,7 +502,8 @@ class ScreenshotTest {
         rule.runOnIdle { vm.goToday() }
         settle()
         // 0.30.0: 정기지출 카드는 비교 카드들 아래라 스크롤해서
-        rule.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("소비 분석")))
+        // 통계 목록 중 정기지출 카드가 든 것을 찾아 스크롤 ('소비 분석' 제목은 날짜에 따라 안 보일 때가 있음)
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasContentDescription("정기지출", substring = true)))
             .onLast().performScrollToNode(androidx.compose.ui.test.hasContentDescription("정기지출", substring = true))
         settle()
         shot("$prefix-stats-fixed")

@@ -3,7 +3,7 @@
 // 0.48.0: 처리한 알림은 지우지 않고 '처리 완료 · 제외' 탭으로 (저장 취소 · 되돌리기), 같은 거래 확인 · 취소 문자 원거래 찾기
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { EditorProps } from './editor'
-import { Entry, Kind, SEP, assetLabel, numFmt, todaySeoul, addDays } from './model'
+import { Entry, Kind, SEP, assetLabel, numFmt, oneSpace, todaySeoul, addDays } from './model'
 import { label } from './parser'
 import { Badge, ConfirmSheet, Icon, Sheet, TopBar, toast, useStore } from './parts'
 import { InboxItem, clearInboxHistory, deleteEntry, ignoreInbox, mergeRecurring, restoreInbox, saveEntry, savedInbox, unsaveInbox } from './store'
@@ -110,7 +110,7 @@ export function InboxPage({ onBack, onEdit, onGuide }: { onBack: () => void; onE
               <div class="row">
                 <Badge category={root} icon={icons.get(`${e.kind === Kind.INCOME ? 1 : 0}:${root}`) ?? ''} kind={e.kind} size={42} />
                 <div class="grow">
-                  <div class="t ell">{it.party || label(it.kind)}</div>
+                  <div class="t ell">{oneSpace(it.party) || label(it.kind)}</div>
                   <div class={`m ell ${!e.category && e.kind !== Kind.TRANSFER ? 'mut' : ''}`}>
                     {e.category || (e.kind === Kind.TRANSFER ? '이체' : '분류 고르기')} · {assetLabel(asset, e.account)} · {+e.date.slice(5, 7)}.{+e.date.slice(8)}{e.time && ` ${e.time}`}
                   </div>
@@ -193,7 +193,7 @@ function HistoryRow({ it, onOriginal }: { it: InboxItem; onOriginal: () => void 
       <div class="grow">
         <div class="hd"><span class="pill">문자</span><span class="when">{whenLabel(it.receivedAt)}</span>
           {getOriginal(it.id) && <button class="orig" aria-label="알림 원문 보기" onClick={onOriginal}>원문 ›</button>}</div>
-        <div class="t ell">{it.party || label(it.kind)}{it.amount > 0 ? ` · ${numFmt(it.amount)}원` : ''}</div>
+        <div class="t ell">{oneSpace(it.party) || label(it.kind)}{it.amount > 0 ? ` · ${numFmt(it.amount)}원` : ''}</div>
       </div>
       <span class={`st ${saved ? 'on' : ''}`}>{badge}</span>
       {canUnsave && <button aria-label="저장한 내역 지우고 다시 확인 대기로" onClick={() => { unsaveInbox(it); toast('저장한 내역을 지우고 확인 대기로 돌렸어요') }}>저장 취소</button>}
@@ -264,7 +264,7 @@ export function CollectedScreen({ c, onInbox, onHome, onWrite }: { c: Collected;
         <div class="h">{c.status === 'same' ? '이미 담아 둔 문자예요' : '확인할 거래 알림에 추가했어요'}</div>
         <div class="what">
           <b>{item.amount > 0 ? `${numFmt(item.amount)}원` : '금액 ?'}</b>
-          <span>{item.party || label(item.kind)}</span>
+          <span>{oneSpace(item.party) || label(item.kind)}</span>
         </div>
         <p class="sub">
           {c.status === 'later' ? '인터넷이 연결되면 올라가요. 이 화면은 그대로 두거나 나중에 다시 열어 주세요.'

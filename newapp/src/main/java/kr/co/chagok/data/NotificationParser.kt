@@ -131,7 +131,7 @@ object NotificationParser {
         val t = s.split(Regex("\\s+(?:잔액|금액|거래일시|거래시간|누적|누계|계좌|카드번호|일시불|할부)\\s*[:：]?"), 2)[0].trim()
         var end = t.length
         for (p in listOf(MONEY, FULL_DATE, SHORT_DATE, TIME)) { val m = p.matcher(t); if (m.find()) end = minOf(end, m.start()) }
-        val r = t.substring(0, end).trim()
+        val r = oneSpace(t.substring(0, end))
         return if (r.isEmpty() || r.contains('\n') || r.contains('\r') || r.matches(Regex("[:：\\s]+"))) "" else r.take(80)
     }
 
@@ -220,3 +220,6 @@ object NotificationParser {
         "income" -> "입금"; "expense" -> "출금·결제"; "cancel" -> "취소"; "transfer" -> "이체 확인"; "card_bill" -> "카드대금 확인"; else -> "확인 필요"
     }
 }
+
+/** 띄어쓰기 하나로: 두 칸 · 탭 · 전각 공백(U+3000) · 줄 안 바꿈 공백 · 폭 없는 공백 → 보통 공백 한 칸, 앞뒤 공백 없앰 (웹 model.ts oneSpace 와 같음) */
+fun oneSpace(s: String): String = s.replace(Regex("[\\s\\u00A0\\u2000-\\u200B\\u202F\\u205F\\u3000\\uFEFF]+"), " ").trim()

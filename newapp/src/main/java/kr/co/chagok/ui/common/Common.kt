@@ -257,11 +257,11 @@ fun CategoryBadge(root: String, icon: String, kind: Int, size: Dp = 40.dp) {
 }
 
 /** 내역 줄 제목 (0.50.7): 지출처가 있으면 지출처, 없으면 내용, 둘 다 없으면 fallback */
-fun rowTitle(e: kr.co.chagok.data.EntryEntity, fallback: String): String = e.counterparty.ifBlank { e.note.ifBlank { fallback } }
+fun rowTitle(e: kr.co.chagok.data.EntryEntity, fallback: String): String = kr.co.chagok.data.oneSpace(e.counterparty).ifBlank { kr.co.chagok.data.oneSpace(e.note).ifBlank { fallback } }
 
 /** 금액 위에 작게 보일 내용: 지출처가 제목일 때만 (같은 말이면 안 보임) */
 fun rowNote(e: kr.co.chagok.data.EntryEntity): String =
-    if (e.counterparty.isNotBlank() && e.note.isNotBlank() && e.note.trim() != e.counterparty.trim()) e.note.trim() else ""
+    kr.co.chagok.data.oneSpace(e.note).let { n -> val p = kr.co.chagok.data.oneSpace(e.counterparty); if (p.isNotEmpty() && n.isNotEmpty() && n != p) n else "" }
 
 /** 금액 + 그 위에 작은 회색 내용 */
 @Composable

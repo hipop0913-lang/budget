@@ -247,7 +247,7 @@ private fun InboxCard(item: InboxEntity, sg: kr.co.chagok.collect.Suggestion, ic
             val root = e.category.substringBefore(" › ")
             CategoryBadge(root, icons[(if (income) "1:" else "0:") + root] ?: "", e.kind, 42.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(item.party.ifBlank { NotificationParser.label(item.kind) }, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(kr.co.chagok.data.oneSpace(item.party).ifBlank { NotificationParser.label(item.kind) }, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(listOf(e.category.ifBlank { if (e.kind == Kind.TRANSFER) "이체" else "분류 고르기" }, assetLabel(e.account)).joinToString(" · "),
                     color = if (e.category.isBlank() && e.kind != Kind.TRANSFER) c.mut else c.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
@@ -305,7 +305,7 @@ private fun HistoryRow(item: InboxEntity, merged: Boolean, onOriginal: () -> Uni
                 AppPill(item)
                 Text(whenLabel(item.postedAt), color = c.mut, fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp))
             }
-            Text(item.party.ifBlank { NotificationParser.label(item.kind) } + (if (item.amount > 0) " · ${num(item.amount)}원" else ""),
+            Text(kr.co.chagok.data.oneSpace(item.party).ifBlank { NotificationParser.label(item.kind) } + (if (item.amount > 0) " · ${num(item.amount)}원" else ""),
                 color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp), maxLines = 1)
         }
         val saved = item.status == InboxStatus.SAVED

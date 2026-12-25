@@ -92,13 +92,15 @@ export const expenseAmount = (e: Entry) => (e.kind === Kind.TRANSFER ? e.fee : e
 export const incomeAmount = (e: Entry) => (e.kind === Kind.INCOME ? e.amount : 0)
 
 /** 내역 줄 제목 (0.56.7): 지출처 → 내용 → fallback. 안드로이드 rowTitle 과 같음 */
-export const rowTitle = (e: Entry, fallback: string) => e.counterparty || e.note || fallback
+/** 띄어쓰기 하나로: 두 칸 · 탭 · 전각 공백(U+3000) · 줄 안 바꿈 공백 · 폭 없는 공백 → 보통 공백 한 칸, 앞뒤 공백 없앰 (문자에서 온 이름이 두 칸 띈 것처럼 보이던 것) */
+export const oneSpace = (s: string) => s.replace(/[\s\u200b\ufeff]+/g, ' ').trim()
+export const rowTitle = (e: Entry, fallback: string) => oneSpace(e.counterparty) || oneSpace(e.note) || fallback
 /** 금액 위에 작게 보일 내용: 지출처가 제목일 때만 (같은 말이면 안 보임) */
-export const rowNote = (e: Entry) => (e.counterparty.trim() && e.note.trim() && e.note.trim() !== e.counterparty.trim() ? e.note.trim() : '')
+export const rowNote = (e: Entry) => { const n = oneSpace(e.note), p = oneSpace(e.counterparty); return p && n && n !== p ? n : '' }
 
 /** 목록 한 줄 제목 (안드로이드 HomeScreen 과 같은 순서) */
 export function titleOf(e: Entry): string {
-  return e.note || e.counterparty || (e.kind === Kind.TRANSFER ? '이체' : leafOf(e.category) || rootOf(e.category))
+  return oneSpace(e.note) || oneSpace(e.counterparty) || (e.kind === Kind.TRANSFER ? '이체' : leafOf(e.category) || rootOf(e.category))
 }
 
 // ───── 색 (안드로이드 tone 과 같은 계산) ─────

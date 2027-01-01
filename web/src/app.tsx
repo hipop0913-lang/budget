@@ -20,7 +20,7 @@ import { StatsScreen } from './stats'
 import { OccurrenceSheet } from './occur'
 import { addInbox, autoLinkEntries, autoLinkInbox, undoEntryLinks, confirmRun, copyToToday, reassignEntries, restoreEntries, deleteEntries, firstTimeDrop, removeDrop, mergeEntries, undoMerge } from './store'
 import { inboxValues } from './suggest'
-import { getView, goToday, setTab as setListTab } from './view'
+import { getView, goToday, rollDay, setTab as setListTab } from './view'
 
 /** 탭 위에 겹쳐 여는 화면 (뒤로 가기 · 밀기로 닫힘) */
 type Route =
@@ -81,6 +81,15 @@ function Main() {
     return () => removeEventListener('popstate', f)
   }, [])
   useEffect(() => { goToday() }, [s.monthStart])
+  // 켜 둔 채 자정을 넘기거나 다음 날 다시 열면 화면 날짜를 오늘로
+  useEffect(() => {
+    let timer = 0
+    const arm = () => { clearTimeout(timer); timer = window.setTimeout(() => { rollDay(); arm() }, 86400000 - ((Date.now() + 9 * 3600000) % 86400000) + 1000) }
+    const wake = () => { if (document.visibilityState === 'visible') { rollDay(); arm() } }
+    arm()
+    document.addEventListener('visibilitychange', wake); addEventListener('focus', wake); addEventListener('pageshow', wake)
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', wake); removeEventListener('focus', wake); removeEventListener('pageshow', wake) }
+  }, [])
   useEffect(() => { const f = () => { const t = takeSmsFromUrl(); if (t) { kv.sset(SMS_KEY, t); setSms(t) } }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
 
   // 가족 가계부를 받은 뒤 문자 → 읽은 값만 '확인할 거래 알림'에 담음 (바로 입력하지 않고 모아 뒀다가 홈 화면 앱에서 확인)

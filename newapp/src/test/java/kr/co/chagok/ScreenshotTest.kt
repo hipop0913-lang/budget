@@ -869,7 +869,7 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("식비 이번 달", substring = true).performClick()
         settle()
         shotOverlay("$prefix-v030-stats-cat")
-        rule.onNodeWithText("가족 외식").assertExists() // 고른 분류 내역만
+        rule.onAllNodesWithText("가족 외식").onFirst().assertExists() // 고른 분류 내역만 (달 초엔 같은 날이라 두 줄)
         rule.activity.onBackPressedDispatcher.let { d -> rule.runOnUiThread { d.onBackPressed() } }
         settle()
         // 입력
@@ -908,7 +908,8 @@ class ScreenshotTest {
         val app = RuntimeEnvironment.getApplication() as ChagokApp
         val today = java.time.LocalDate.now()
         val first = java.time.YearMonth.from(today).atDay(1)
-        fun back(n: Long) = maxOf(first, today.minusDays(n)).toString()
+        // 달 초라 앞날이 없으면 이번 달 뒷날로 (오늘 줄에 다른 날 내역이 섞이지 않게)
+        fun back(n: Long) = (if (today.minusDays(n) >= first) today.minusDays(n) else today.plusDays(n)).toString()
         runBlocking {
             val w = app.db.openHelper.writableDatabase
             listOf("entries", "budgets", "schedules", "schedule_runs", "installments", "installment_parts").forEach { w.execSQL("DELETE FROM $it") }

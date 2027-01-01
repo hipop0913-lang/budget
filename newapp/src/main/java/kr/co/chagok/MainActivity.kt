@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import kr.co.chagok.data.EntryEntity
 import kr.co.chagok.ui.LedgerViewModel
 import kr.co.chagok.ui.Welcome
@@ -71,6 +72,11 @@ class MainActivity : FragmentActivity() {
     private val vm: LedgerViewModel by viewModels()
 
     private var stoppedAt = 0L
+
+    override fun onPause() {
+        super.onPause()
+        dayTick?.cancel(); dayTick = null
+    }
 
     override fun onStop() {
         super.onStop()
@@ -107,8 +113,21 @@ class MainActivity : FragmentActivity() {
         if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
     }
 
+    /** 켜 둔 채 자정을 넘기면 화면 날짜를 오늘로 */
+    private var dayTick: kotlinx.coroutines.Job? = null
+
     override fun onResume() {
         super.onResume()
+        vm.rollDay()
+        dayTick?.cancel()
+        dayTick = lifecycleScope.launch {
+            while (true) {
+                val now = java.time.LocalDateTime.now()
+                val next = now.toLocalDate().plusDays(1).atStartOfDay().plusSeconds(1)
+                kotlinx.coroutines.delay(java.time.Duration.between(now, next).toMillis())
+                vm.rollDay()
+            }
+        }
         // 알림 모으기: 끊긴 채 "모으는 중"으로 남지 않게 매번 다시 연결 요청
         kr.co.chagok.collect.Collector.ensureBound(this)
         // 그날이 온 정기 · 반복 · 할부 회차 입력

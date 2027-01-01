@@ -69,6 +69,8 @@ data class ViewState(
     val month: YearMonth,
     val tab: Int = 0,
     val selected: LocalDate,
+    /** 화면이 알고 있는 오늘. 자정이 지나면 rollDay()가 바꾼다 */
+    val day: LocalDate = selected,
 )
 
 class LedgerViewModel(app: Application) : AndroidViewModel(app) {
@@ -83,7 +85,9 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     ) { e, c, a, g, b -> LedgerData(true, e, c, a, g, b) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, LedgerData())
 
-    private val today = LocalDate.now()
+    /** 오늘 날짜. 앱을 켜 둔 채 자정을 넘겨도 맞게 매번 새로 읽는다 (테스트에서 바꿔 끼움) */
+    internal var clock: () -> LocalDate = { LocalDate.now() }
+    private val today: LocalDate get() = clock()
 
     /** 검색 조건 (내역 고치고 돌아와도 남게) */
     val search = MutableStateFlow(kr.co.chagok.ui.search.SearchQuery())
@@ -115,18 +119,27 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         val v = view.value
         val m = v.month.plusMonths(delta)
         val start = periods.start(m)
-        val sel = if (m == periods.period(today)) today else start
+        val t = today
+        val sel = if (m == periods.period(t)) t else start
         view.value = v.copy(month = m, selected = sel)
     }
 
     /** 통계에서 막대를 눌러 그 달 보기 (가계부 탭 종류는 그대로) */
     fun showMonth(m: YearMonth) {
-        val sel = if (m == periods.period(today)) today else periods.start(m)
+        val t = today
+        val sel = if (m == periods.period(t)) t else periods.start(m)
         view.value = view.value.copy(month = m, selected = sel)
     }
 
     fun moveYear(delta: Long) = moveMonth(12 * delta)
-    fun goToday() { view.value = view.value.copy(month = periods.period(today), selected = today) }
+    fun goToday() { val t = today; view.value = view.value.copy(month = periods.period(t), selected = t, day = t) }
+
+    /** 날짜가 바뀌었으면 화면을 새 오늘에 맞춘다. 어제(그때의 오늘)를 보고 있었으면 오늘로 옮기고, 다른 날을 보고 있었으면 그대로 둔다 */
+    fun rollDay() {
+        val t = today; val v = view.value
+        if (v.day == t) return
+        view.value = if (v.selected == v.day) v.copy(month = periods.period(t), selected = t, day = t) else v.copy(day = t)
+    }
     fun setTab(t: Int) { view.value = view.value.copy(tab = t) }
     fun select(d: LocalDate) { view.value = view.value.copy(selected = d, month = periods.period(d)) }
     fun openMonth(m: YearMonth) { view.value = view.value.copy(month = m, tab = 0, selected = periods.start(m)) }

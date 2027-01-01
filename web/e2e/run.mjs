@@ -17,7 +17,10 @@ const { chromium, devices } = createRequire(import.meta.url)('playwright')
 // ───── 안드로이드 관리자(엄마)가 만들어 둔 가족 ─────
 const env = await initializeTestEnvironment({ projectId: 'demo-chagok', firestore: { host: '127.0.0.1', port: 8085, rules: readFileSync(join(root, 'firestore.rules'), 'utf8') } })
 await env.clearFirestore()
-const HID = 'h1', now = Date.now()
+// 달 초(1~7일)엔 이번 달 지난 날이 거의 없어 목록 · 달력 시험이 비므로, 그때만 브라우저 시계를 이번 달 14일 오후 3시로 (문자 시각 12:31 보다 뒤) 옮긴다
+const realNow = Date.now(), realDay = +new Date(realNow + 9 * 3600e3).toISOString().slice(8, 10)
+const HID = 'h1', now = realDay < 8 ? Date.parse(`${new Date(realNow + 9 * 3600e3).toISOString().slice(0, 7)}-14T15:00:00+09:00`) : realNow
+const pinClock = ctx => (now !== realNow ? ctx.clock.install({ time: now + (Date.now() - realNow) }) : Promise.resolve())  // 창마다 이어서 흐르게
 const today = new Date(now + 9 * 3600e3).toISOString().slice(0, 10)
 const ym = today.slice(0, 7)
 const day = n => `${ym}-${String(n).padStart(2, '0')}`
@@ -82,6 +85,7 @@ try {
     if (scheme === 'light') {
       // 동작 줄이기: 움직이지 않는 로고가 잠깐 보였다가 사라짐 (0.54.8)
       const sc = await browser.newContext({ ...devices['iPhone 13'], locale: 'ko-KR', reducedMotion: 'reduce' })
+      await pinClock(sc)
       const sp = await sc.newPage()
       await sp.goto(URL)
       check(await sp.locator('.splash').isVisible(), '동작 줄이기여도 시작 화면(정지 로고)이 보임')
@@ -92,6 +96,7 @@ try {
       await sc.close()
     }
     const ctx = await browser.newContext({ ...devices['iPhone 13'], colorScheme: scheme, locale: 'ko-KR', timezoneId: 'Asia/Seoul', reducedMotion: 'reduce' })
+    await pinClock(ctx)
     await ctx.addInitScript(() => { window.__moaNoSplash = true }) // 시작 화면은 위에서 따로 봄
     const page = await ctx.newPage()
     page.on('pageerror', e => failures.push('page error: ' + e.message))
@@ -175,8 +180,9 @@ try {
     check(await page.locator('.card.days .dhead .tdy').count() === 0, `${scheme}: 오늘은 아래 목록에 또 안 나옴`)
     check(await page.getByText('+ 오늘 내역 적기').count() === 0, `${scheme}: 오늘 카드엔 적기 버튼 없음`)
     // 0.45.0: 위 요약은 남은 예산 · 날짜 '12.7. 월 · N건' + 그날 합계 · 다가올 내역 따로 · 내가 쓴 줄엔 동그라미 없음
+    // 1일이면 이번 달 지난 날이 없어 날짜 머리 줄도 없음
     const dh = page.locator('.card.days:not(.soon) .dhead.lg').first()
-    check(/^\d{1,2}\.\d{1,2}\.\s?[일월화수목금토]\s?· \d+건.*(지출|수입) [\d,]+$/.test((await dh.textContent()).replace(/\u00a0/g, ' ')), `${scheme}: 날짜 머리 '12.7. 월 · N건' + 작은 회색 '지출 N · 수입 N'`)
+    if (+today.slice(8, 10) > 1) check(/^\d{1,2}\.\d{1,2}\.\s?[일월화수목금토]\s?· \d+건.*(지출|수입) [\d,]+$/.test((await dh.textContent()).replace(/\u00a0/g, ' ')), `${scheme}: 날짜 머리 '12.7. 월 · N건' + 작은 회색 '지출 N · 수입 N'`)
     check(/\d{1,2}\.\d{1,2}\./.test(await tcard.locator('.thead').textContent()), `${scheme}: 오늘 카드도 '12.14.' 표기`)
     if (+today.slice(8, 10) <= 25) {
       check(await page.locator('.soon-wrap').getByText('유산균(2/2)').count() === 1 && (await page.locator('.soon-wrap .dday').textContent()) === 'D-5', `${scheme}: 다가올 내역은 오늘 아래 따로, D-5`)
@@ -272,7 +278,7 @@ try {
     await shot('6b-inbox')
     // 0.63.0 알림 원문: 이 기기에만, 알림함 '원문 ›'
     await page.locator('.ibx').filter({ hasText: '스타벅스강남점' }).getByRole('button', { name: '알림 원문 보기' }).click()
-    await page.locator('.orig-sheet .raw').filter({ hasText: '12/' }).filter({ hasText: '12:31 스타벅스강남점' }).waitFor()
+    await page.locator('.orig-sheet .raw').filter({ hasText: today.slice(5, 7) + '/' }).filter({ hasText: '12:31 스타벅스강남점' }).waitFor()
     check(!(await page.locator('.orig-sheet .raw').textContent()).includes('누적'), `${scheme}: 원문도 잔액 · 누적 · 가린 이름은 지운 채로`)
     check((await page.locator('.orig-sheet small').textContent()).startsWith('이 기기에만 · '), `${scheme}: 알림함에서 원문 보기 (이 기기에만)`)
     if (scheme === 'light') await shot('6b-original')
@@ -313,7 +319,7 @@ try {
     await page.getByText('확인할 거래 알림이 없어요').waitFor()
     check(true, `${scheme}: 처리 내역에서 되돌리기 → 확인 대기`)
     await page.getByRole('button', { name: '뒤로' }).click()
-    await page.getByText('스타벅스강남점').first().waitFor()
+    await page.getByText('스타벅스강남점').filter({ visible: true }).first().waitFor()
     check(await page.locator('.ibx-banner').count() === 0, `${scheme}: 다 확인하면 홈 알림 카드 숨김`)
 
     // 더보기 › 문자로 넣기 › 붙여넣기 (하나는 이미 있는 내역)

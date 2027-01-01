@@ -277,6 +277,30 @@ function monthly(monthOf: (m: YM) => Entry[], month: YM, n: number, spentOf: (li
   return out
 }
 
+/** 예산 화면 '예정 지출' (0.65.0, 안드로이드 BudgetCalc.upcoming): 홈 '남은 예산'에서 빼는 돈을 정기지출 · 할부 · 그 외 미리 적은 내역으로 */
+export interface Upcoming { fixed: number; fixedCount: number; installment: number; installmentCount: number; other: number; otherCount: number; approx: boolean; total: number }
+/** waiting: 아직 내역이 안 된 정기 · 할부 회차, later: 오늘 뒤 날짜로 미리 적은 내역 */
+export function upcomingSplit(waiting: PlanItem[], later: Entry[], r: RecurData): Upcoming {
+  const partIds = new Set(r.parts.map(p => p.entry).filter(Boolean)), runIds = new Set(r.runs.map(x => x.entry).filter(Boolean))
+  const u = { fixed: 0, fixedCount: 0, installment: 0, installmentCount: 0, other: 0, otherCount: 0 }
+  for (const w of waiting) if (w.installment) { u.installment += w.amount; u.installmentCount++ } else { u.fixed += w.amount; u.fixedCount++ }
+  for (const e of later) {
+    const a = expenseAmount(e)
+    if (a <= 0) continue
+    if (partIds.has(e.id) || PART_NOTE.test(e.note.trim())) { u.installment += a; u.installmentCount++ }
+    else if (runIds.has(e.id)) { u.fixed += a; u.fixedCount++ }
+    else { u.other += a; u.otherCount++ }
+  }
+  return { ...u, approx: waiting.some(w => !w.installment && w.approx), total: u.fixed + u.installment + u.other }
+}
+
+/** 정기지출 줄 아래 글자 (0.65.0): 완료 · 확인 필요 · 'D-N'(오늘), 그리고 결제수단 */
+export function fixedSub(state: FixedState, date: string, account: string, today: string): string {
+  const d = daysBetween(today, date)
+  const head = state === 'DONE' ? '완료' : state === 'CONFIRM' ? '확인 필요' : d <= 0 ? '오늘' : `D-${d}`
+  return !account.trim() || account === '미지정' ? head : `${head} · ${account}`
+}
+
 export const BudgetCalc = {
   /** 분류 예산에 잡히는 지출: 그 분류와 하위 분류의 지출 */
   spent: (entries: Entry[], category: string) =>

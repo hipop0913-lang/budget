@@ -814,8 +814,26 @@ try {
       }
     }
     // 화면만 (다크도)
+    await nav('홈')
+    const homeLeft = [await page.locator('.spend .lbl').first().textContent(), await page.locator('.spend .sp-amt').first().textContent()]
     await more('예산')
     await page.getByText('분류별 예산').waitFor()
+    // 0.65.0: 위 카드는 홈과 같은 남은 예산(예정 지출까지 뺀 금액) + 쓴 돈 / 예정 지출(정기지출 · 할부)
+    const budLeft = [await page.locator('.bsum .k').first().textContent(), await page.locator('.bsum .big3').textContent()]
+    check(budLeft.join() === homeLeft.join(), `${scheme}: 예산 화면 남은 예산 = 홈 (${budLeft} / ${homeLeft})`)
+    const blines = (await page.locator('.blines').textContent()).replace(/\s/g, '')
+    check(blines.startsWith('쓴돈') && (!blines.includes('예정지출') || /정기지출\d+건|할부\d+건|미리적은내역\d+건/.test(blines)), `${scheme}: 쓴 돈 · 예정 지출 나눔 (${blines})`)
+    check(await page.getByRole('button', { name: '지난달 그대로' }).count() === 0, `${scheme}: '지난달 그대로' 글자 없음`)
+    if (await page.locator('.fprog').count()) {
+      check(/^\d+ \/ \d+건 냄 · /.test(await page.locator('.fprog .l').textContent()), `${scheme}: 정기지출 낸 건수`)
+      const fm = page.locator('button.fmore')
+      if (await fm.count()) {
+        const n0 = await page.locator('.card .brow .dbox').count()
+        await fm.click()
+        check(await page.locator('.card .brow .dbox').count() > n0 && (await fm.textContent()) === '접기', `${scheme}: 정기지출 더 보기 → 펼침`)
+        await fm.click()
+      }
+    }
     await shot('b-budget')
     await page.getByLabel('뒤로').click()
     await more('정기·할부')

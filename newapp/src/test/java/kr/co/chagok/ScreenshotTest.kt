@@ -938,6 +938,53 @@ class ScreenshotTest {
     @Test fun calendar() = calendarFlow("light")
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun calendarDark() = calendarFlow("dark")
 
+    /** 0.58.0 예산 화면: 남은 예산은 예정 지출까지 뺀 금액(홈과 같은 숫자), 예정 지출은 정기지출 · 할부로 나눔, 정기지출은 3건 + 더 보기 */
+    private fun budgetPlanFlow(prefix: String) {
+        seed()
+        val app = RuntimeEnvironment.getApplication() as ChagokApp
+        val today = java.time.LocalDate.now()
+        val ym = java.time.YearMonth.from(today)
+        val later = today.plusDays(1).takeIf { java.time.YearMonth.from(it) == ym }
+        val fixed = listOf("정수기 구독료" to 48_900L, "휴대폰 요금" to 120_500L, "인터넷" to 33_000L, "전기세" to 104_500L, "보험료" to 99_400L)
+        runBlocking {
+            val dao = app.db.dao()
+            val w = app.db.openHelper.writableDatabase
+            listOf("entries", "budgets", "schedules", "schedule_runs", "installments", "installment_parts").forEach { w.execSQL("DELETE FROM $it") }
+            dao.saveBudgets(listOf(kr.co.chagok.data.BudgetEntity(ym.toString(), "", 2_500_000)))
+            // 확인하고 입력하는 요금: 날이 지나도 '확인 필요'로 예정 지출에 남음
+            fixed.forEachIndexed { i, (n, a) ->
+                val d = ym.atDay(3 + i * 5)
+                dao.saveSchedule(kr.co.chagok.data.ScheduleEntity(name = n, amount = a, category = "고정지출", account = "생활 신용카드", anchor = d.dayOfMonth,
+                    startDate = d.toString(), nextDate = d.toString(), mode = kr.co.chagok.data.ScheduleMode.CONFIRM))
+            }
+            dao.insertEntries(listOfNotNull(
+                kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = 9_900, category = "식비", note = "점심", date = ym.atDay(1).toString(), account = "체크카드"),
+                later?.let { kr.co.chagok.data.EntryEntity(kind = kr.co.chagok.data.Kind.EXPENSE, amount = 333_300, category = "생활비", note = "냉장고(2/3)", date = it.toString(), account = "생활 신용카드") },
+            ))
+        }
+        app.settings.startScreen = "home"
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        settle()
+        tabTo("홈")
+        rule.onNodeWithContentDescription("눌러서 예산 보기", substring = true).performClick()
+        settle()
+        val left = 2_500_000 - 9_900 - fixed.sumOf { it.second } - (if (later != null) 333_300 else 0)
+        rule.onNodeWithContentDescription("남은 예산 %,d원".format(left), substring = true).assertExists()
+        rule.onNodeWithText("예정 지출").assertExists()
+        rule.onNodeWithText("정기지출 5건").assertExists()
+        if (later != null) rule.onNodeWithText("할부 1건").assertExists()
+        rule.onNodeWithText("지난달 예산 복사").assertDoesNotExist() // 지난달 예산이 없으면 안 보임
+        shot("$prefix-budget-plan")
+        rule.onNodeWithText("2건 더 보기").performScrollTo().performClick()
+        settle()
+        rule.onNodeWithText("접기").assertExists()
+        rule.onNodeWithText("보험료").assertExists()
+        shot("$prefix-budget-plan-open")
+    }
+    @Test fun budgetPlan() = budgetPlanFlow("light")
+    @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun budgetPlanDark() = budgetPlanFlow("dark")
+
     @Test fun extras() = extrasFlow("light")
     @Test @Config(qualifiers = "w390dp-h844dp-night-xxhdpi") fun extrasDark() = extrasFlow("dark")
 

@@ -60,6 +60,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import kr.co.chagok.ui.recur.Fixed
@@ -87,6 +88,37 @@ import java.time.temporal.ChronoUnit
 
 /** 예산 계산 (화면과 따로 시험할 수 있게) */
 object BudgetCalc {
+    /** 예산 화면 '예정 지출' (0.58.0): 홈 '남은 예산'에서 빼는 돈을 정기지출 · 할부 · 그 외 미리 적은 내역으로 나눔 */
+    data class Upcoming(
+        val fixed: Long, val fixedCount: Int,
+        val installment: Long, val installmentCount: Int,
+        val other: Long, val otherCount: Int,
+        /** 정기지출에 금액이 바뀌는 요금이 있어 추정인지 */
+        val approx: Boolean,
+    ) {
+        val total: Long get() = fixed + installment + other
+    }
+
+    private val partNote = Regex("\\(\\d+/\\d+\\)\\s*$")
+
+    /** waiting: 아직 내역이 안 된 정기 · 할부 회차, later: 오늘 뒤 날짜로 미리 적은 내역 */
+    fun upcoming(waiting: List<kr.co.chagok.ui.recur.PlanItem>, later: List<EntryEntity>, r: kr.co.chagok.ui.RecurData): Upcoming {
+        val partIds = r.parts.map { it.entryId }.filter { it > 0 }.toSet()
+        val runIds = r.runs.map { it.entryId }.filter { it > 0 }.toSet()
+        var f = 0L; var fn = 0; var i = 0L; var inn = 0; var o = 0L; var on = 0
+        for (w in waiting) if (w.installment != null) { i += w.amount; inn++ } else { f += w.amount; fn++ }
+        for (e in later) {
+            val a = e.expenseAmount
+            if (a <= 0) continue
+            when {
+                e.id in partIds || partNote.containsMatchIn(e.note) -> { i += a; inn++ }
+                e.id in runIds -> { f += a; fn++ }
+                else -> { o += a; on++ }
+            }
+        }
+        return Upcoming(f, fn, i, inn, o, on, waiting.any { it.installment == null && it.approx })
+    }
+
     /** 분류 예산에 잡히는 지출: 그 분류와 하위 분류의 지출 */
     fun spent(entries: List<EntryEntity>, category: String): Long =
         entries.filter { it.kind == Kind.EXPENSE && (it.category == category || it.category.startsWith("$category › ")) }.sumOf { it.amount }
@@ -159,7 +191,13 @@ fun BudgetScreen(vm: LedgerViewModel, onRecur: () -> Unit = {}, onBack: () -> Un
     val all = remember(data.entries, ym, vm.periods) { vm.inPeriod(data.entries, ym) }
     val current = vm.periods.start(ym).toString() <= todayKey && todayKey <= vm.periods.end(ym).toString()
     val entries = remember(all, current, todayKey) { if (current) all.filter { it.date <= todayKey } else all }
-    val ahead = if (current) all.filter { it.date > todayKey }.sumOf { it.expenseAmount } else 0L
+    // 예정 지출 (0.58.0): 홈 '남은 예산'과 같은 돈 = 아직 내역이 안 된 정기 · 할부 회차(이번 · 다음 달) + 오늘 뒤로 미리 적은 내역
+    val today = LocalDate.now()
+    val pStart = vm.periods.start(ym); val pEnd = vm.periods.end(ym)
+    val future = pStart.isAfter(today)
+    val waiting = remember(recur, pStart, pEnd, todayKey) { kr.co.chagok.ui.home.waitingExpenses(PlanCalc.plan(recur, pStart, pEnd, today), pStart, pEnd, current || future) }
+    val later = if (current) all.filter { it.date > todayKey } else emptyList()
+    val upcoming = remember(waiting, later, recur) { BudgetCalc.upcoming(waiting, later, recur) }
     val fixed = remember(recur, data.entries, ym, vm.periods) { PlanCalc.fixed(recur, data.entries, vm.periods.start(ym), vm.periods.end(ym)) }
     // 정기지출이 만든 내역은 분류별 예산에서 뺌 (위 정기지출 칸에 따로 나오니 두 번 세지 않게)
     val fixedIds = remember(recur) { recur.runs.filter { it.entryId > 0 }.map { it.entryId }.toSet() }
@@ -180,7 +218,7 @@ fun BudgetScreen(vm: LedgerViewModel, onRecur: () -> Unit = {}, onBack: () -> Un
             IconButton(Icons.Left, "뒤로", onBack)
             Text("예산", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).padding(start = 2.dp))
             if (prevHas) Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { if (budgets.isEmpty()) vm.copyBudgets(prev, ym) else askCopy = true }
-                .padding(horizontal = 12.dp, vertical = 8.dp)) { Text("지난달 그대로", color = c.priInk, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                .padding(horizontal = 12.dp, vertical = 8.dp)) { Text("지난달 예산 복사", color = c.priInk, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
         }
         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button) { month = prev.toString() }.semantics { contentDescription = "이전 달" },
@@ -190,8 +228,8 @@ fun BudgetScreen(vm: LedgerViewModel, onRecur: () -> Unit = {}, onBack: () -> Un
                 contentAlignment = Alignment.Center) { Icon(Icons.Right, c.sub, 18.dp) }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item { WholeCard(ym, whole, spentAll, fixed.done, byCategory.sumOf { it.amount }, ahead) { editing = "" } }
-            item { FixedCard(ym, fixed, iconOf, onRecur) }
+            item { WholeCard(ym, whole, spentAll, byCategory.sumOf { it.amount }, upcoming, current, pStart, pEnd, today) { editing = "" } }
+            item { FixedCard(ym, fixed, today, onRecur) }
             item {
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(top = 16.dp, bottom = 8.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -233,66 +271,105 @@ fun BudgetScreen(vm: LedgerViewModel, onRecur: () -> Unit = {}, onBack: () -> Un
         onConfirm = { vm.copyBudgets(prev, ym); askCopy = false }, onDismiss = { askCopy = false })
 }
 
-/** 전체 예산: 금액 + 막대(정기지출 · 그 외 · 남은 돈) */
-@OptIn(ExperimentalLayoutApi::class)
+/** 전체 예산 (0.58.0): 남은 예산(예정 지출까지 뺀 금액, 홈과 같은 숫자) + 막대(쓴 돈 · 예정 지출 빗금) + 쓴 돈 / 예정 지출(정기지출 · 할부) */
 @Composable
-private fun WholeCard(month: YearMonth, whole: Long, spent: Long, fixedDone: Long, categorySum: Long, ahead: Long, onEdit: () -> Unit) {
+private fun WholeCard(month: YearMonth, whole: Long, spent: Long, categorySum: Long, up: BudgetCalc.Upcoming, current: Boolean,
+                      start: LocalDate, end: LocalDate, today: LocalDate, onEdit: () -> Unit) {
     val c = LocalAppColors.current
-    val fixedPart = fixedDone.coerceIn(0, spent)
-    val other = spent - fixedPart
-    val left = whole - spent
-    val soft = c.pri.copy(alpha = 0.35f)
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp).card(c).clickable(role = Role.Button, onClick = onEdit).padding(16.dp)
-        .semantics {
-            contentDescription = if (whole > 0) "${month.monthValue}월 예산 ${num(whole)}원, 정기지출 ${num(fixedPart)}원, 그 외 ${num(other)}원, " +
-                (if (left >= 0) "남은 예산 ${num(left)}원" else "${num(-left)}원 초과") + ", 눌러서 바꾸기" else "전체 예산 정하기"
-        }) {
-        Text("${month.monthValue}월 예산", color = c.sub, fontSize = 13.sp)
-        if (whole <= 0) {
+    if (whole <= 0) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp).card(c).clickable(role = Role.Button, onClick = onEdit).padding(16.dp)
+            .semantics { contentDescription = "전체 예산 정하기" }) {
+            Text("${month.monthValue}월 예산", color = c.sub, fontSize = 13.sp)
             Text("아직 정하지 않았어요", color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 4.dp))
             Text(if (categorySum > 0) "분류 예산을 더하면 ${num(categorySum)}원 · 눌러서 전체 예산 정하기" else "예산 설정",
                 color = c.priInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
             if (spent > 0) Text("${month.monthValue}월 지출 ${num(spent)}원", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            return@Column
         }
-        Text("${num(whole)}원", color = c.ink, fontSize = 30.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 2.dp))
-        // 넘으면 쓴 돈 전체를 막대 기준으로
-        val base = maxOf(whole, spent).toFloat()
+        return
+    }
+    val b = kr.co.chagok.data.Insights.budget(spent, whole, categorySum, up.total, up.approx, start, end, today)
+    val left = b.usable ?: 0
+    val ahead = up.total
+    val approx = if (up.approx) "약 " else ""
+    val label = if (left >= 0) "남은 예산" else if (ahead > 0) "예산 초과 예상" else "예산 초과"
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp).card(c).clickable(role = Role.Button, onClick = onEdit).padding(16.dp)
+        .semantics {
+            contentDescription = "$label ${num(kotlin.math.abs(left))}원, ${month.monthValue}월 예산 ${num(whole)}원, 쓴 돈 ${num(spent)}원" +
+                (if (ahead > 0) ", 예정 지출 $approx${num(ahead)}원" else "") + ", 눌러서 바꾸기"
+        }) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(label, color = c.sub, fontSize = 13.sp)
+                val v = num(kotlin.math.abs(left))
+                Text(v + "원", color = if (left >= 0) c.ink else c.pri, fontSize = if (v.length <= 9) 30.sp else 26.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                    modifier = Modifier.padding(top = 2.dp))
+                Text("${month.monthValue}월 예산 ${num(whole)}원", color = c.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+            // 이번 달만, 넘으면 숨김 (홈과 같음)
+            if (current && left >= 0) Column(Modifier.padding(start = 8.dp).widthIn(min = 104.dp).clip(RoundedCornerShape(12.dp)).background(c.card2)
+                .padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.End) {
+                Text("하루 권장", color = c.sub, fontSize = 12.sp)
+                Text(num(b.perDay ?: 0) + "원", color = if ((b.perDay ?: 0) > 0) c.save else c.sub, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            }
+        }
+        // 막대: 쓴 돈(코랄) + 예정 지출(빗금). 넘으면 전체를 기준으로
+        val base = maxOf(whole, spent + ahead).toFloat()
+        val spentF = spent / base
+        val aheadF = (ahead / base).coerceAtMost(1f - spentF)
         Row(Modifier.fillMaxWidth().padding(top = 14.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(c.card2)) {
-            if (fixedPart > 0) Box(Modifier.weight(fixedPart / base).fillMaxHeight().background(c.pri))
-            if (fixedPart > 0 && other > 0) Spacer(Modifier.width(2.dp))
-            if (other > 0) Box(Modifier.weight(other / base).fillMaxHeight().background(soft))
-            if (left > 0) Spacer(Modifier.weight(left / base))
+            if (spentF > 0f) Box(Modifier.fillMaxHeight().weight(spentF.coerceAtLeast(0.02f)).background(c.pri))
+            if (aheadF > 0f) Box(Modifier.fillMaxHeight().weight(aheadF.coerceAtLeast(0.02f)).hatch(c.pri))
+            val rest = 1f - spentF.coerceAtLeast(if (spentF > 0f) 0.02f else 0f) - aheadF.coerceAtLeast(if (aheadF > 0f) 0.02f else 0f)
+            if (rest > 0.001f) Spacer(Modifier.weight(rest))
         }
-        FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Legend(c.pri, "정기지출 ${num(fixedPart)}")
-            Legend(soft, "그 외 ${num(other)}")
-            if (left >= 0) Legend(c.card2, "남은 예산 ${num(left)}")
-            else Text("${num(-left)}원 초과", color = c.priInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+        Column(Modifier.padding(top = 10.dp)) {
+            MoneyLine("쓴 돈", "${num(spent)}원", { Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(c.pri)) })
+            if (ahead > 0) {
+                MoneyLine("예정 지출", "$approx${num(ahead)}원", { Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).hatch(c.pri)) })
+                if (up.fixed > 0) MoneyLine("정기지출 ${up.fixedCount}건", "$approx${num(up.fixed)}원", sub = true)
+                if (up.installment > 0) MoneyLine("할부 ${up.installmentCount}건", "${num(up.installment)}원", sub = true)
+                if (up.other > 0) MoneyLine("미리 적은 내역 ${up.otherCount}건", "${num(up.other)}원", sub = true)
+            }
         }
-        if (ahead > 0) Text("지출 예정 ${num(ahead)}원 제외", color = c.mut, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+        if (current && b.daysLeft != null) Text("${b.daysLeft}일 남음", color = c.mut, fontSize = 12.sp, modifier = Modifier.align(Alignment.End).padding(top = 4.dp))
     }
 }
 
+/** 요약 한 줄: 왼쪽 이름, 오른쪽 금액. sub 면 한 칸 들여 작게 */
 @Composable
-private fun Legend(color: Color, text: String) {
+private fun MoneyLine(label: String, value: String, mark: (@Composable () -> Unit)? = null, sub: Boolean = false) {
     val c = LocalAppColors.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(color).then(if (color == c.card2) Modifier.border(1.dp, c.line, RoundedCornerShape(3.dp)) else Modifier))
-        Text(text, color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp))
+    Row(Modifier.fillMaxWidth().padding(start = if (sub) 15.dp else 0.dp, top = if (sub) 2.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (mark != null) { mark(); Spacer(Modifier.width(6.dp)) }
+        Text(label, color = if (sub) c.mut else c.sub, fontSize = if (sub) 12.sp else 13.sp, modifier = Modifier.weight(1f))
+        Text(value, color = if (sub) c.sub else c.ink, fontSize = if (sub) 12.sp else 13.sp, fontWeight = if (sub) FontWeight.Normal else FontWeight.Bold)
     }
 }
 
-/** 이번 달 정기지출: 완료 · 확인 필요 · 예정 */
+/** 날짜 칸 아래 줄 (0.58.0): 완료 · 확인 필요 · 'D-N'(오늘), 그리고 결제수단 */
+internal fun fixedSub(state: FixedState, date: LocalDate, account: String, today: LocalDate): String {
+    val d = ChronoUnit.DAYS.between(today, date)
+    val head = when (state) {
+        FixedState.DONE -> "완료"
+        FixedState.CONFIRM -> "확인 필요"
+        FixedState.PLANNED -> if (d <= 0) "오늘" else "D-$d"
+    }
+    return if (account.isBlank() || account == "미지정") head else "$head · $account"
+}
+
+/** 정기지출 (0.58.0): 낸 건수 막대 + 아직 안 낸 것 3건, 나머지는 접기 */
 @Composable
-private fun FixedCard(month: YearMonth, fixed: Fixed, iconOf: (String) -> String, onRecur: () -> Unit) {
+private fun FixedCard(month: YearMonth, fixed: Fixed, today: LocalDate, onRecur: () -> Unit) {
     val c = LocalAppColors.current
+    var open by rememberSaveable(month.toString()) { mutableStateOf(false) }
+    val doneN = fixed.items.count { it.state == FixedState.DONE }
+    val approx = fixed.items.any { it.approx && it.state != FixedState.DONE }
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).card(c).padding(top = 6.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onRecur).padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 6.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "정기지출 ${month.monthValue}월 ${num(fixed.total)}원, 정기 일정 관리" },
+            .semantics(mergeDescendants = true) { contentDescription = "정기지출 ${month.monthValue}월 ${if (approx) "약 " else ""}${num(fixed.total)}원, 정기 일정 관리" },
             verticalAlignment = Alignment.CenterVertically) {
             Text("정기지출", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            if (fixed.items.isNotEmpty()) Text("${month.monthValue}월 ${num(fixed.total)}원", color = c.sub, fontSize = 13.sp)
+            if (fixed.items.isNotEmpty()) Text((if (approx) "약 " else "") + num(fixed.total) + "원", color = c.sub, fontSize = 13.sp)
             Spacer(Modifier.width(2.dp)); Icon(Icons.Chevron, c.mut, 14.dp)
         }
         if (fixed.items.isEmpty()) {
@@ -300,7 +377,18 @@ private fun FixedCard(month: YearMonth, fixed: Fixed, iconOf: (String) -> String
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp))
             return@Column
         }
-        fixed.items.forEach { it ->
+        // 낸 건수 막대
+        Column(Modifier.padding(horizontal = 16.dp).semantics(mergeDescendants = true) {}) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.card2)) {
+                if (doneN > 0) Box(Modifier.fillMaxHeight().weight(doneN.toFloat()).background(c.inc))
+                if (doneN < fixed.items.size) Spacer(Modifier.weight((fixed.items.size - doneN).toFloat()))
+            }
+            Text("$doneN / ${fixed.items.size}건 냄 · " + (if (fixed.planned > 0) "남은 ${if (approx) "약 " else ""}${num(fixed.planned)}원" else "모두 냄"),
+                color = c.mut, fontSize = 12.5.sp, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
+        }
+        val notDone = fixed.items.filter { it.state != FixedState.DONE }
+        val shown = if (open || fixed.items.size <= 3) fixed.items else notDone.take(3)
+        shown.forEach { it ->
             val done = it.state == FixedState.DONE
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
                 val (bg, fg) = when (it.state) {
@@ -314,13 +402,19 @@ private fun FixedCard(month: YearMonth, fixed: Fixed, iconOf: (String) -> String
                 }
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(it.name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val state = when (it.state) { FixedState.DONE -> "완료"; FixedState.CONFIRM -> "확인 필요"; FixedState.PLANNED -> "예정" }
-                    Text("${it.date.monthValue}월 ${it.date.dayOfMonth}일 · $state", color = if (it.state == FixedState.CONFIRM) c.priInk else c.mut, fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 1.dp))
+                    Text(fixedSub(it.state, it.date, it.schedule.account, today), color = if (it.state == FixedState.CONFIRM) c.priInk else c.mut, fontSize = 12.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
                 }
-                Text((if (it.approx) "약 " else "") + num(it.amount) + "원", color = if (done) c.ink else c.mut, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                Text(num(it.amount) + "원", color = if (done) c.ink else c.sub, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.padding(start = 8.dp))
             }
+        }
+        val hidden = fixed.items.size - shown.size
+        if (hidden > 0 || (open && fixed.items.size > 3)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(c.line))
+            Text(if (open) "접기" else if (shown.isEmpty()) "${hidden}건 보기" else "${hidden}건 더 보기", color = c.priInk, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { open = !open }.padding(top = 12.dp, bottom = 4.dp))
         }
     }
 }

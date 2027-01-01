@@ -958,3 +958,20 @@ details.old summary { cursor: pointer; padding: 6px 0; }
 .past .pavg { display: flex; justify-content: space-between; padding: 13px 0; font-size: 14px; }
 .past .pavg span { color: var(--sub); }
 body.selecting .page { padding-bottom: calc(env(safe-area-inset-bottom) + 200px); }
+/* 예산 화면 요약 · 정기지출 접기 (0.65.0) */
+.bsum .bday { margin-left: 8px; min-width: 104px; background: var(--card2); border-radius: 12px; padding: 8px 12px; text-align: right; }
+.bsum .bday .l { color: var(--sub); font-size: 12px; }
+.bsum .bday .v { font-size: 19px; font-weight: 800; white-space: nowrap; }
+.bsum .sbar > div { flex: none; height: 100%; }
+.sbar .hat, .blines i.hat { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--pri) 55%, transparent) 0 3px, color-mix(in srgb, var(--pri) 28%, transparent) 3px 6px); }
+.blines { margin-top: 10px; }
+.blines .bl { display: flex; align-items: center; font-size: 13px; color: var(--sub); padding-top: 4px; }
+.blines .bl i { width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; flex: none; }
+.blines .bl b { color: var(--ink); font-weight: 700; }
+.blines .bl.sub2 { font-size: 12px; color: var(--mut); padding: 2px 0 0 15px; }
+.blines .bl.sub2 span:last-child { color: var(--sub); }
+.fprog { padding: 4px 16px 2px; }
+.fprog .t { height: 6px; border-radius: 3px; background: var(--card2); overflow: hidden; }
+.fprog .t > div { height: 100%; background: var(--inc); }
+.fprog .l { color: var(--mut); font-size: 12.5px; margin-top: 6px; }
+.fmore { display: block; width: calc(100% - 32px); margin: 4px 16px 0; padding: 12px 0 4px; border-top: 1px solid var(--line); color: var(--pri-ink); font-size: 13.5px; font-weight: 800; text-align: center; }

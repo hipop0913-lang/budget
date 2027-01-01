@@ -50,6 +50,16 @@ git push -u origin --all
 - `newapp/google-services.json` (Firebase 콘솔 › 프로젝트 설정 › 안드로이드 앱에서 다시 받을 수 있음)
 - 마지막으로 받은 APK
 
+클라우드 작업 환경(budget)에 넣어 두면 컨테이너가 바뀌어도 다시 올릴 필요가 없다. 환경 설정 › 환경 변수에 사용자가 직접 넣는다.
+
+- `MOA_KEYSTORE_B64`: `chagok-release.jks` 를 base64 한 값
+- `MOA_KEYSTORE_PASSWORD`: 서명 키 비밀번호 (보관 안내 파일)
+- `MOA_GOOGLE_SERVICES_B64`: `google-services.json` 을 base64 한 값
+
+`newapp/build.gradle` 이 빌드할 때 이 값으로 `newapp/google-services.json`, `build/moa-release.jks` 를 만든다(둘 다 .gitignore).
+`keystore.properties` 가 있으면 그쪽이 먼저. 안드로이드 SDK 는 환경의 설정 스크립트가 `/opt/android-sdk` 에 깔고 `local.properties` 를 쓴다.
+단위 시험용 `build/legacy-sample.json` 은 `./gradlew :app:testDebugUnitTest --tests '*LegacyBackupSampleTest*'` 로 만든다.
+
 ## 5. 같이 보관할 것 체크
 
 - [ ] 소스 묶음 `chagok-source-YYYYMMDD.bundle` (작업할 때마다 새로)

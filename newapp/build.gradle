@@ -5,6 +5,15 @@ plugins {
     id 'com.google.devtools.ksp'
 }
 
+// 작업 컨테이너가 새로 바뀌어도 되게: 클라우드 환경 변수(base64)에 넣어 둔 설정 파일 · 서명 키를 빌드 때 파일로 풀어 쓴다.
+// 풀어 쓴 파일은 .gitignore 대상(newapp/google-services.json, build/)이라 커밋되지 않는다. 값은 로그에 찍지 않는다.
+def envFile = { String name, File out ->
+    def v = System.getenv(name)
+    if (v && !out.exists()) { out.parentFile.mkdirs(); out.bytes = v.replaceAll(/\s/, '').decodeBase64() }
+    out.exists()
+}
+envFile('MOA_GOOGLE_SERVICES_B64', file('google-services.json'))
+
 // Firebase 설정 파일(google-services.json)은 저장소에 넣지 않는다. 있을 때만 플러그인을 켜고,
 // 없으면 가족 가계부 없이 지금처럼 기기 안에서만 동작한다.
 if (file('google-services.json').exists()) {
@@ -18,7 +27,13 @@ def keystoreProps = new Properties()
 def keystoreFile = rootProject.file('keystore.properties')
 if (keystoreFile.exists()) {
     keystoreFile.withInputStream { keystoreProps.load(it) }
+} else if (System.getenv('MOA_KEYSTORE_PASSWORD') && envFile('MOA_KEYSTORE_B64', rootProject.file('build/moa-release.jks'))) {
+    keystoreProps['storeFile'] = rootProject.file('build/moa-release.jks').path
+    keystoreProps['storePassword'] = System.getenv('MOA_KEYSTORE_PASSWORD')
+    keystoreProps['keyAlias'] = 'chagok'
+    keystoreProps['keyPassword'] = System.getenv('MOA_KEYSTORE_PASSWORD')
 }
+def signingReady = !keystoreProps.isEmpty()
 
 android {
     namespace 'kr.co.chagok'
@@ -34,7 +49,7 @@ android {
 
     signingConfigs {
         release {
-            if (keystoreFile.exists()) {
+            if (signingReady) {
                 storeFile file(keystoreProps['storeFile'])
                 storePassword keystoreProps['storePassword']
                 keyAlias keystoreProps['keyAlias']
@@ -48,7 +63,7 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (keystoreFile.exists()) {
+            if (signingReady) {
                 signingConfig signingConfigs.release
             }
         }

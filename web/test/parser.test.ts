@@ -206,3 +206,14 @@ describe('지출처 띄어쓰기 (0.64.1)', () => {
     expect(oneSpace(' 하귀농협 \u00a0 하나로마트 ')).toBe('하귀농협 하나로마트')
   })
 })
+
+describe('KB국민카드 카톡 · 단축어 (카톡 닫을 때 클립보드)', () => {
+  it('가린 뒤에도 금액 · 지출처 · 시각 · 끝자리가 남음', () => {
+    const m = maskSms('KB국민카드1234승인\n홍*동님\n8,800원 일시불\n12/09 16:30\n쿠팡(쿠페이)\n누적123,456원')
+    expect(m).not.toMatch(/홍\*동|123,456/)
+    expect(m).toContain('카드1234승인')
+    expect(looksLikeTxn(m)).toBe(true)
+    const r = parsePasted(m, Date.parse('2026-12-09T16:40:00+09:00'))!
+    expect([r.kind, r.amount, r.party, r.time]).toEqual(['expense', 8800, '쿠팡(쿠페이)', '16:30'])
+  })
+})

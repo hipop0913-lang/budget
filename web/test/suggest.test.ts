@@ -29,6 +29,7 @@ describe('추천 (안드로이드 Suggest 와 같은 규칙)', () => {
   it('카드 끝 4자리 → 그 카드', () => {
     const body = '신한카드(1234)승인 김*수 9,500원(일시불)12/03 12:10 김밥천국'
     expect(assetByLast4(body, assets)?.name).toBe('생활 신용카드')
+    expect(assetByLast4('KB국민카드1234승인\n홍*동님\n8,800원 일시불', assets)?.name).toBe('생활 신용카드')
     expect(assetByLast4('국민카드(5678) 승인', assets)).toBeUndefined()
     expect(assetByLast4('잔액 12345원', assets)).toBeUndefined()
   })

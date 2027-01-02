@@ -77,11 +77,12 @@ fun RecurScreen(
     val data by vm.data.collectAsStateWithLifecycle()
     var month by remember { mutableStateOf(vm.periods.period(LocalDate.now())) }
     val from = vm.periods.start(month); val to = vm.periods.end(month)
-    val plan = remember(r, from, to) { PlanCalc.plan(r, from, to) }
+    val plan = remember(r, from, to, data.entries) { PlanCalc.plan(r, from, to, entries = data.entries) }
     val icons = remember(data.categories) { data.categories.filter { it.isRoot }.associate { (if (it.income) "1:" else "0:") + it.name to it.icon } }
     var adding by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) } // 0 전체 · 1 정기 · 2 할부
     var showEnded by remember { mutableStateOf(false) }
+    var showAll by rememberSaveable { mutableStateOf(false) } // 정기·반복 · 할부 전체 목록 (0.58.2: 접어 둠)
     val active = remember(r) { r.installments.filter { !PlanCalc.finished(it, r) } }
     val ended = remember(r) { r.installments.filter { PlanCalc.finished(it, r) } }
     val purple = if (c.dark) Color(0xFF9B7BFF) else Color(0xFF7A5AF0)
@@ -110,38 +111,56 @@ fun RecurScreen(
         }
         val shown = when (tab) { 1 -> plan.items.filter { it.schedule != null }; 2 -> plan.items.filter { it.installment != null }; else -> plan.items }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+            val cur = shown.filter { !it.overdue }
+            val late = shown.filter { it.overdue }
             if (tab != 2) item {
-                val (total, paid) = if (tab == 1) PlanCalc.sum(shown.filter { !it.date.isBefore(from) }) else plan.total to plan.paid
+                val (total, paid) = if (tab == 1) PlanCalc.sum(cur) else plan.total to plan.paid
+                val ya = if (if (tab == 1) PlanCalc.approx(cur) else plan.approx) "약 " else ""
+                val moved = if (tab == 1) PlanCalc.transfer(cur) else plan.transfer
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp).card(c).padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (tab == 1) "${month.monthValue}월 정기 일정" else "${month.monthValue}월 납부 예정액", color = c.sub, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text(if (tab == 1) "${month.monthValue}월 정기지출" else "${month.monthValue}월 납부 예정액", color = c.sub, fontSize = 13.sp, modifier = Modifier.weight(1f))
                         Box(Modifier.size(32.dp).clip(CircleShape).clickable { month = month.minusMonths(1) }.semantics { contentDescription = "이전 달" }, contentAlignment = Alignment.Center) { Icon(Icons.Left, c.sub, 16.dp) }
                         Box(Modifier.size(32.dp).clip(CircleShape).clickable { month = month.plusMonths(1) }.semantics { contentDescription = "다음 달" }, contentAlignment = Alignment.Center) { Icon(Icons.Right, c.sub, 16.dp) }
                     }
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(won(total), color = c.ink, fontSize = 26.sp, fontWeight = FontWeight.Black)
-                        Text("완료 ${num(paid)} · 예정 ${num(total - paid)}", color = c.sub, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp, bottom = 5.dp))
-                    }
+                    Text(ya + won(total), color = c.ink, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                    Text("낸 돈 ${num(paid)} · 남은 $ya${num(total - paid)}", color = c.sub, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp))
                     if (total > 0) Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(10.dp).clip(RoundedCornerShape(5.dp)).background(c.card2)
-                        .semantics { contentDescription = "완료 ${won(paid)}, 예정 ${won(total - paid)}" }) {
+                        .semantics { contentDescription = "낸 돈 ${won(paid)}, 남은 돈 $ya${won(total - paid)}" }) {
                         Box(Modifier.fillMaxWidth((paid.toFloat() / total).coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(c.inc))
                     }
+                    if (moved > 0) Text("저축·이체 ${won(moved)}은 따로", color = c.sub, fontSize = 12.5.sp, modifier = Modifier.padding(top = 10.dp))
                 }
             }
             if (tab == 2) item { InstallmentSummary(month, active, r, purple) }
             if (tab != 1 && loose.isNotEmpty()) item { LooseCard(loose) { vm.bindInstallment(it) } }
             if (tab != 2) {
-                item { Section("이번 달 일정") }
-                if (shown.isEmpty()) item {
-                    Text("이 달에는 일정이 없어요", color = c.sub, fontSize = 13.sp,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
-                }
-                items(shown, key = { "${it.schedule?.id}-${it.installment?.id}-${it.part}-${it.date}" }) { it ->
+                val rowOf: @Composable (PlanItem) -> Unit = { it ->
                     PlanRow(it, icons, onClick = { it.schedule?.let { s -> onOccurrence(s, it.date) } ?: it.installment?.let(onInstallment) },
                         onConfirm = { it.schedule?.let { s -> onConfirm(s, it.date) } }, onSkip = { it.schedule?.let { s -> vm.markRun(s.id, it.date.toString(), -1) } })
                 }
+                if (late.isNotEmpty()) {
+                    item { Section("지난달 확인 안 한 것") }
+                    items(late, key = { "late-${it.schedule?.id}-${it.date}" }) { rowOf(it) }
+                }
+                item { Section("이번 달 일정") }
+                if (cur.isEmpty()) item {
+                    Text("이 달에는 일정이 없어요", color = c.sub, fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
+                }
+                items(cur, key = { "${it.schedule?.id}-${it.installment?.id}-${it.part}-${it.date}" }) { rowOf(it) }
+                val nInst = if (tab == 0) r.installments.size else 0
+                if (r.schedules.size + nInst > 0) item {
+                    val label = if (nInst > 0) "정기·반복 ${r.schedules.size}개 · 할부 ${nInst}건" else "정기·반복 전체 ${r.schedules.size}개"
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).card(c, 18.dp).clickable(role = Role.Button) { showAll = !showAll }
+                        .padding(horizontal = 16.dp, vertical = 14.dp).semantics { contentDescription = label + if (showAll) ", 접기" else ", 펼치기" },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                        Text(if (showAll) "접기" else "펼치기", color = c.sub, fontSize = 13.sp)
+                    }
+                }
             }
-            if (tab != 2 && r.schedules.isNotEmpty()) {
+            if (tab != 2 && showAll && r.schedules.isNotEmpty()) {
                 item { Section("정기·반복 ${r.schedules.size}개") }
                 items(r.schedules, key = { "s${it.id}" }) { s ->
                     ListRow(icons[(if (s.kind == Kind.INCOME) "1:" else "0:") + s.category.substringBefore(" › ")] ?: "", s.category.substringBefore(" › "), s.kind,
@@ -167,7 +186,7 @@ fun RecurScreen(
                     if (showEnded) items(ended, key = { "e${it.id}" }) { i -> InstallmentRow(i, r, month, icons, purple) { onInstallment(i) } }
                 }
             }
-            if (tab == 0 && r.installments.isNotEmpty()) {
+            if (tab == 0 && showAll && r.installments.isNotEmpty()) {
                 item { Section("할부 ${r.installments.size}건") }
                 items(r.installments, key = { "i${it.id}" }) { i -> InstallmentRow(i, r, month, icons, purple) { onInstallment(i) } }
             }
@@ -291,33 +310,35 @@ private fun ListRow(icon: String, root: String, kind: Int, title: String, sub: S
 private fun PlanRow(p: PlanItem, icons: Map<String, String>, onClick: () -> Unit, onConfirm: () -> Unit, onSkip: () -> Unit) {
     val c = LocalAppColors.current
     val root = (p.schedule?.category ?: p.installment?.category ?: "").substringBefore(" › ")
-    val (label, bg, fg) = when (p.status) {
-        PlanStatus.AUTO_DONE -> Triple("✓ 자동 입력됨", c.save.copy(alpha = 0.14f), c.save)
-        PlanStatus.DONE -> Triple("✓ 입력됨", c.save.copy(alpha = 0.14f), c.save)
-        PlanStatus.CONFIRM -> Triple("확인 필요", c.priSoft, c.priInk)
-        PlanStatus.SKIPPED -> Triple("건너뜀", c.card2, c.mut)
-        PlanStatus.TODAY -> Triple("오늘", c.priSoft, c.priInk)
-        PlanStatus.SOON -> Triple("${p.daysLeft}일 남음", c.card2, c.sub)
-        PlanStatus.LATER -> Triple("예정", c.card2, c.sub)
+    val (text, line) = PlanCalc.line(p)
+    val (bg, fg) = when (p.status) {
+        PlanStatus.AUTO_DONE, PlanStatus.DONE -> c.save.copy(alpha = 0.14f) to c.save
+        PlanStatus.CONFIRM, PlanStatus.TODAY -> c.priSoft to c.priInk
+        PlanStatus.SKIPPED -> c.card2 to c.mut
+        else -> c.card2 to c.sub
     }
+    val label = (if (p.status == PlanStatus.AUTO_DONE || p.status == PlanStatus.DONE) "✓ " else "") + text
     // 입력 · 건너뜀 끝난 줄은 흐리게, 남은 일정만 진하게 (0.50.1)
     val done = p.status == PlanStatus.AUTO_DONE || p.status == PlanStatus.DONE || p.status == PlanStatus.SKIPPED
     val amountColor = when { done -> c.sub; p.kind == Kind.INCOME -> c.inc; p.kind == Kind.TRANSFER -> c.transfer; else -> c.pri }
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).card(c, 18.dp).clickable(onClick = onClick).alpha(if (done) 0.5f else 1f).padding(horizontal = 16.dp, vertical = 12.dp)
-        .semantics { contentDescription = "${p.date.dayOfMonth}일 ${p.title} ${won(p.amount)}, ${label.removePrefix("✓ ")}" }) {
+        .semantics { contentDescription = (if (p.overdue) "${p.date.monthValue}월 ${p.date.dayOfMonth}일" else "${p.date.dayOfMonth}일") + " ${p.title} ${won(p.amount)}, $text" }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${p.date.dayOfMonth}", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Black)
-                Text("일", color = c.mut, fontSize = 10.sp)
+            Column(Modifier.width(38.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (p.overdue) Text("${p.date.monthValue}/${p.date.dayOfMonth}", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                else {
+                    Text("${p.date.dayOfMonth}", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                    Text("일", color = c.mut, fontSize = 10.sp)
+                }
             }
             CategoryBadge(root, icons[(if (p.kind == Kind.INCOME) "1:" else "0:") + root] ?: "", p.kind, 38.dp)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text(p.title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val who = p.schedule?.let { kr.co.chagok.ui.common.LocalOwnership.current.scheduleOwner(it) }
-                Text((who?.let { "$it · " } ?: "") + p.sub, color = c.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text((who?.let { "$it · " } ?: "") + line, color = c.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text((if (p.approx) "약 " else "") + (if (p.kind == Kind.INCOME) "+" else if (p.kind == Kind.TRANSFER) "" else "-") + num(p.amount), color = amountColor, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+ Text((if (p.kind == Kind.INCOME) "+" else if (p.kind == Kind.TRANSFER) "" else "-") + num(p.amount), color = amountColor, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 Box(Modifier.padding(top = 3.dp).clip(RoundedCornerShape(10.dp)).background(bg).padding(horizontal = 7.dp, vertical = 2.dp)) {
                     Text(label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                 }

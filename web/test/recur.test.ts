@@ -1,7 +1,7 @@
 // 안드로이드 RecurTest · BudgetSearchLockTest 와 같은 값으로 정기 · 할부 · 예산 계산을 확인
 import { describe, expect, it } from 'vitest'
 import { Entry, Kind, blankEntry } from '../src/model'
-import { BudgetCalc, Freq, Installment, Mode, Part, PlanCalc, Recur, RecurData, Run, Schedule, looseInstallments, partOfNote } from '../src/recur'
+import { BudgetCalc, Freq, Installment, Mode, Part, PlanCalc, Recur, RecurData, Run, Schedule, looseInstallments, partOfNote, planLine } from '../src/recur'
 
 const sch = (p: Partial<Schedule>): Schedule => ({
   id: 's', name: '', kind: Kind.EXPENSE, amount: 0, category: '', account: '미지정', toAccount: '', note: '', counterparty: '', fee: 0,
@@ -210,5 +210,40 @@ describe('누가 썼나요 (0.56.0)', () => {
     const x = (by: string, amount: number, kind: number = Kind.EXPENSE): Entry => ({ ...blankEntry('2026-12-02'), kind, amount, createdBy: by })
     const rows = byMember([x('A', 10_000), x('B', 30_000), x('A', 5_000), x('', 2_000), x('Z', 1_000), x('A', 90_000, Kind.INCOME)], ['A', 'B'])
     expect(rows).toEqual([{ uid: 'B', amount: 30_000 }, { uid: 'A', amount: 15_000 }, { uid: '', amount: 3_000 }])
+  })
+})
+
+describe('정기·할부 탭 (0.66.0)', () => {
+  const water = sch({ id: 'w', name: '수도요금', amount: 30_000, anchor: 5, startDate: '2026-11-05', mode: Mode.CONFIRM, account: '생활비통장' })
+  const save = sch({ id: 'v', name: '적금', kind: Kind.TRANSFER, amount: 500_000, anchor: 1, startDate: '2026-11-01', account: '생활비통장', toAccount: '저축' })
+  const bill = sch({ id: 'b', name: '관리비', amount: 180_000, anchor: 31, startDate: '2026-11-30', mode: Mode.CONFIRM, account: '생활 신용카드' })
+  const runs: Run[] = [
+    { schedule: 'w', date: '2027-01-05', state: 'done', entry: 'e1' },
+    { schedule: 'v', date: '2027-01-01', state: 'done', entry: 'e2' },
+    { schedule: 'b', date: '2026-12-31', state: 'pending', entry: '' },
+  ]
+  const r: RecurData = { schedules: [water, save, bill], runs, installments: [], parts: [] }
+  const entries = [ent('e1', Kind.EXPENSE, 28_400, '', '2027-01-05'), ent('e2', Kind.TRANSFER, 500_000, '', '2027-01-01')]
+  const p = PlanCalc.plan(r, '2027-01-01', '2027-01-31', '2027-01-06', entries)
+  it('합계는 지출만, 이체는 따로', () => {
+    expect(p.total).toBe(28_400 + 180_000)
+    expect(p.paid).toBe(28_400)
+    expect(p.transfer).toBe(500_000)
+    expect(p.approx).toBe(true)
+  })
+  it('입력한 회차는 실제 금액, 약 없음', () => {
+    const w = p.items.find(i => i.title === '수도요금')!
+    expect([w.amount, w.approx]).toEqual([28_400, false])
+  })
+  it('지난달 확인 안 한 것은 따로 표시', () => {
+    const late = p.items.filter(i => i.overdue)
+    expect(late.map(i => i.date)).toEqual(['2026-12-31'])
+  })
+  it('줄 딱지와 아래 글', () => {
+    const by = (t: string, overdue = false) => planLine(p.items.find(i => i.title === t && !!i.overdue === overdue)!)
+    expect(by('수도요금')).toEqual({ label: '완료', sub: '완료 · 생활비통장' })
+    expect(by('적금').sub).toBe('완료 · 생활비통장 → 저축')
+    expect(by('관리비')).toEqual({ label: 'D-25', sub: 'D-25 · 생활 신용카드' })
+    expect(by('관리비', true).label).toBe('확인 필요')
   })
 })

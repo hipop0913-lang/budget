@@ -5,7 +5,7 @@ import { AssetPicker, CategoryPicker, DayPicker } from './editor'
 import { useAssetNames, useIcons } from './home'
 import { Entry, Kind, WEEKDAYS, YM, addMonths, numFmt, periodEnd, periodOf, periodStart, rootOf, todaySeoul, weekday } from './model'
 import { Badge, ConfirmSheet, Icon, Segmented, Sheet, Tag, Toggle, TopBar, Tone, toast, useOwnership, useStore } from './parts'
-import { Freq, Installment, LooseInstallment, Mode, PlanCalc, PlanItem, PlanStatus, Recur, Schedule, historyAverage, looseInstallments, scheduleHistory } from './recur'
+import { Freq, Installment, LooseInstallment, Mode, PlanCalc, PlanItem, PlanStatus, Recur, Schedule, historyAverage, looseInstallments, planLine, scheduleHistory } from './recur'
 import { OccurrenceSheet } from './occur'
 import { bindInstallment, deleteInstallment, deleteSchedule, payOffInstallment, saveSchedule, skipRun, stopInstallment } from './store'
 
@@ -23,16 +23,26 @@ export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onOccu
   const [tab, setTab] = useState(0) // 0 전체 · 1 정기 · 2 할부
   const [adding, setAdding] = useState(false)
   const [showEnded, setShowEnded] = useState(false)
+  const [showAll, setShowAll] = useState(false) // 정기·반복 · 할부 전체 목록 (0.66.0: 접어 둠)
   const icons = useIcons()
   const r = useMemo(() => recurOf(s), [s.schedules, s.runs, s.installments, s.parts])
   const from = periodStart(month, s.monthStart), to = periodEnd(month, s.monthStart)
-  const plan = useMemo(() => PlanCalc.plan(r, from, to, today), [r, from, to, today])
+  const plan = useMemo(() => PlanCalc.plan(r, from, to, today, s.entries), [r, from, to, today, s.entries])
   const active = r.installments.filter(i => !PlanCalc.finished(i, r))
   const loose = useMemo(() => looseInstallments(s.entries, r, today), [s.entries, r, today])
   const ended = r.installments.filter(i => PlanCalc.finished(i, r))
   const shown = tab === 1 ? plan.items.filter(i => i.schedule) : tab === 2 ? plan.items.filter(i => i.installment) : plan.items
   const iconOf = (kind: number, category: string) => icons({ kind, category })
-  const [total, paid] = tab === 1 ? PlanCalc.sum(shown.filter(i => i.date >= from)) : [plan.total, plan.paid]
+  const cur = shown.filter(i => !i.overdue)
+  const late = shown.filter(i => i.overdue)
+  const [total, paid] = tab === 1 ? PlanCalc.sum(cur) : [plan.total, plan.paid]
+  const approx = tab === 1 ? PlanCalc.approx(cur) : plan.approx
+  const moved = tab === 1 ? PlanCalc.transfer(cur) : plan.transfer
+  const ya = approx ? '약 ' : ''
+  const row = (p: PlanItem) => <PlanRow key={`${p.schedule?.id}-${p.installment?.id}-${p.part}-${p.date}`} p={p} icon={iconOf(p.kind, p.schedule?.category ?? p.installment?.category ?? '')}
+    onClick={() => (p.schedule ? onOccurrence(p.schedule, p.date) : p.installment && onInstallment(p.installment))}
+    onConfirm={() => p.schedule && onConfirm(p.schedule, p.date)} onSkip={() => p.schedule && skipRun(p.schedule, p.date)} />
+  const listCount = r.schedules.length + (tab === 0 ? r.installments.length : 0)
 
   return (
     <div class="page">
@@ -46,30 +56,34 @@ export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onOccu
       {tab !== 2 && (
         <div class="card box first">
           <div class="row">
-            <span class="k grow">{tab === 1 ? `${month.m}월 정기 일정` : `${month.m}월 납부 예정액`}</span>
+            <span class="k grow">{tab === 1 ? `${month.m}월 정기지출` : `${month.m}월 납부 예정액`}</span>
             <button class="icon-btn" style={{ width: 32, height: 32, color: 'var(--sub)' }} aria-label="이전 달" onClick={() => setMonth(addMonths(month, -1))}><Icon name="left" size={16} /></button>
             <button class="icon-btn" style={{ width: 32, height: 32, color: 'var(--sub)' }} aria-label="다음 달" onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" size={16} /></button>
           </div>
-          <div class="row" style={{ alignItems: 'flex-end' }}>
-            <span class="big2">{won(total)}</span>
-            <span class="sub" style={{ fontSize: 12, margin: '0 0 5px 8px' }}>완료 {numFmt(paid)} · 예정 {numFmt(total - paid)}</span>
-          </div>
-          {total > 0 && <div class="sbar" style={{ height: 10, marginTop: 12 }} aria-label={`완료 ${won(paid)}, 예정 ${won(total - paid)}`}>
+          <div class="big2 rtotal">{ya}{won(total)}</div>
+          <div class="sub rpaid">낸 돈 {numFmt(paid)} · 남은 {ya}{numFmt(total - paid)}</div>
+          {total > 0 && <div class="sbar" style={{ height: 10, marginTop: 12 }} aria-label={`낸 돈 ${won(paid)}, 남은 돈 ${ya}${won(total - paid)}`}>
             <div style={{ width: `${Math.min(100, (paid * 100) / total)}%`, background: 'var(--inc)', borderRadius: 5 }} />
           </div>}
+          {moved > 0 && <div class="sub rmoved">저축·이체 {won(moved)}은 따로</div>}
         </div>
       )}
       {tab === 2 && <InstallmentSummary month={month} active={active} />}
       {tab !== 1 && loose.length > 0 && <LooseCard list={loose} />}
 
       {tab !== 2 && <>
+        {late.length > 0 && <><div class="sec">지난달 확인 안 한 것</div>{late.map(row)}</>}
         <div class="sec">이번 달 일정</div>
-        {shown.length === 0 && <div class="secnote">이 달에는 일정이 없어요</div>}
-        {shown.map(p => <PlanRow key={`${p.schedule?.id}-${p.installment?.id}-${p.part}-${p.date}`} p={p} icon={iconOf(p.kind, p.schedule?.category ?? p.installment?.category ?? '')}
-          onClick={() => (p.schedule ? onOccurrence(p.schedule, p.date) : p.installment && onInstallment(p.installment))}
-          onConfirm={() => p.schedule && onConfirm(p.schedule, p.date)} onSkip={() => p.schedule && skipRun(p.schedule, p.date)} />)}
+        {cur.length === 0 && <div class="secnote">이 달에는 일정이 없어요</div>}
+        {cur.map(row)}
       </>}
-      {tab !== 2 && r.schedules.length > 0 && <>
+      {tab !== 2 && listCount > 0 && (
+        <button class="rfold" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+          <b class="grow">{tab === 0 && r.installments.length ? `정기·반복 ${r.schedules.length}개 · 할부 ${r.installments.length}건` : `정기·반복 전체 ${r.schedules.length}개`}</b>
+          <span>{showAll ? '접기' : '펼치기'}</span><Icon name={showAll ? 'up' : 'down'} size={14} />
+        </button>
+      )}
+      {tab !== 2 && showAll && r.schedules.length > 0 && <>
         <div class="sec">정기·반복 {r.schedules.length}개</div>
         {r.schedules.map(x => <ListRow key={x.id} icon={iconOf(x.kind, x.category)} root={rootOf(x.category)} kind={x.kind} title={x.name + (x.enabled ? '' : ' (멈춤)')}
           sub={`${own.scheduleOwner(x) ? own.scheduleOwner(x) + ' · ' : ''}${Recur.label(x.freq, x.anchor)} · ${x.mode === Mode.AUTO ? '자동 입력' : '확인하고 입력'}`} amount={(x.mode === Mode.CONFIRM ? '약 ' : '') + numFmt(x.amount)} onClick={() => onSchedule(x)} />)}
@@ -85,7 +99,7 @@ export function RecurPage({ onBack, onSchedule, onInstallment, onConfirm, onOccu
           {showEnded && ended.map(i => <InstallmentRow key={i.id} i={i} month={month} icon={iconOf(Kind.EXPENSE, i.category)} onClick={() => onInstallment(i)} />)}
         </>}
       </>}
-      {tab === 0 && r.installments.length > 0 && <>
+      {tab === 0 && showAll && r.installments.length > 0 && <>
         <div class="sec">할부 {r.installments.length}건</div>
         {r.installments.map(i => <InstallmentRow key={i.id} i={i} month={month} icon={iconOf(Kind.EXPENSE, i.category)} onClick={() => onInstallment(i)} />)}
       </>}
@@ -179,22 +193,23 @@ const STATUS: Record<PlanStatus, [string, Tone]> = {
 }
 
 function PlanRow({ p, icon, onClick, onConfirm, onSkip }: { p: PlanItem; icon: string; onClick: () => void; onConfirm: () => void; onSkip: () => void }) {
-  const [label0, tone] = STATUS[p.status]
+  const [, tone] = STATUS[p.status]
   const own = useOwnership()
   const who = p.schedule ? own.scheduleOwner(p.schedule) : null
-  const label = p.status === 'SOON' ? `${p.daysLeft}일 남음` : label0
+  const line = planLine(p)
+  const label = (p.status === 'AUTO_DONE' || p.status === 'DONE' ? '✓ ' : '') + line.label
   const color = p.status === 'SKIPPED' ? 'var(--mut)' : p.kind === Kind.INCOME ? 'var(--inc)' : p.kind === Kind.TRANSFER ? 'var(--transfer)' : 'var(--pri)'
   const done = p.status === 'AUTO_DONE' || p.status === 'DONE' || p.status === 'SKIPPED'
   const ask = p.status === 'CONFIRM' || (p.status === 'TODAY' && p.schedule?.mode === Mode.CONFIRM)
   const root = rootOf(p.schedule?.category ?? p.installment?.category ?? '')
   return (
     <div class={`prow ${done ? 'done' : ''}`}>
-      <button class="r" style={{ width: '100%', textAlign: 'left' }} onClick={onClick} aria-label={`${+p.date.slice(8)}일 ${p.title} ${won(p.amount)}, ${label.replace('✓ ', '')}`}>
-        <div class="d"><b>{+p.date.slice(8)}</b><span>일</span></div>
+      <button class="r" style={{ width: '100%', textAlign: 'left' }} onClick={onClick} aria-label={`${p.overdue ? md(p.date) : `${+p.date.slice(8)}일`} ${p.title} ${won(p.amount)}, ${line.label}`}>
+        {p.overdue ? <div class="d late"><b>{+p.date.slice(5, 7)}/{+p.date.slice(8)}</b></div> : <div class="d"><b>{+p.date.slice(8)}</b><span>일</span></div>}
         <Badge category={root} icon={icon} kind={p.kind} size={38} />
-        <div class="grow" style={{ minWidth: 0 }}><div class="t ell">{p.title}</div><div class="m ell">{who ? `${who} · ` : ''}{p.sub}</div></div>
+        <div class="grow" style={{ minWidth: 0 }}><div class="t ell">{p.title}</div><div class="m ell">{who ? `${who} · ` : ''}{line.sub}</div></div>
         <div class="rt">
-          <div class="a" style={{ color }}>{(p.approx ? '약 ' : '') + (p.kind === Kind.INCOME ? '+' : p.kind === Kind.TRANSFER ? '' : '-') + numFmt(p.amount)}</div>
+          <div class="a" style={{ color }}>{(p.kind === Kind.INCOME ? '+' : p.kind === Kind.TRANSFER ? '' : '-') + numFmt(p.amount)}</div>
           <Tag text={label} tone={tone} />
         </div>
       </button>

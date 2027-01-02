@@ -25,6 +25,8 @@ data class PlanItem(
     val part: Int = 0,
     /** 할부 회차가 이미 내역으로 적혀 있음 (미리 적은 앞날 회차 포함). 그 내역이 '다가올 내역'으로 세지므로 예정 지출에서는 뺌 */
     val written: Boolean = false,
+    /** 지난달 이전에 확인하지 않은 회차 (0.58.2: 따로 묶고 날짜를 '12/31'로) */
+    val overdue: Boolean = false,
 )
 
 enum class PlanStatus { AUTO_DONE, DONE, CONFIRM, SKIPPED, TODAY, SOON, LATER }
@@ -41,13 +43,16 @@ data class Fixed(val items: List<FixedItem>) {
     val planned: Long get() = total - done
 }
 
-data class Plan(val items: List<PlanItem>, val total: Long, val paid: Long, val installmentLeft: Long) {
+/** total · paid 는 지출만 (수입 · 이체 · 건너뜀 뺌, 0.58.2). transfer 는 저축 · 이체 합계, approx 는 남은 것에 '약' 금액이 있음 */
+data class Plan(val items: List<PlanItem>, val total: Long, val paid: Long, val installmentLeft: Long, val transfer: Long = 0, val approx: Boolean = false) {
     val remaining: Long get() = total - paid
 }
 
 object PlanCalc {
     /** [from, to] 기간의 일정 · 할부 회차. 수입은 합계에서 뺌 */
-    fun plan(r: RecurData, from: LocalDate, to: LocalDate, today: LocalDate = LocalDate.now()): Plan {
+    fun plan(r: RecurData, from: LocalDate, to: LocalDate, today: LocalDate = LocalDate.now(), entries: List<kr.co.chagok.data.EntryEntity> = emptyList()): Plan {
+        // 입력을 마친 회차는 실제 입력한 금액 (0.58.2)
+        val real = entries.associate { it.id to it.amount }
         val runs = r.runs.associateBy { it.scheduleId to it.date }
         val parts = r.parts.associateBy { it.installmentId to it.number }
         val items = ArrayList<PlanItem>()
@@ -65,7 +70,9 @@ object PlanCalc {
                     else -> PlanStatus.CONFIRM to 0L
                 }
                 val sub = Recur.label(s.freq, s.anchor) + " · " + if (s.mode == ScheduleMode.CONFIRM) "확인하고 입력" else when (s.kind) { Kind.TRANSFER -> "${s.account} → ${s.toAccount}"; else -> "자동 입력" }
-                items += PlanItem(d, s.name, sub, s.amount, s.kind, s.mode == ScheduleMode.CONFIRM, st, left, schedule = s)
+                val done = run != null && run.entryId > 0
+                val amount = if (done) real[run!!.entryId] ?: s.amount else s.amount
+                items += PlanItem(d, s.name, sub, amount, s.kind, !done && s.mode == ScheduleMode.CONFIRM, st, left, schedule = s)
             }
         }
         for (i in r.installments) {
@@ -82,7 +89,7 @@ object PlanCalc {
             }
         }
         items.sortWith(compareBy<PlanItem> { it.date }.thenBy { it.title })
-        val counted = items.filter { it.kind != Kind.INCOME && it.status != PlanStatus.SKIPPED }
+        val counted = countedOf(items)
         // 지난달 이전에 확인하지 않은 일정은 맨 위에 (이번 달 합계에는 안 넣음)
         val byId = r.schedules.associateBy { it.id }
         val overdue = r.runs.filter { it.entryId == 0L && it.date < from.toString() }.mapNotNull { run ->
@@ -90,13 +97,13 @@ object PlanCalc {
             // 꺼진 일정이거나, 날짜를 바꿔서 지금은 그날 나가는 일정이 아니면 남은 '확인 대기'는 보이지 않음 (0.49.10)
             val day = LocalDate.parse(run.date)
             if (!s.enabled || kr.co.chagok.data.Recur.between(LocalDate.parse(s.startDate), s.freq, s.anchor, day, day).isEmpty()) return@mapNotNull null
-            PlanItem(LocalDate.parse(run.date), s.name, "${LocalDate.parse(run.date).monthValue}월 ${LocalDate.parse(run.date).dayOfMonth}일 · 아직 확인 안 함", s.amount, s.kind, s.mode == ScheduleMode.CONFIRM, PlanStatus.CONFIRM, schedule = s)
+            PlanItem(LocalDate.parse(run.date), s.name, "${LocalDate.parse(run.date).monthValue}월 ${LocalDate.parse(run.date).dayOfMonth}일 · 아직 확인 안 함", s.amount, s.kind, s.mode == ScheduleMode.CONFIRM, PlanStatus.CONFIRM, schedule = s, overdue = true)
         }.sortedBy { it.date }
         items.addAll(0, overdue)
         val total = counted.sumOf { it.amount }
         val paid = counted.filter { it.status == PlanStatus.AUTO_DONE || it.status == PlanStatus.DONE }.sumOf { it.amount }
         val left = r.installments.filter { !it.closed }.sumOf { i -> remaining(i, r, today) }
-        return Plan(items, total, paid, left)
+        return Plan(items, total, paid, left, transfer(items), approx(items))
     }
 
     /**
@@ -150,8 +157,38 @@ object PlanCalc {
 
     /** 정기 · 할부 탭의 합계 (수입 · 건너뜀은 뺌. 지난달 미확인 줄은 호출 쪽에서 뺌) */
     fun sum(items: List<PlanItem>): Pair<Long, Long> {
-        val counted = items.filter { it.kind != Kind.INCOME && it.status != PlanStatus.SKIPPED }
-        return counted.sumOf { it.amount } to counted.filter { it.status == PlanStatus.AUTO_DONE || it.status == PlanStatus.DONE }.sumOf { it.amount }
+        val counted = countedOf(items)
+        return counted.sumOf { it.amount } to counted.filter { paid(it) }.sumOf { it.amount }
+    }
+
+    /** 합계에 넣는 것: 지출만 (수입 · 저축 · 이체 · 건너뜀 뺌) */
+    private fun countedOf(items: List<PlanItem>) = items.filter { it.kind == Kind.EXPENSE && it.status != PlanStatus.SKIPPED }
+    private fun paid(p: PlanItem) = p.status == PlanStatus.AUTO_DONE || p.status == PlanStatus.DONE
+
+    /** 저축 · 이체 일정 합계 */
+    fun transfer(items: List<PlanItem>): Long = items.filter { it.kind == Kind.TRANSFER && it.status != PlanStatus.SKIPPED && !it.overdue }.sumOf { it.amount }
+
+    /** 아직 안 낸 지출에 '약' 금액이 있음 */
+    fun approx(items: List<PlanItem>): Boolean = countedOf(items).any { !paid(it) && it.approx && !it.overdue }
+
+    /** 줄의 딱지와 아래 글 (0.58.2, 예산 화면처럼 '완료' · 'D-N' · '확인 필요' + 결제수단) */
+    fun line(p: PlanItem): Pair<String, String> {
+        val label = when (p.status) {
+            PlanStatus.AUTO_DONE, PlanStatus.DONE -> "완료"
+            PlanStatus.SKIPPED -> "건너뜀"
+            PlanStatus.CONFIRM -> "확인 필요"
+            PlanStatus.TODAY -> "오늘"
+            else -> "D-${p.daysLeft}"
+        }
+        fun pay(a: String?) = a?.takeIf { it.isNotBlank() && it != "미지정" } ?: ""
+        val s = p.schedule; val i = p.installment
+        val detail = when {
+            s != null && s.kind == Kind.TRANSFER -> listOf(pay(s.account), pay(s.toAccount)).filter { it.isNotEmpty() }.joinToString(" → ")
+            s != null -> pay(s.account)
+            i != null -> listOf("${p.part}/${i.months}회차", pay(i.account)).filter { it.isNotEmpty() }.joinToString(" · ")
+            else -> ""
+        }
+        return label to if (detail.isEmpty()) label else "$label · $detail"
     }
 }
 

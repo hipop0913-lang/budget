@@ -158,18 +158,23 @@ export interface PlanItem {
   schedule?: Schedule; installment?: Installment; part?: number
   /** 할부 회차가 이미 내역으로 적혀 있음 (미리 적은 앞날 회차 포함). 그 내역이 '다가올 내역'으로 세지므로 예정 지출에서는 뺌 */
   written?: boolean
+  /** 지난달 이전에 확인하지 않은 회차 (0.66.0: 따로 묶고 날짜를 '12/31'로) */
+  overdue?: boolean
 }
-export interface Plan { items: PlanItem[]; total: number; paid: number; installmentLeft: number }
+/** total · paid 는 지출만 (수입 · 이체 · 건너뜀 뺌, 0.66.0). transfer 는 저축 · 이체 합계, approx 는 남은 것에 '약' 금액이 있음 */
+export interface Plan { items: PlanItem[]; total: number; paid: number; installmentLeft: number; transfer: number; approx: boolean }
 export type FixedState = 'DONE' | 'CONFIRM' | 'PLANNED'
 export interface FixedItem { date: string; name: string; category: string; amount: number; approx: boolean; state: FixedState; schedule: Schedule }
 export interface Fixed { items: FixedItem[]; total: number; done: number; planned: number }
 
 const byDateTitle = <T extends { date: string }>(name: (t: T) => string) => (a: T, b: T) => (a.date === b.date ? (name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : 0) : a.date < b.date ? -1 : 1)
-const counted = (items: PlanItem[]) => items.filter(i => i.kind !== Kind.INCOME && i.status !== 'SKIPPED')
+const counted = (items: PlanItem[]) => items.filter(i => i.kind === Kind.EXPENSE && i.status !== 'SKIPPED')
 const isPaid = (i: PlanItem) => i.status === 'AUTO_DONE' || i.status === 'DONE'
 
 export const PlanCalc = {
-  plan(r: RecurData, from: string, to: string, today: string): Plan {
+  /** entries 를 주면 입력을 마친 회차는 실제 입력한 금액 (0.66.0) */
+  plan(r: RecurData, from: string, to: string, today: string, entries: Entry[] = []): Plan {
+    const real = new Map(entries.map(e => [e.id, e.amount]))
     const runs = new Map(r.runs.map(x => [runId(x.schedule, x.date), x]))
     const parts = new Map(r.parts.map(p => [partId(p.installment, p.number), p]))
     const items: PlanItem[] = []
@@ -184,7 +189,9 @@ export const PlanCalc = {
           : run.state === 'done' ? [s.mode === Mode.AUTO ? 'AUTO_DONE' : 'DONE', 0]
           : run.state === 'skipped' ? ['SKIPPED', 0] : ['CONFIRM', 0]
         const sub = Recur.label(s.freq, s.anchor) + ' · ' + (s.mode === Mode.CONFIRM ? '확인하고 입력' : s.kind === Kind.TRANSFER ? `${s.account} → ${s.toAccount}` : '자동 입력')
-        items.push({ date: d, title: s.name, sub, amount: s.amount, kind: s.kind, approx: s.mode === Mode.CONFIRM, status: st, daysLeft: left, schedule: s })
+        const done = run?.state === 'done'
+        const amount = done && run.entry ? real.get(run.entry) ?? s.amount : s.amount
+        items.push({ date: d, title: s.name, sub, amount, kind: s.kind, approx: !done && s.mode === Mode.CONFIRM, status: st, daysLeft: left, schedule: s })
       }
     }
     for (const i of r.installments) {
@@ -207,12 +214,12 @@ export const PlanCalc = {
       const s = byId.get(x.schedule)
       // 꺼진 일정이거나, 날짜를 바꿔서 지금은 그날 나가는 일정이 아니면 남은 '확인 대기'는 보이지 않음 (0.55.2)
       if (!s || !s.enabled || Recur.between(s.startDate, s.freq, s.anchor, x.date, x.date).length === 0) return []
-      return [{ date: x.date, title: s.name, sub: `${+x.date.slice(5, 7)}월 ${+x.date.slice(8, 10)}일 · 아직 확인 안 함`, amount: s.amount, kind: s.kind, approx: s.mode === Mode.CONFIRM, status: 'CONFIRM' as PlanStatus, daysLeft: 0, schedule: s }]
+      return [{ date: x.date, title: s.name, sub: `${+x.date.slice(5, 7)}월 ${+x.date.slice(8, 10)}일 · 아직 확인 안 함`, amount: s.amount, kind: s.kind, approx: s.mode === Mode.CONFIRM, status: 'CONFIRM' as PlanStatus, daysLeft: 0, schedule: s, overdue: true }]
     }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     const total = c.reduce((a, x) => a + x.amount, 0)
     const paid = c.filter(isPaid).reduce((a, x) => a + x.amount, 0)
     const left = r.installments.filter(i => !i.closed).reduce((a, i) => a + PlanCalc.remaining(i, r, today), 0)
-    return { items: [...overdue, ...items], total, paid, installmentLeft: left }
+    return { items: [...overdue, ...items], total, paid, installmentLeft: left, transfer: PlanCalc.transfer(items), approx: PlanCalc.approx(items) }
   },
 
   /** 정기지출: 정기 일정에 등록한 지출만. 완료는 실제 입력된 내역 금액 */
@@ -262,6 +269,14 @@ export const PlanCalc = {
   sum(items: PlanItem[]): [number, number] {
     const c = counted(items)
     return [c.reduce((a, x) => a + x.amount, 0), c.filter(isPaid).reduce((a, x) => a + x.amount, 0)]
+  },
+  /** 저축 · 이체 일정 합계 (건너뜀 뺌) */
+  transfer(items: PlanItem[]): number {
+    return items.filter(i => i.kind === Kind.TRANSFER && i.status !== 'SKIPPED' && !i.overdue).reduce((a, x) => a + x.amount, 0)
+  },
+  /** 아직 안 낸 지출에 '약' 금액이 있음 */
+  approx(items: PlanItem[]): boolean {
+    return counted(items).some(i => !isPaid(i) && i.approx && !i.overdue)
   },
 }
 
@@ -707,4 +722,14 @@ export function mergePlan(list: Entry[], r: RecurData): MergePlan | string {
     note: pick(e => e.note), counterparty: pick(e => e.counterparty), memo: memos.join(' / '),
   }
   return { merged, base, rest, left: list.length - ok.length }
+}
+
+/** 정기·할부 줄의 딱지와 아래 글 (0.66.0, 예산 화면처럼 '완료' · 'D-N' · '확인 필요' + 결제수단) */
+export function planLine(p: PlanItem): { label: string; sub: string } {
+  const label = p.status === 'AUTO_DONE' || p.status === 'DONE' ? '완료' : p.status === 'SKIPPED' ? '건너뜀' : p.status === 'CONFIRM' ? '확인 필요'
+    : p.status === 'TODAY' ? '오늘' : `D-${p.daysLeft}`
+  const pay = (a: string | undefined) => (a && a !== '미지정' ? a : '')
+  const detail = p.schedule ? (p.schedule.kind === Kind.TRANSFER ? [pay(p.schedule.account), pay(p.schedule.toAccount)].filter(Boolean).join(' → ') : pay(p.schedule.account))
+    : p.installment ? [`${p.part}/${p.installment.months}회차`, pay(p.installment.account)].filter(Boolean).join(' · ') : ''
+  return { label, sub: detail ? `${label} · ${detail}` : label }
 }

@@ -102,6 +102,8 @@ try {
     page.on('pageerror', e => failures.push('page error: ' + e.message))
     page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') console.log('console:', m.text().slice(0, 200)) })
     const shot = async name => { await page.waitForTimeout(300); await page.screenshot({ path: join(out, `${scheme}-${name}.png`) }) }
+    // 정기·할부 '정기·반복 전체' 목록 펼치기 (0.66.0부터 접혀 있음)
+    const openAll = async () => { const f = page.locator('button.rfold'); await f.waitFor(); if (await f.getAttribute('aria-expanded') !== 'true') await f.click() }
     const uid = scheme === 'light' ? 'W' : 'W2'
     const d0 = +today.slice(8, 10)
     await page.goto(URL)
@@ -548,7 +550,7 @@ try {
       await page.locator('.cgrid button', { hasText: '문화/여가' }).click()
       await shot('20-schedule-edit')
       await page.getByRole('button', { name: '저장하기' }).click()
-      await page.locator('.prow', { hasText: '넷플릭스' }).filter({ hasText: '자동 입력됨' }).first().waitFor()
+      await page.locator('.prow', { hasText: '넷플릭스' }).filter({ hasText: '완료' }).first().waitFor()
       // 정기: 확인하고 입력 → 금액 확인 후 저장
       await page.getByRole('button', { name: '정기·할부 추가' }).click()
       await page.getByText('정기지출 · 반복 내역').click()
@@ -564,7 +566,14 @@ try {
       await page.getByRole('button', { name: '관리비 금액 확인하고 입력' }).click()
       await page.getByText('정기 내역 저장').waitFor()
       await page.getByRole('button', { name: '저장하기' }).click()
-      await page.locator('.prow', { hasText: '관리비' }).filter({ hasText: '입력됨' }).first().waitFor()
+      await page.locator('.prow', { hasText: '관리비' }).filter({ hasText: '완료' }).first().waitFor()
+      // 0.66.0: 입력한 줄은 실제 금액 · '약' 없음, 머리는 '낸 돈 · 남은', 전체 목록은 접혀 있음
+      check(!(await page.locator('.prow', { hasText: '관리비' }).filter({ hasText: '완료' }).first().innerText()).includes('약'), "light: 입력한 정기지출 줄에는 '약'이 없음")
+      check((await page.locator('.rpaid').innerText()).startsWith('낸 돈 '), "light: 머리 '낸 돈 · 남은'")
+      check(await page.locator('button.rfold').getAttribute('aria-expanded') === 'false' && await page.locator('button.prow', { hasText: '넷플릭스' }).count() === 0, 'light: 정기·반복 전체 목록은 접혀 있음')
+      await page.getByRole('tab', { name: /^정기/ }).click()
+      check((await page.locator('.card.box.first .k').innerText()).endsWith('월 정기지출'), "light: 정기 탭 머리 'N월 정기지출'")
+      await page.getByRole('tab', { name: '전체' }).click()
       await fsq(async (fs, { getDocs, collection, getDoc, doc }) => {
         const sch = (await getDocs(collection(fs, `households/${HID}/schedules`))).docs.filter(d => d.id !== 's0')
         check(sch.length === 2, '정기 일정 2개')
@@ -870,6 +879,7 @@ try {
       check(await page.locator('.drow', { hasText: '정수기 구독료' }).locator('.dbox.w').count() === 0, 'dark: 연결하면 미확인 표시가 사라짐')
       // 누구 것 (0.52.0): 정기지출을 엄마 것으로 → 엄마 카드도 고를 수 있고, 서버 owner, 목록 · 홈에 이름
       await more('정기·할부')
+      await openAll()
       await page.locator('button.prow', { hasText: '정수기 구독료' }).click()
       const ownGroup = page.getByRole('radiogroup', { name: '소유자' })
       check(await ownGroup.getByRole('radio', { name: '가족 공통' }).getAttribute('aria-checked') === 'true', 'dark: 기존 정기지출은 가족 공통')
@@ -883,6 +893,7 @@ try {
         const sc = await getDoc(doc(fs, `households/${HID}/schedules/s0`))
         return sc.get('owner') === 'A' && sc.get('account') === '엄마 국민카드'
       }), 'dark: 정기지출 누구 것 → schedules.owner (안드로이드와 같은 칸), 엄마 카드 고름')
+      await openAll()
       check(await page.locator('button.prow', { hasText: '정수기 구독료' }).filter({ hasText: '엄마 · ' }).count() === 1, "dark: 정기 목록에 '엄마 · …'")
       // 이미 적은 내역 자동 연결 (0.53.0, 시안 ①): 따로 적어 둔 내역이 확인 전 회차와 금액 · 날짜가 같으면 알아서 연결 + 되돌리기
       const gd = day(d0 - 1), runPath = `households/${HID}/schedule_runs/s9_${gd}`
@@ -929,6 +940,7 @@ try {
       await page.locator('.sheet').getByRole('button', { name: '건너뛰기 취소' }).click()
       await poll(() => fsq(async (fs, { getDoc, doc }) => (await getDoc(doc(fs, runPath))).get('state') === 'pending'), 'dark: 건너뛰기 취소 → 확인 대기')
       // 0.64.0 정기지출 지난 내역 (시안 ④): 내역 없음 → 회차 창에서 연결 → 금액이 보임
+      await openAll()
       await page.locator('button.prow', { hasText: '가전 구독' }).click()
       const past = page.locator('.card.past')
       await past.waitFor()

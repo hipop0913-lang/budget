@@ -412,7 +412,11 @@ class ScreenshotTest {
         openMore()
         rule.onNodeWithText("정기·할부").performClick()
         settle()
-        rule.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("정기·반복", substring = true))
+        // 0.58.2: 정기·반복 전체 목록은 접혀 있음 → 펼치고 그 목록으로
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("정기·반복 전체", substring = true))
+        rule.onNodeWithText("정기·반복 전체", substring = true).performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("정기·반복 1개"))
         settle()
         rule.onAllNodesWithText("도시가스").onLast().performClick()
         settle()

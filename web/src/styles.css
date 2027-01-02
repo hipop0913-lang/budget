@@ -975,3 +975,11 @@ body.selecting .page { padding-bottom: calc(env(safe-area-inset-bottom) + 200px)
 .fprog .t > div { height: 100%; background: var(--inc); }
 .fprog .l { color: var(--mut); font-size: 12.5px; margin-top: 6px; }
 .fmore { display: block; width: calc(100% - 32px); margin: 4px 16px 0; padding: 12px 0 4px; border-top: 1px solid var(--line); color: var(--pri-ink); font-size: 13.5px; font-weight: 800; text-align: center; }
+/* 정기·할부 머리 · 지난달 줄 · 전체 목록 접기 (0.66.0) */
+.rtotal { margin-top: 2px; }
+.rpaid { font-size: 12.5px; margin-top: 2px; }
+.rmoved { font-size: 12.5px; margin-top: 10px; }
+.prow .d.late b { font-size: 13px; }
+.rfold { display: flex; align-items: center; gap: 4px; width: calc(100% - 32px); margin: 10px 16px 0; padding: 14px 16px; border-radius: 18px; background: var(--card); color: var(--ink); font-size: 14px; text-align: left; }
+.rfold b { font-weight: 800; }
+.rfold span { color: var(--sub); font-size: 13px; }

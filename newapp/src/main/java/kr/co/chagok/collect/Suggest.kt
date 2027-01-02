@@ -20,7 +20,40 @@ data class Suggestion(
 )
 
 object Suggest {
-    fun of(item: InboxEntity, entries: List<EntryEntity>, categories: List<CategoryEntity>, assets: List<AssetEntity>, appAsset: String): Suggestion {
+    /** 글에 적힌 카드 끝 4자리와 같은 자산 (웹 suggest.ts assetByLast4) */
+    fun assetByLast4(body: String, assets: List<AssetEntity>): AssetEntity? = assets.firstOrNull {
+        !it.archived && Regex("^\\d{4}$").matches(it.last4) && Regex("(?:[(\\[*]|카드\\s?)${it.last4}(?:[)\\]]|(?!\\d))").containsMatchIn(body)
+    }
+
+    private val issuers = listOf(
+        Regex("KB\\s?국민|국민|\\[KB]|^KB\\s", RegexOption.MULTILINE) to "국민", Regex("신한") to "신한", Regex("삼성") to "삼성", Regex("현대") to "현대",
+        Regex("롯데") to "롯데", Regex("우리") to "우리", Regex("하나") to "하나", Regex("비씨|BC카드|\\[BC]|^BC\\s", RegexOption.MULTILINE) to "BC",
+        Regex("NH|농협") to "농협", Regex("카카오뱅크") to "카카오뱅크", Regex("토스") to "토스", Regex("씨티") to "씨티", Regex("IBK|기업") to "기업",
+    )
+
+    /**
+     * 글의 카드사와 같은 카드(카드 알림이 아니면 같은 은행 자산)가 하나뿐이면 그 자산 (웹 assetByIssuer).
+     * 지역화폐 '탐나는전'은 이름에 탐나는전이 든 자산. 여럿이면 공통 · 내 것으로 좁힘
+     */
+    fun assetByIssuer(body: String, assets: List<AssetEntity>, me: String = ""): AssetEntity? {
+        if (body.contains("탐나는전")) return onlyOne(assets.filter { !it.archived && (it.name + it.bankName).contains("탐나는전") }, me)
+        val names = issuers.filter { it.first.containsMatchIn(body) }.map { it.second }.toSet()
+        if (names.size != 1) return null
+        val n = names.first()
+        val card = Regex("카드|체크|승인|일시불|할부").containsMatchIn(body)
+        val live = assets.filter { !it.archived && it.name != "미지정" && (it.bankName == n || (it.bankName.isBlank() && it.name.contains(n))) }
+        return onlyOne(live.filter { it.kind == (if (card) kr.co.chagok.data.AssetKind.CARD else kr.co.chagok.data.AssetKind.BANK) }, me)
+    }
+
+    private fun onlyOne(list: List<AssetEntity>, me: String): AssetEntity? {
+        var pick = list
+        fun narrow(f: (AssetEntity) -> Boolean) { if (pick.size > 1 && me.isNotEmpty()) pick.filter(f).takeIf { it.isNotEmpty() }?.let { pick = it } }
+        narrow { it.owner.isEmpty() || it.owner == me }
+        narrow { it.owner == me }
+        return pick.singleOrNull()
+    }
+
+    fun of(item: InboxEntity, entries: List<EntryEntity>, categories: List<CategoryEntity>, assets: List<AssetEntity>, appAsset: String, me: String = ""): Suggestion {
         val kind = when (item.kind) { "income" -> Kind.INCOME; "transfer", "card_bill" -> Kind.TRANSFER; else -> Kind.EXPENSE }
         val live = assets.filter { !it.archived }.map { it.name }.toSet()
         val party = item.party.trim()
@@ -34,9 +67,14 @@ object Suggest {
         val matched = past?.let { if (it.counterparty == party || it.note == party) party else it.counterparty.ifBlank { it.note } } ?: party
         var reason = if (category.isNotEmpty()) "지난번 \"$matched\" 기록과 같은 분류" else ""
         if (category.isEmpty() && kind == Kind.INCOME && (item.body + party).contains("급여") && catOk("급여")) { category = "급여"; reason = "\"급여\"라는 말로 짐작" }
-        val account = appAsset.takeIf { it in live } ?: past?.account?.takeIf { it in live }
-            ?: entries.firstOrNull { it.kind == kind }?.account?.takeIf { it in live } ?: "미지정"
+        // 0.58.1: 앱에 연결한 자산 → 글의 카드 끝자리 · 카드사 · 탐나는전 → 같은 거래처의 지난 결제수단 → 미지정.
+        // 예전엔 마지막으로 쓴 결제수단을 넣어서 탐나는전 결제에 엉뚱한 카드가 들어감
+        val text = item.title + "\n" + item.body
+        val byLast4 = assetByLast4(text, assets)
+        val byText = byLast4 ?: assetByIssuer(text, assets, me)
+        val account = appAsset.takeIf { it in live } ?: byText?.name ?: past?.account?.takeIf { it in live } ?: "미지정"
         if (appAsset in live && reason.isEmpty()) reason = "알림 온 앱에 연결한 자산"
+        else if (byText != null && reason.isEmpty()) reason = if (byLast4 != null) "알림의 카드 끝자리 ${byLast4.last4}" else "알림의 카드사 (${byText.bankName.ifBlank { byText.name }})"
         val note = when (item.kind) {
             "cancel" -> "취소·환불 알림이에요. 원래 내역을 찾아 고치거나 수입으로 넣어주세요"
             "transfer" -> "본인 계좌끼리 옮긴 건지, 다른 사람에게 보낸 지출인지 확인해주세요"

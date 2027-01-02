@@ -310,7 +310,8 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     val handledInbox: StateFlow<List<InboxEntity>> = dao.handledInbox().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     fun suggest(item: InboxEntity, d: LedgerData = data.value): Suggestion =
-        Suggest.of(item, d.entries, d.categories, d.assets, Collector.assetFor(getApplication(), item.pkg))
+        Suggest.of(item, d.entries, d.categories, d.assets, Collector.assetFor(getApplication(), item.pkg),
+            chagok.family.ui.value.let { f -> if (f.inFamily) f.user?.uid ?: "" else "" })
 
     fun duplicateOf(entry: EntryEntity): kr.co.chagok.collect.Matching.Dup? = kr.co.chagok.collect.Matching.duplicate(entry, data.value.entries)
 

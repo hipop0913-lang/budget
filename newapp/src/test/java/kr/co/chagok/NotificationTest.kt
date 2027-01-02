@@ -194,6 +194,20 @@ class NotificationTest {
         // 취소는 바로 저장하지 않음
         val cancel = Collector.item("hd", "현대", "현대", "", at, p("현대카드", "54,320원 승인취소 이마트")!!)
         assertFalse(Suggest.of(cancel, past, cats, assets, "").quick)
+        // 0.58.1: 모르는 결제수단은 마지막으로 쓴 카드가 아니라 미지정
+        val tam = Collector.item("kr.tamna", "탐나는전", "결제", "[탐나는전] 예시삼계탕 32,000원 결제 되었습니다.\n01/02 18:25 잔액 67,004원", at,
+            p("결제", "[탐나는전] 예시삼계탕 32,000원 결제 되었습니다.\n01/02 18:25 잔액 67,004원")!!)
+        val recent = listOf(EntryEntity(kind = Kind.EXPENSE, amount = 9000, category = "간식,음료", note = "", date = "2026-12-01", account = "체크카드", counterparty = "편의점"))
+        assertEquals("미지정", Suggest.of(tam, recent, cats, assets, "").entry.account)
+        // 이름에 탐나는전이 든 자산이 있으면 그 자산
+        val withTam = assets + AssetEntity(name = "탐나는전", groupName = "현금")
+        assertEquals("탐나는전", Suggest.of(tam, recent, cats, withTam, "").entry.account)
+        // 카드 끝 4자리 (KB국민카드 카톡)
+        val kbBody = "KB국민카드1234승인\n홍*동님\n8,800원 일시불\n12/09 16:30\n쿠팡(쿠페이)\n누적123,456원"
+        val kb = Collector.item("com.kakao.talk", "카카오톡", "KB국민카드", kbBody, at, p("KB국민카드", kbBody)!!)
+        val kbAssets = assets + AssetEntity(name = "생활 신용카드", groupName = "카드", kind = kr.co.chagok.data.AssetKind.CARD, last4 = "1234")
+        val ks = Suggest.of(kb, recent, cats, kbAssets, "")
+        assertEquals("생활 신용카드", ks.entry.account); assertEquals("쿠팡(쿠페이)", ks.entry.counterparty)
         // 같은 날짜·금액은 중복 의심
         val dupe = past.first().copy(amount = 12_800, date = "2026-12-02")
         assertEquals(dupe, Suggest.duplicate(s.entry, listOf(dupe)))
